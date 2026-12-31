@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:2b8a16158a061f221c03cf7884b433d525d24e3a407b3b0314673e5b1a815b3a"
+    "digest": "sha256:3acad0ec11c3596dd2b0e3fc9b795f47bccb837d8e595d5ec6bc89150eeb669c"
   },
-  "savedAt": 1798713854804.0,
+  "savedAt": 1798717509219.0,
   "reviewers": [
     "Jesper"
   ],
@@ -11836,6 +11836,56 @@
       "client": "Claude Code",
       "after": "P130",
       "why": "Corrects the wording of P130 and is built on it: \"GH\" is an abbreviation the glossary does not define, so the case would show a problem. The meaning is the same. I tried this wording on a copy of the case, and it shows none. Accept it with P130."
+    },
+    {
+      "id": "P133",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798714325778.3745,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798717501345.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:5c6085843ff3d1166358a1ed117fafc7a23da6159d088be9a16145c3c0467662",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_411",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts. With a request id of about half of 1 MiB or longer to carry back, also a refusal, the answer of a resource, and the answers to ping and server/discover."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Adds one missing exception. A reviewer sent af-mcp a request for a resource with an id of about 800 KB and got an answer 33 bytes over 1 MiB, because the protocol library adds two short fields after af-mcp has measured the answer. An agent gets this only with an extremely long id, so the harm is negligible, but the list should be complete."
+    },
+    {
+      "id": "P134",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798714325803.2073,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798717493389.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:2b8a16158a061f221c03cf7884b433d525d24e3a407b3b0314673e5b1a815b3a",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_344",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text. Not covered: on GitHub, an issue's number written without # and joined to an account's name, and signs that a repository there adds for itself; in other programs, signs that only they know, and a web address with neither www. nor //."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Makes the list of what is not covered as long as the one in the test result that G1.2.21 cites. The result also leaves out signs that only other programs know, and a web address such as example.org, which some programs make a link of. C170 named only the two for GitHub."
     }
   ],
   "requests": [],
@@ -224005,7 +224055,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 133,
+    "proposal": 135,
     "request": 1
   }
 }

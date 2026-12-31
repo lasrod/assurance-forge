@@ -6341,7 +6341,7 @@
       </taggedValue>
       <description xmi:id="description_606">
         <content>
-          <value lang="en" content="Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text. Not covered: on GitHub, an issue's number written without # and joined to an account's name, and signs that a repository there adds for itself." />
+          <value lang="en" content="Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text. Not covered: on GitHub, an issue's number written without # and joined to an account's name, and signs that a repository there adds for itself; in other programs, signs that only they know, and a web address with neither www. nor //." />
         </content>
       </description>
     </argumentElement>
@@ -9495,7 +9495,7 @@
       </taggedValue>
       <description xmi:id="description_750">
         <content>
-          <value lang="en" content="Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts. With a request id of about half of 1 MiB or longer to carry back, also a refusal and the answers to ping and server/discover." />
+          <value lang="en" content="Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts. With a request id of about half of 1 MiB or longer to carry back, also a refusal, the answer of a resource, and the answers to ping and server/discover." />
         </content>
       </description>
     </argumentElement>
