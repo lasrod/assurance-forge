@@ -2331,6 +2331,32 @@
     tab-size: 12;
   }
 
+  /* #1967: the instances of a ball with several columns, a field each. */
+  .af-instance-table {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-spacing: 0;
+  }
+
+  .af-instance-table :is(th, td) {
+    padding: 0 var(--datum-space-8) var(--datum-space-4) 0;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  .af-instance-table tr > :last-child {
+    inline-size: var(--datum-control-height);
+    padding-inline-end: 0;
+  }
+
+  .af-instance-table th {
+    font-weight: inherit;
+  }
+
+  .af-instance-table textarea {
+    inline-size: 100%;
+  }
+
   .af-use-pattern-preview {
     display: grid;
     gap: var(--datum-space-8);

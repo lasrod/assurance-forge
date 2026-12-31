@@ -2,7 +2,7 @@
 // pattern file chosen, what it asks, and the Goal's branch as the use would
 // leave it. Answers on the left: the Goal and whether it takes the pattern's
 // statement, a value for each parameter asked once, a list of instances for
-// each solid ball (one a line, tab-separated columns: TP11), and an
+// each solid ball (one a line; a table where each has several values, TP11), and an
 // explicit answer for each hollow ball, none by default (GSN v3 §2:8.2.6).
 // A ball inside a solid ball's branch is asked once per instance of it (T7,
 // §2:8.2.7): after the outer ball's list, a section for each line, headed by
@@ -21,8 +21,8 @@
 // which is one command and one undo step.
 //
 // No sentence stands in it (U6 of docs/roadmap/ui-text.md): what a
-// parameter means is behind its (?), how to write several columns behind
-// the list's, and why Apply cannot be chosen yet on the button itself.
+// parameter means is behind its (?), that a spreadsheet's rows can be pasted
+// behind the table's, and why Apply cannot be chosen yet on the button itself.
 
 import { composing } from '../shared/composing';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
@@ -53,6 +53,7 @@ import {
   type Missing,
   type PatternAnswers,
 } from './patternUse';
+import { InstanceTable } from './InstanceTable';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -650,6 +651,7 @@ function Ball({
   change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
 }) {
   const listId = useId();
+  const labelId = useId();
   const countId = useId();
   const statementId = useId();
   const key = answerKey(ball.element, scope);
@@ -702,6 +704,17 @@ function Ball({
   const text = heldAt(answers.lists, key) ?? '';
   const read = readList(text, columns);
   const count = read.kind === 'rows' ? read.rows.length : null;
+  // Several are asked in a table, a field each (#1967); one is a list, a line each.
+  const several = columns.length > 1;
+  const only = ball.parameters[0];
+  const describedBy = statement !== null ? `${statementId} ${countId}` : countId;
+  // A line whose text alone changed keeps the answers inside it, and stays selected.
+  const edit = (value: string, caret: number) => {
+    const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
+    deletion.current = edited.deletion;
+    change(() => edited.answers);
+    repick(() => edited.selected);
+  };
   return (
     <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
       {legend}
@@ -713,31 +726,45 @@ function Ball({
       <div className="af-text-property datum-field" data-multiline="">
         <FieldLabel
           htmlFor={listId}
+          labelId={labelId}
           className="af-field-label-row"
-          toggletip={columns.length > 1 ? <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" /> : undefined}
+          toggletip={
+            several ? (
+              <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" />
+            ) : only?.definition ? (
+              <HelpTip label={t('usePatternParameterAbout', { token: only.token })} text={only.definition} lang={langOf(only.definitionLanguage)} data-testid="use-pattern-column-tip" />
+            ) : undefined
+          }
         >
-          {columns.length > 0
+          {columns.length > 0 && !several
             ? t('usePatternInstances', { identifier: name, columns: columns.join(t('listSeparator')) })
             : t('usePatternInstancesNoColumns', { identifier: name })}
         </FieldLabel>
-        <textarea
-          id={listId}
-          className="datum-input af-text-input af-use-pattern-list"
-          rows={4}
-          value={text}
-          spellCheck={false}
-          aria-describedby={statement !== null ? `${statementId} ${countId}` : countId}
-          aria-invalid={read.kind === 'bad' || undefined}
-          onChange={(event) => {
-            const { value, selectionStart: caret } = event.target;
-            // A line whose text alone changed keeps the answers inside it, and stays selected.
-            const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
-            deletion.current = edited.deletion;
-            change(() => edited.answers);
-            repick(() => edited.selected);
-          }}
-          data-testid={`use-pattern-list-${testId}`}
-        />
+        {several ? (
+          <InstanceTable
+            columns={ball.parameters}
+            text={text}
+            badLine={read.kind === 'bad' ? read.line : null}
+            firstId={listId}
+            labelledBy={labelId}
+            describedBy={describedBy}
+            t={t}
+            onEdit={edit}
+            testId={`use-pattern-list-${testId}`}
+          />
+        ) : (
+          <textarea
+            id={listId}
+            className="datum-input af-text-input af-use-pattern-list"
+            rows={4}
+            value={text}
+            spellCheck={false}
+            aria-describedby={describedBy}
+            aria-invalid={read.kind === 'bad' || undefined}
+            onChange={(event) => edit(event.target.value, event.target.selectionStart)}
+            data-testid={`use-pattern-list-${testId}`}
+          />
+        )}
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${testId}`}>
           {read.kind === 'bad' ? (
             <span className="af-away-refusal">
