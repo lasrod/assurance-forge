@@ -823,3 +823,12 @@ test('the icons of what it does take the system’s text colour in forced colour
       expect(icon, `${scheme} system, ${theme} application`).toBe(text);
   }
 });
+
+test('every icon has DATUM’s line, 1.5 (#1952)', async ({ page }) => {
+  await page.goto('/?lang=en');
+  const icons = page.locator('svg.lucide');
+  await expect(welcome(page)).toBeVisible();
+  const lines = await icons.evaluateAll((all) => all.map((icon) => getComputedStyle(icon).strokeWidth));
+  expect(lines.length).toBeGreaterThan(5);
+  expect([...new Set(lines)]).toEqual(['1.5px']);
+});

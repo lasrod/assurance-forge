@@ -106,6 +106,7 @@ export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.
 export { FieldLabelRow } from './FieldLabelRow';
+export { IconLine } from './IconLine';
 // Before adding an icon, or using one again, see what it already means here
 // (#1952): a chevron opens and closes what is under it or goes back, and an up
 // or down arrow steps to the previous or the next.
