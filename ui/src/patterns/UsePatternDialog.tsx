@@ -661,7 +661,7 @@ function Ball({
   // The deletion being made in the list, letter by letter.
   const deletion = useRef<ListDeletion<Picked> | null>(null);
   // Before the last step in the table that no field can take back, and what it made.
-  const step = useRef<{ answers: PatternAnswers; selected: Record<string, Picked>; made: PatternAnswers } | null>(null);
+  const step = useRef<{ answers: PatternAnswers; selected: Record<string, Picked>; made: { answers: PatternAnswers; selected: Record<string, Picked> } } | null>(null);
   const [held, setHeld] = useState<number | null>(null);
   const name = ballName(ball, t);
   const testId = ballTestId(ball);
@@ -719,17 +719,18 @@ function Ball({
   const edit = (value: string, caret: number, whole = false) => {
     const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
     deletion.current = edited.deletion;
-    step.current = whole ? { answers, selected: picked as Record<string, Picked>, made: edited.answers } : null;
+    step.current = whole ? { answers, selected: picked as Record<string, Picked>, made: edited } : null;
     change(() => edited.answers);
     repick(() => edited.selected);
   };
   const undo = () => {
     const last = step.current;
-    if (last?.made !== answers) return false;
+    if (last?.made.answers !== answers) return false;
     step.current = null;
     deletion.current = null;
     change(() => last.answers);
-    repick(() => last.selected);
+    // A line selected since stays so.
+    repick((now) => (now === last.made.selected ? last.selected : now));
     return true;
   };
   return (

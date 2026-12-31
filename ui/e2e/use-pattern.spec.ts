@@ -833,6 +833,10 @@ test.describe('an instance with two values (#1967)', () => {
     await expect(field(page, 'owner', 1)).toHaveAccessibleDescription('In G2, give row 1 one value per column');
     await expect(field(page, 'item', 1)).not.toHaveAttribute('aria-invalid', 'true');
     await expect(field(page, 'owner', 2)).not.toHaveAttribute('aria-invalid', 'true');
+    // Another window has the focus for a while: the row is not left.
+    await field(page, 'item', 2).evaluate((at) => at.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(field(page, 'owner', 2)).not.toHaveAttribute('aria-invalid', 'true');
     await dialog(page).getByLabel('{property}', { exact: true }).focus();
     await expect(field(page, 'owner', 2)).toHaveAccessibleDescription('In G2, give row 2 one value per column');
     await expect(page.getByTestId('use-pattern-count-G2')).toContainText('In G2, give row 1 one value per column');

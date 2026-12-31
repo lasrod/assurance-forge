@@ -129,7 +129,9 @@ export function InstanceTable({
         onKeyDown={onUndoKey}
         onFocus={onFocus}
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) onHold(null);
+          // Not when the window alone loses it, as on the way to the spreadsheet.
+          const inside = (at: Element | null) => event.currentTarget.contains(at);
+          if (!inside(event.relatedTarget) && !inside(document.activeElement)) onHold(null);
         }}
         data-testid={testId}
       >
