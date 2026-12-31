@@ -461,7 +461,8 @@ checked in the running application, and adds its mapping rows and codes.
       dialog or the browser's file input; each parameter asked once with
       its definition behind a (?), each hollow ball answered, none by
       default, each solid ball's instances one a line (columns separated
-      by a tab, as a spreadsheet pastes); the Goal's branch previewed as
+      by a tab, as a spreadsheet pastes; a table since #1967); the Goal's
+      branch previewed as
       the answers complete, made on a copy of the case
       (`Core::pattern_preview`); Apply unavailable with the first answer
       missing as its reason. The copy is listed under Patterns in the

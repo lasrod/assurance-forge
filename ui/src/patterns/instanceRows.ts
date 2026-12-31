@@ -44,25 +44,58 @@ export function caretIn(rows: readonly Row[], row: number, column: number, caret
   return Math.min(before + cells + caret, text.length);
 }
 
-/** `rows` with `value` in the cell at `row` and `column`. A line break or a tab in it, which only a drop brings, is a space. */
+/** `rows` with `value` in the cell at `row` and `column`. A line break in it, which a drop can bring, is a space. */
 export function typed(rows: readonly Row[], row: number, column: number, value: string): Row[] {
-  const one = value.replace(/\r\n|[\r\n\t]/g, ' ');
+  const one = value.replace(/\r\n|[\r\n]/g, ' ');
   return rows.map((each, at) => (at === row ? each.map((cell, index) => (index === column ? one : cell)) : each));
 }
 
+/** `rows` without the one at `row`, and where in their text the change ended. */
+export function removed(rows: readonly Row[], row: number): { rows: Row[]; caret: number } {
+  const next = rows.filter((_, at) => at !== row);
+  return { rows: next, caret: caretIn(next, Math.min(row, next.length - 1), 0, 0) };
+}
+
 /**
- * `rows` with a spreadsheet's `block` pasted at `row` and `column`, or null
- * where it is one value, which the field takes itself. It goes in the cells
- * from there on where all of them are empty; else its rows go in after this
- * one, so that nothing typed is written over.
+ * The cells a spreadsheet copies: a line a row, split at tabs. A cell with a
+ * line break, a tab or a quote in it is in quotes, its own quotes doubled;
+ * the break and the tab are a space here, as a value has one line.
  */
-export function pasted(rows: readonly Row[], row: number, column: number, block: string): Row[] | null {
-  const lines = block.replace(/(\r\n|\r|\n)$/, '').split(LINES);
-  if (lines.length === 1 && !lines[0]!.includes('\t')) return null;
+export function blockCells(block: string): string[][] {
+  const rows: string[][] = [[]];
+  const cell = /"((?:[^"]|"")*)"(?=\t|\r|\n|$)|[^\t\r\n]*/y;
+  for (let at = 0; ; ) {
+    cell.lastIndex = at;
+    const [all, quoted] = cell.exec(block)!;
+    rows[rows.length - 1]!.push(quoted === undefined ? all : quoted.replace(/""/g, '"').replace(/\r\n|[\r\n\t]/g, ' '));
+    at += all.length;
+    if (at >= block.length) return rows;
+    if (block[at] === '\t') at++;
+    else {
+      at += block.startsWith('\r\n', at) ? 2 : 1;
+      // The break after the last row starts none.
+      if (at >= block.length) return rows;
+      rows.push([]);
+    }
+  }
+}
+
+/**
+ * `rows` with the `cells` of a spreadsheet pasted at `row` and `column`, and
+ * the last row they are in. They go in the cells from there on where all of
+ * those are empty; else in rows of their own after this one, so that nothing
+ * typed is written over, or made a pair with what is pasted beside it.
+ */
+export function pasted(rows: readonly Row[], row: number, column: number, cells: readonly Row[]): { rows: Row[]; last: number } {
   const width = rows[0]!.length;
-  const placed = lines.map((line) => cellsOf('\t'.repeat(column) + line, width));
-  const free = placed.every((cells, at) => cells.every((cell, index) => cell === '' || (rows[row + at]?.[index] ?? '').trim() === ''));
-  if (!free) return [...rows.slice(0, row + 1), ...placed, ...rows.slice(row + 1)];
-  const below = placed.map((cells, at) => cells.map((cell, index) => (cell === '' ? (rows[row + at]?.[index] ?? '') : cell)));
-  return [...rows.slice(0, row), ...below, ...rows.slice(row + placed.length)];
+  const wide = Math.max(...cells.map((each) => each.length));
+  const free = cells.every((_, at) => (rows[row + at] ?? []).slice(column, column + wide).every((cell) => cell.trim() === ''));
+  const placed = cells.map((each, at) => {
+    const under = free ? rows[row + at] : undefined;
+    const before = Array.from({ length: column }, (_, index) => under?.[index] ?? '');
+    const after = under?.slice(column + each.length) ?? [];
+    return cellsOf([...before, ...each, ...after].join('\t'), width);
+  });
+  const from = free ? row : row + 1;
+  return { rows: [...rows.slice(0, from), ...placed, ...rows.slice(free ? row + placed.length : from)], last: from + placed.length - 1 };
 }
