@@ -6,7 +6,7 @@
  * address in it may be the address's or the sentence's, and nothing says which.
  */
 const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}ー]`;
-/** Another character that is not ASCII and no space, punctuation or control: `ü`, `я`, an emoji. */
+/** Another character that is not ASCII and no space, punctuation or control: `ü`, a Russian letter, an emoji. */
 const OTHER = String.raw`(?!${UNSPACED})[^\x00-\x7f\s\p{P}\p{C}]`;
 
 /**
@@ -28,7 +28,7 @@ const OTHER = String.raw`(?!${UNSPACED})[^\x00-\x7f\s\p{P}\p{C}]`;
 /** A part of a host's name that starts with such a letter. */
 const LABEL = String.raw`${UNSPACED}(?:${UNSPACED}|${OTHER}|[a-z\d-])*`;
 const HOST = String.raw`(?:[!-"$-.0->@-{}~]|${OTHER}|${UNSPACED}+(?=\.[^\s.])|(?<=[/.@])${LABEL})*`;
-const PATH = String.raw`(?:[!-{}~]|${OTHER}|(?<![a-z\d])(?!(?<=[!-~])を)\p{Script=Hiragana}|(?!\p{Script=Hiragana})${UNSPACED}|[・‐-―])*`;
+const PATH = String.raw`(?:[!-{}~]|${OTHER}|(?<![a-z\d])(?!(?<=[!-~])を)\p{Script=Hiragana}|(?!\p{Script=Hiragana})${UNSPACED}|[・\u2010-\u2015])*`;
 const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
 
 /**

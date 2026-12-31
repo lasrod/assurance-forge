@@ -126,7 +126,7 @@ describe('Markdown text from a reviewer', () => {
       ['https://例え.jp/試験?対象=制動#結果', '`https://例え.jp/試験?対象=制動#結果`'],
       ['https://www.例え.テスト/ひらがな', '`https://www.例え.テスト/ひらがな`'],
       ['https://bücher.example/straße', '`https://bücher.example/straße`'],
-      ['https://пример.рф/путь', '`https://пример.рф/путь`'],
+      ['https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/\u043f\u0443\u0442\u044c', '`https://\u043f\u0440\u0438\u043c\u0435\u0440.\u0440\u0444/\u043f\u0443\u0442\u044c`'],
       ['「https://example.org/を参照」', '「`https://example.org/`を参照」'],
       ['詳細はhttps://example.orgを参照。', '詳細は`https://example.org`を参照。'],
       ['https://example.org/index.htmlに記載', '`https://example.org/index.html`に記載'],
@@ -189,7 +189,7 @@ describe('Markdown text from a reviewer', () => {
 
   it('puts nothing in a text that is no markup', () => {
     for (const text of ['at 3:2:1', 'std::vector::x', 'urn:uuid:1', '12:30:45', 'US$5 and $6', 'a $ b', '5 @ 3', 'and/or', 'x.example']) {
-      expect(markdownText(text)).toBe(text.replace(/\$/g, '\\$'));
+      expect(markdownText(text)).toBe(text.split('$').join('\\$'));
     }
   });
 });
