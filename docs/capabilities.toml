@@ -1069,7 +1069,7 @@ tests = [
   "crates/af-review/tests/proposals.rs::pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers",
   "crates/af-review/tests/proposals.rs::pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept",
   "ui/e2e/proposals.spec.ts::a proposal answering a finding shows the case as it leaves it, marked, and closing keeps the case as it was",
-  "ui/e2e/proposals.spec.ts::accepting resolves the finding it answers, as one change Undo takes back",
+  "ui/e2e/proposals.spec.ts::accepting is one press, resolves the finding it answers, and Undo takes both back (#1949)",
 ]
 docs = ["docs/roadmap/review-and-agents.md"]
 
