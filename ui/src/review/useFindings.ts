@@ -2,12 +2,14 @@
 // found nothing (PK7), and deciding what a change affects (WC8).
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Core, ElementDetails, FindingShown, Guidelines, History, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
+import type { Core, ElementDetails, Guidelines, History, Review, ReviewFinding, Doubt, ChangeReport, ChangeSuggestion, ChangeVerdict, PacketResult, ReviewResult } from '../core/Core';
 import { useViewport } from '../canvas/useViewport';
 import type { Language, MessageKey } from '../i18n/messages';
+import { findingShown } from './findingShown';
 import { FINDING_CHANGED, reviewRefusal, type Filing, type FindingRefusal } from './FindingDialog';
 import type { PacketFor } from './PacketDialog';
 import type { ReviewActions } from './ReviewPanel';
+import { afterReturn } from '../design';
 import { NOT_NAMED, namedFor, type Recording } from './useReviewer';
 import { elementName } from '../i18n/problems';
 import { confirmedNoLonger, toConfirm } from './reviewQueue';
@@ -16,16 +18,16 @@ import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
-/** What `finding` says and how it is resolved, for the core to know it is still that one a person decides on (#1800). */
-export const findingShown = (finding: ReviewFinding): FindingShown => ({
-  node: finding.node.id,
-  guidelines: finding.guidelines,
-  problem: finding.problem,
-  repair: finding.repair,
-  doubt: finding.doubt ?? null,
-  resolved: finding.status.status === 'resolved' ? { by: finding.status.by, note: finding.status.note, outcome: finding.status.outcome ?? null } : null,
-  noLongerApplies: finding.noLongerApplies && { at: finding.noLongerApplies.at, by: finding.noLongerApplies.by, client: finding.noLongerApplies.client, reason: finding.noLongerApplies.reason },
-});
+/** Confirm all… as it is open: which opening of it, what was read, those unticked, and what came of the last press. */
+interface ConfirmingAll {
+  asked: object;
+  findings: readonly ReviewFinding[];
+  left: ReadonlySet<string>;
+  refusal: string | null;
+  /** The press is being answered. */
+  busy: boolean;
+  reviews: number;
+}
 
 /** No name was given (#1925): nothing was recorded, and what was asked stays as it was. */
 const UNRECORDED: FindingRefusal = { code: 'notNamed', text: NOT_NAMED };
@@ -38,6 +40,7 @@ export function useFindings({
   reviews,
   history,
   onTakenBack,
+  onConfirmedAll,
   selectedElement,
   detailsBehind,
   recording,
@@ -57,6 +60,8 @@ export function useFindings({
   history: History | null;
   /** A decision on the finding `id` was taken back: it is shown again. */
   onTakenBack: (id: string) => void;
+  /** The finding `id` was the first of those confirmed together: it is shown chosen, with the focus where the tab had it. */
+  onConfirmedAll: (id: string) => void;
   selectedElement: ElementDetails | null;
   detailsBehind: boolean;
   /** Who it is recorded as, asked for while no name is set (#1925). */
@@ -256,26 +261,41 @@ export function useFindings({
   };
   // Confirm all… (#1929, step 2): those asked of, as they were read, and why
   // the last press confirmed none.
-  const [confirmingAll, setConfirmingAll] = useState<{ findings: readonly ReviewFinding[]; refusal: string | null; reviews: number } | null>(null);
+  const [confirmingAll, setConfirmingAll] = useState<ConfirmingAll | null>(null);
   const confirmAll = async (chosen: readonly ReviewFinding[]): Promise<void> => {
     const [first] = chosen;
-    if (first === undefined || deciding.current) return;
+    const mine = confirmingAll?.asked;
+    if (first === undefined || mine === undefined || deciding.current) return;
+    // Closed since, or asked anew: what comes of this is not that dialog's.
+    const inIt = (change: (asked: ConfirmingAll) => ConfirmingAll | null) => setConfirmingAll((asked) => (asked?.asked === mine ? change(asked) : asked));
     const each = chosen.map((finding) => ({ id: finding.id, shown: findingShown(finding) }));
     const by = recording.now() ?? (await named());
     // Not given: nothing is confirmed, and the dialog stays.
     if (by === null) return;
-    const result = await answered(held((on) => on.confirmTogether(each, by, Date.now())));
+    inIt((asked) => ({ ...asked, busy: true, refusal: null }));
+    const result = await answered(held((on) => on.confirmTogether(each, by, Date.now()))).catch((error: unknown) => {
+      inIt((asked) => ({ ...asked, busy: false }));
+      throw error;
+    });
     const now = reviewNow.current?.findings ?? [];
     if (result.result === 'refused') {
-      // Those still to confirm, as they are now, for the user to read again.
-      const again = now.filter((finding) => toConfirm(finding) && confirmingAll?.findings.some((was) => was.id === finding.id));
-      setConfirmingAll((asked) => asked && { ...asked, findings: again, refusal: refusal(result.code, result.arguments) });
+      inIt((asked) => {
+        // Those still to confirm, as they are now, for the user to read
+        // again: one that is not as it was read is not ticked for them.
+        const again = now.filter((finding) => toConfirm(finding) && asked.findings.some((was) => was.id === finding.id));
+        const read = (finding: ReviewFinding) => asked.findings.some((was) => was.id === finding.id && JSON.stringify(findingShown(was)) === JSON.stringify(findingShown(finding)));
+        return { ...asked, busy: false, findings: again, left: new Set([...asked.left, ...again.filter((finding) => !read(finding)).map((finding) => finding.id)]), refusal: refusal(result.code, result.arguments) };
+      });
       return;
     }
-    setConfirmingAll(null);
+    // The button that asked may have gone with them: the focus is on one of them.
+    if (confirmingNow.current?.asked === mine) afterReturn(() => onConfirmedAll(first.id));
+    inIt(() => null);
     const left = now.filter((finding) => !chosen.some((was) => was.id === finding.id) && toConfirm(finding)).length;
     doc.say({ kind: 'findingResolved', id: first.id, left, ...(chosen.length > 1 ? { together: chosen.length } : {}) });
   };
+  const confirmingNow = useRef(confirmingAll);
+  confirmingNow.current = confirmingAll;
   // The decision Undo takes back next (#1929), as the core orders them among
   // the case's own edits.
   const takesBack = history?.takesBack ?? null;
@@ -304,16 +324,14 @@ export function useFindings({
     }
     const id = past.takesBack ?? null;
     if (id === null || (only !== undefined && id !== only)) return only !== undefined;
-    const status = reviewNow.current?.findings.find((finding) => finding.id === id)?.status;
-    const together = status?.status === 'resolved' ? status.together : undefined;
     const result = await doc.changeReview(async (on) => ((await here()) ? on.takeBackFinding(id) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] }), { forgetsUndo: true });
     if (result.result === 'refused') {
-      doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id } : { kind: 'editRefused', code: result.code, about: null });
+      doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id: result.arguments[0] ?? id } : { kind: 'editRefused', code: result.code, about: null });
       return true;
     }
-    // A mark it took is the more urgent news, as when one is opened again.
-    if (result.unmarked.length > 0) sayUnmarked(result);
-    else doc.say({ kind: 'findingTakenBack', id, ...(together ? { together } : {}) });
+    // With every mark it took, as an edit's words are.
+    const together = result.takenBack ?? 1;
+    doc.say({ kind: 'findingTakenBack', id, ...(together > 1 ? { together } : {}), ...(result.unmarked.length > 0 ? { marksTaken: result.unmarked } : {}) });
     onTakenBack(id);
     return true;
   };
@@ -342,7 +360,7 @@ export function useFindings({
     // The agent's word shown is the one confirmed: another in its place is refused (#1929).
     confirmNoLonger: (finding) =>
       resolving(finding.id, (on, by) => on.confirmNoLonger(finding.id, findingShown(finding), by, Date.now()), true),
-    confirmAll: (chosen) => setConfirmingAll({ findings: chosen, refusal: null, reviews }),
+    confirmAll: (chosen) => setConfirmingAll({ asked: {}, findings: chosen, left: new Set(), refusal: null, busy: false, reviews }),
     // A challenge's three endings (CR7 of the challenge round): fixed or
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.
@@ -404,5 +422,14 @@ export function useFindings({
     confirmingAll: confirmingAll?.reviews === reviews ? confirmingAll : null,
     confirmAll,
     closeConfirmAll: () => setConfirmingAll(null),
+    /** Leaves the finding `id` out of those to confirm, or takes it in again. */
+    leaveOut: (id: string, out: boolean) =>
+      setConfirmingAll((asked) => {
+        if (!asked) return asked;
+        const left = new Set(asked.left);
+        if (out) left.add(id);
+        else left.delete(id);
+        return { ...asked, left };
+      }),
   };
 }

@@ -274,10 +274,28 @@ fn once_the_person_acted_on_a_finding_it_is_not_amended_or_withdrawn() {
         .close(&document, copy.document(), 2.5)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let mut session = af_session::Session::new(document.clone(), 1);
-    review
-        .accept(&proposal, &mut session, "en", None, Some("Bo"), 3.0)
+    // Accepted with F1 left open, it is as any open finding (#1929).
+    let mut left = review.clone();
+    left.accept(
+        &proposal,
+        &mut af_session::Session::new(document.clone(), 1),
+        "en",
+        None,
+        Some("Bo"),
+        3.0,
+    )
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(left.findings()[0].status, Status::Open);
+    left.amend_by(case(&document, &shown), "F1", problem("x"), None, 4.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert_eq!(review.findings()[0].status, Status::Open);
+    assert_eq!(left.findings()[0].problem, "x");
+    left.withdraw_by("F1", 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // Resolved by the accept, it is the person's.
+    let note = Some("Accepted.");
+    review
+        .accept(&proposal, &mut session, "en", note, Some("Bo"), 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
         code(review.amend_by(case(&document, &shown), "F1", problem("x"), None, 4.0)),
         (FINDING_ANSWERED, vec!["F1".to_owned(), proposal.clone()])

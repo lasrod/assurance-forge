@@ -367,6 +367,36 @@ test('one built on another is accepted with what it needs, as one change, and no
   await expect(page.getByTestId('review-proposal-accept-needed')).toHaveCount(0);
 });
 
+test('Enter held in the dialog that accepts several, or rejects one, presses nothing after it', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'P2');
+  await previewReady(page, 'P2');
+  const held = async (button: string) => {
+    await page.getByRole('dialog').getByTestId(button).focus();
+    await page.keyboard.down('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    // As the keyboard repeats a key held, until all has been answered and drawn.
+    for (let each = 0; each < 20; each += 1) {
+      await page.keyboard.down('Enter');
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+    }
+    await page.keyboard.up('Enter');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(heading(page)).toBeFocused();
+  };
+  await page.getByTestId('review-proposal-accept-needed').click();
+  await held('proposal-accept-confirm');
+  await expect(heading(page)).toContainText('Proposal P2');
+  await expect(page.getByTestId('review-proposal')).toContainText(/Accepted/);
+  await expect(rows(page)).toHaveCount(1);
+  await choose(page, 'P3');
+  await page.getByTestId('review-proposal-reject').click();
+  await held('proposal-reject-confirm');
+  await expect(heading(page)).toContainText('Proposal P3');
+  await expect(page.getByTestId('review-proposal-reopen')).toBeVisible();
+  await expect(rows(page)).toHaveCount(0);
+});
+
 test('Undo straight after Accept and open next takes back what was accepted, not a change of the next', async ({ page }) => {
   await opened(page);
   await fourth(page, 'G5');

@@ -358,6 +358,8 @@ export type Said =
   | { kind: 'findingTakenBack'; id: string; together?: number }
   /** Undo of the decision on finding `id` refused, as it has changed since; null for a decision that was not made (#1929). */
   | { kind: 'notTakenBack'; id: string | null }
+  /** The proposals `ids` not accepted, as the findings `changed` are not as they were read (#1929). */
+  | { kind: 'notAccepted'; ids: readonly string[]; changed: readonly string[] }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */
   | { kind: 'findingRemoved'; id: string }
   /** Why a proposal is proposed, saved (AU8): said, as the heading focus goes to says nothing new (#1054). */

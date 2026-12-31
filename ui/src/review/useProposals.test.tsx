@@ -22,6 +22,8 @@ const core = { history: async () => ({ revision: 1, proposal: held }) } as unkno
 const doc = { proposal: async () => 'applied', sameReview: () => async () => true } as unknown as CaseDocument;
 let root: Root;
 let hook: ReturnType<typeof useProposals>;
+/** Nothing to ask: what is accepted is recorded, and it goes on. */
+const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (accepts ? void accepts.make().then((made) => made && then()) : then());
 
 function Page({ drawn, revision, proposal, accepts }: { drawn: number; revision: number; proposal: string | null; accepts?: { core: CaseDocument['core']; review: Review; doc: CaseDocument } }) {
   hook = useProposals({
@@ -35,7 +37,7 @@ function Page({ drawn, revision, proposal, accepts }: { drawn: number; revision:
     termName: nothing as never,
     setSelected: nothing,
     showNode,
-    guardSettled: (then) => then(),
+    guardSettled,
     followEdit: nothing as never,
     t: (key) => key,
     proposing: null,
@@ -121,7 +123,8 @@ it('accepts with the findings left open beside the proposal, and those it answer
     acceptProposal: async (...given: unknown[]) => (told.push(given.slice(0, 3)), answers),
     acceptChain: async (...given: unknown[]) => (told.push(given.slice(0, 3)), answers),
   } as unknown as Core;
-  const found = (id: string, status: string) => ({ id, status: { status }, state: { state: 'current' } });
+  const found = (id: string, status: string) => ({ id, node: { id: 'G1' }, guidelines: [], problem: `${id} is vague.`, repair: null, status: { status }, state: { state: 'current' } });
+  const read = (...ids: string[]) => ids.map((id) => expect.objectContaining({ id, shown: expect.objectContaining({ problem: `${id} is vague.` }) as unknown }) as unknown);
   const each = (id: string, ids: string[]) => ({ id, answers: ids, pattern: null, status: { status: 'open' }, state: 'current', changes: [] });
   const accepts = {
     core: on as unknown as CaseDocument['core'],
@@ -138,48 +141,69 @@ it('accepts with the findings left open beside the proposal, and those it answer
   await act(async () => void hook.proposalActions.acceptNow('P1'));
   await act(async () => void hook.acceptChain(['P1', 'P2'], ['F1']));
   expect(told).toEqual([
-    ['P1', 'proposalResolvedNote', ['F2']],
+    ['P1', 'proposalResolvedNote', read('F1')],
     // Answering none that waits, it has no note to give.
     ['P3', null, []],
-    ['P1', 'proposalResolvedNote', []],
-    [['P1', 'P2'], ['proposalResolvedNote', 'proposalResolvedNote'], ['F1']],
+    ['P1', 'proposalResolvedNote', read('F1', 'F2')],
+    [['P1', 'P2'], ['proposalResolvedNote', 'proposalResolvedNote'], read('F2')],
   ]);
 });
 
-it('Undo of an accept opens again what it accepted, and of another change nothing (#1949)', async () => {
-  const told: string[] = [];
-  let undoes: string[] | undefined = ['P1', 'P2'];
-  let refuses = false;
-  let asks = 0;
-  const said: unknown[] = [];
+it('Undo of an accept shows what the core opened again with it, and of another change nothing (#1949)', async () => {
+  const asked: unknown[] = [];
+  let opens: string[] = ['P1', 'P2'];
+  let outcome = 'applied';
   const accepts = {
     core,
     review: { open: null, findings: [], proposals: [{ id: 'P1', status: { status: 'accepted' } }] } as unknown as Review,
     doc: {
       sameReview: () => async () => true,
-      settledHistory: async () => ((asks += 1), { revision: 2, undoesAccept: undoes }),
-      undo: async () => (told.push('undo'), 'applied'),
-      changeReview: async (run: (on: Core) => Promise<unknown>) => run({ reopenProposal: async (id: string) => (told.push(`reopen ${id}`), { result: refuses ? 'refused' : 'done', code: 'AF-REVIEW-075', arguments: [] }) } as unknown as Core),
-      say: (state: unknown) => said.push(state),
+      // Nothing is asked before it: an edit made then would be what is undone.
+      undo: async (_shown: unknown, at: number | null, reopened: (ids: string[]) => void) => (asked.push(at), opens.length > 0 && reopened(opens), outcome),
     } as unknown as CaseDocument,
   };
   await show({ drawn: 1, revision: 1, proposal: null, accepts });
-  await act(async () => hook.undoCase());
-  expect(told).toEqual(['undo', 'reopen P1']);
-  expect(said).toEqual([{ kind: 'proposalReopened', ids: ['P1', 'P2'] }]);
+  await act(async () => hook.undoCase(4));
   expect(onReopened).toHaveBeenCalledExactlyOnceWith('P1');
-  // Refused, the change is undone all the same, and nothing is said to be open.
-  refuses = true;
+  opens = [];
   await act(async () => hook.undoCase());
-  undoes = undefined;
-  await act(async () => hook.undoCase());
-  expect(told).toEqual(['undo', 'reopen P1', 'undo', 'reopen P1', 'undo']);
-  expect(said).toHaveLength(1);
-  // Nothing accepted: the core is not asked, as the question would wait behind what is being read, and Undo with it.
-  asks = 0;
-  await show({ drawn: 1, revision: 1, proposal: null, accepts: { ...accepts, review: { open: null, findings: [], proposals: [] } as unknown as Review } });
-  await act(async () => hook.undoCase());
-  expect([asks, told.length]).toEqual([0, 6]);
+  outcome = 'unchanged';
+  await act(async () => hook.undoCase(4));
+  expect(onReopened).toHaveBeenCalledOnce();
+  expect(asked).toEqual([4, null, 4]);
+});
+
+it('says which finding changed since it was read, where the core then accepts nothing (#1929)', async () => {
+  const said: unknown[] = [];
+  const found = (problem: string, status = 'open') => ({ id: 'F1', node: { id: 'G1' }, guidelines: [], problem, repair: null, status: { status }, state: { state: 'current' }, noLongerApplies: null });
+  const changed = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
+  let now: object = found('Amended.');
+  let read: unknown;
+  const refuses = async (_ids: unknown, _note: unknown, findings: unknown) => ((read = findings), changed);
+  const on = { history: async () => ({ revision: 1, proposal: null }), review: async () => ({ findings: [now] }), acceptProposal: refuses, acceptChain: refuses, acceptPatternProposal: refuses } as unknown as Core;
+  const each = (id: string, pattern: object | null) => ({ id, answers: ['F1'], pattern, status: { status: 'open' }, state: 'current', changes: [] });
+  const accepts = {
+    core: on as unknown as CaseDocument['core'],
+    review: { open: null, findings: [found('Vague.')], proposals: [each('P1', null), each('P2', null), each('P3', {})] } as unknown as Review,
+    doc: {
+      proposal: async (run: (on: Core) => Promise<{ result: string }>) => (await run(on)).result,
+      changeReview: async (run: (on: Core) => Promise<object>) => run(on),
+      say: (state: unknown) => said.push(state),
+      sameReview: () => async () => true,
+    } as unknown as CaseDocument,
+  };
+  await show({ drawn: 1, revision: 1, proposal: null, accepts });
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  expect(read).toMatchObject([{ id: 'F1', shown: { problem: 'Vague.' } }]);
+  await act(async () => void hook.acceptChain(['P1', 'P2'], []));
+  // One withdrawn by its agent has changed too.
+  now = found('Vague.', 'withdrawn');
+  await act(async () => void hook.proposalActions.acceptNow('P3'));
+  expect(said).toEqual([
+    { kind: 'notAccepted', ids: ['P1'], changed: ['F1'] },
+    { kind: 'notAccepted', ids: ['P1', 'P2'], changed: ['F1'] },
+    { kind: 'notAccepted', ids: ['P3'], changed: ['F1'] },
+  ]);
 });
 
 it('asks for a name before a proposal is begun or decided with none, and does neither without one (#1925)', async () => {

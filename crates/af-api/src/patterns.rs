@@ -78,7 +78,7 @@ impl Core {
         };
         let language = match language {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);

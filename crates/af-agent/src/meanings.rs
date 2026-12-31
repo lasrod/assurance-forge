@@ -467,7 +467,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-057",
-        "The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn.",
+        "The finding (the first argument) was resolved as the user accepted a proposal that answers it (the second argument): it is theirs now, and it is not amended or withdrawn. One they left open when they accepted can be.",
     ),
     (
         "AF-REVIEW-058",

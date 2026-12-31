@@ -447,7 +447,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), selectedElement, detailsBehind, recording: reviewer.recording, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), onConfirmedAll: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true, only: true }), selectedElement, detailsBehind, recording: reviewer.recording, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -506,7 +506,7 @@ export function App({
   };
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then, accepts) => guardSettled(then, undefined, false, accepts), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -919,7 +919,7 @@ export function App({
   // The case's last change; an accept's proposals are undecided again with it (#1949).
   const undoCaseLatest = useRef(undoCase);
   undoCaseLatest.current = undoCase;
-  const undo = useCallback(() => undoCaseLatest.current(), []);
+  const undo = useCallback((asked: number | null = null) => undoCaseLatest.current(asked), []);
   // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
@@ -929,14 +929,17 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const { say, underWay } = doc;
+  const { say, underWay, moment } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
   const undoAsAsked = useCallback(
     () =>
       inTurn(async () => {
-        if (!(await takeBackLatest.current()) && !(await undoDecisionLatest.current())) await undo();
+        const at = moment();
+        if ((await takeBackLatest.current()) || (await undoDecisionLatest.current())) return;
+        // Edited while that was asked: the press was of what was last before it, not of that edit.
+        if (moment() === at) await undo();
       }),
-    [inTurn, undo],
+    [inTurn, undo, moment],
   );
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
@@ -951,7 +954,7 @@ export function App({
       undoAsked.current = true;
       try {
         const past = await settledForUndo();
-        if (past?.canUndo && past.revision === revision) undo();
+        if (past?.canUndo && past.revision === revision) await undo(revision);
       } finally {
         undoAsked.current = false;
       }
@@ -2978,6 +2981,7 @@ export function App({
     if (!said.marksTaken) return words;
     const marks = said.marksTaken.map((taken) => {
       const profile = review?.findings.find((finding) => finding.node.id === taken.node)?.profile;
+      if (taken.challenge) return t('challengeMarkTakenStatus', { node: nodeName(taken.node) });
       return t('markTakenStatus', { node: nodeName(taken.node), pass: passName(profile, taken.pass) });
     });
     return { ...words, text: [words.text, ...marks].join(t('sentenceJoin')) };
@@ -4423,16 +4427,21 @@ export function App({
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
             onClose={() => {
-              const then = losing;
+              const asked = losing;
               setLosing(null);
-              then?.();
+              if (asked?.accepts) void asked.accepts.make().then((made) => made && asked.then());
+              else asked?.then();
             }}
             onSave={() => {
-              const then = losing;
+              const asked = losing;
               setLosing(null);
-              void saveReviewWith(false).then((saved) => {
-                if (saved) then?.();
-              });
+              const saving = async () => {
+                // Recorded first, for the save to keep it; not saved, the file stays and it is taken back.
+                if (asked?.accepts && !(await asked.accepts.make())) return;
+                if (await saveReviewWith(false)) asked?.then();
+                else await asked?.accepts?.back();
+              };
+              void saving();
             }}
           />
         )}
@@ -4766,6 +4775,9 @@ export function App({
         {hasFile && findings.confirmingAll && (
           <ConfirmAllDialog
             findings={findings.confirmingAll.findings}
+            left={findings.confirmingAll.left}
+            onLeave={findings.leaveOut}
+            busy={findings.confirmingAll.busy}
             refusal={findings.confirmingAll.refusal}
             language={language}
             t={t}

@@ -118,7 +118,8 @@ test('Resolve, Accept and Mark nothing found ask first too, and Cancel leaves ea
   await reviewRow(panel(page), 'P1').click();
   await page.getByTestId('review-proposal-accept').click();
   await naming(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  // The button pressed has the focus again, to be pressed once more.
+  await expect(page.getByTestId('review-proposal-accept')).toBeFocused();
   const status = async () => (((await call('review', {})).answer.proposals as Array<{ status: string }>)[0] ?? { status: '' }).status;
   expect(await status()).toBe('open');
 

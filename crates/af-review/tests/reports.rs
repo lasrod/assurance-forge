@@ -2198,8 +2198,15 @@ fn issue_1929_a_proposal_that_answers_several_is_kept_and_one_of_one_is_written_
         read_back(&written(&read, &case), &case).proposals()[0].answers,
         ["F1", "F2"]
     );
-    // One named twice, or others with no first, is not what this writes.
-    assert_eq!(refusal(&also(serde_json::json!(["F1"]))).0, MALFORMED);
+    // One named twice, none, or others with no first, is not what this
+    // writes.
+    for wrong in [
+        serde_json::json!(["F1"]),
+        serde_json::json!([]),
+        Value::Null,
+    ] {
+        assert_eq!(refusal(&also(wrong.clone())).0, MALFORMED, "{wrong}");
+    }
     let none_first = changed(|value| {
         value["proposals"][0]["answers"] = Value::Null;
         value["proposals"][0]["alsoAnswers"] = serde_json::json!(["F2"]);

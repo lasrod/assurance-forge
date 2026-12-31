@@ -300,13 +300,20 @@ test('several are confirmed in one step from the keyboard, but the one left out 
   await page.keyboard.press('Space');
   await expect(dialog.getByTestId('confirm-all-confirm')).toHaveText('Confirm 2');
   await dialog.getByTestId('confirm-all-confirm').focus();
-  await page.keyboard.press('Enter');
+  // Held, Enter presses nothing more once the dialog has gone.
+  await page.keyboard.down('Enter');
   await expect(dialog).toHaveCount(0);
+  for (let held = 0; held < 8; held += 1) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
   await expect(page.getByTestId('status')).toHaveText('2 findings confirmed as no longer applying. 1 left to confirm.');
   await expect(tab('Review (1 + 1 to confirm)')).toBeVisible();
   for (const id of [ids[1]!, open]) await expect(reviewRow(panel(page), id)).toHaveCount(1);
   // One is confirmed on its own, so there is no more to confirm together.
   await expect(page.getByTestId('review-confirm-all')).toHaveCount(0);
+  // Its button gone, the focus is on one of those confirmed.
+  await expect(page.getByTestId('review-finding').getByRole('heading', { level: 3 })).toBeFocused();
+  await expect(page.getByTestId('review-finding').getByRole('heading', { level: 3 })).toContainText(ids[0]!);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 
   // One step, and where the user then is.
   await page.keyboard.press('Control+z');
@@ -323,4 +330,20 @@ test('those confirmed together say so (#1929)', async ({ page }) => {
   await page.getByRole('dialog', { name: 'もう該当しないことをまとめて確認' }).getByTestId('confirm-all-confirm').click();
   await expect(page.getByTestId('review-finding-resolved')).toContainText('まとめて確認した 2 件のうちの 1 件');
   await expect(page.getByTestId('status')).toHaveText('指摘 2 件はもう該当しないことを確認しました。確認待ちは残り 0 件です。');
+});
+
+test('Confirm all waits while a finding is being resolved, as Confirm does (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const ids = [await saidNoLonger(page, 'Vague.'), await saidNoLonger(page, 'Two claims in one.')];
+  await reviewTab(page);
+  await reviewRow(panel(page), ids[0]!).click();
+  const all = page.getByTestId('review-confirm-all');
+  await expect(all).not.toHaveAttribute('aria-disabled', 'true');
+  await page.getByTestId('review-actions').getByTestId('review-more').click();
+  await page.getByRole('menuitem', { name: 'Resolve another way…' }).click();
+  await expect(page.getByTestId('review-resolve-note')).toBeFocused();
+  await expect(all).toHaveAttribute('aria-disabled', 'true');
+  await all.click({ force: true });
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.keyboard.press('Escape');
 });

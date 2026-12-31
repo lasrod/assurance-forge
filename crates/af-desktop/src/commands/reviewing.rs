@@ -113,7 +113,7 @@ pub(crate) fn confirm_no_longer(
 
 #[tauri::command]
 pub(crate) fn confirm_together(
-    each: Vec<af_api::contract::FindingToConfirm>,
+    each: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
@@ -332,28 +332,28 @@ pub(crate) fn close_proposal(at: f64, state: Shared<'_>) -> Result<EditResult, S
 pub(crate) fn accept_proposal(
     id: String,
     resolve: Option<String>,
-    leave: Vec<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<EditResult, String> {
     Ok(lock(&state)?
         .core
-        .accept_chain_leaving(&[id], &[resolve], &leave, by.as_deref(), at))
+        .accept_chain_read(&[id], &[resolve], &findings, by.as_deref(), at))
 }
 
 #[tauri::command]
 pub(crate) fn accept_chain(
     ids: Vec<String>,
     resolve: Vec<Option<String>>,
-    leave: Vec<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<EditResult, String> {
     Ok(lock(&state)?
         .core
-        .accept_chain_leaving(&ids, &resolve, &leave, by.as_deref(), at))
+        .accept_chain_read(&ids, &resolve, &findings, by.as_deref(), at))
 }
 
 /// An accept followed by File ▸ Save (SG9 of the agent save plan): what
@@ -372,7 +372,7 @@ pub(crate) struct AcceptedSaved {
 pub(crate) fn accept_proposal_saving(
     id: String,
     resolve: Option<String>,
-    leave: Vec<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
@@ -380,7 +380,7 @@ pub(crate) fn accept_proposal_saving(
     let mut desktop = lock(&state)?;
     let edit = desktop
         .core
-        .accept_chain_leaving(&[id], &[resolve], &leave, by.as_deref(), at);
+        .accept_chain_read(&[id], &[resolve], &findings, by.as_deref(), at);
     let save = desktop.save_after_accept(&edit);
     Ok(AcceptedSaved { edit, save })
 }
@@ -390,7 +390,7 @@ pub(crate) fn accept_proposal_saving(
 pub(crate) fn accept_chain_saving(
     ids: Vec<String>,
     resolve: Vec<Option<String>>,
-    leave: Vec<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
@@ -398,7 +398,7 @@ pub(crate) fn accept_chain_saving(
     let mut desktop = lock(&state)?;
     let edit = desktop
         .core
-        .accept_chain_leaving(&ids, &resolve, &leave, by.as_deref(), at);
+        .accept_chain_read(&ids, &resolve, &findings, by.as_deref(), at);
     let save = desktop.save_after_accept(&edit);
     Ok(AcceptedSaved { edit, save })
 }
@@ -408,7 +408,7 @@ pub(crate) fn accept_chain_saving(
 pub(crate) fn accept_pattern_proposal(
     id: String,
     resolve: Option<String>,
-    leave: Vec<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
@@ -416,7 +416,7 @@ pub(crate) fn accept_pattern_proposal(
     Ok(lock(&state)?.core.accept_pattern_proposal(
         &id,
         resolve.as_deref(),
-        &leave,
+        &findings,
         by.as_deref(),
         at,
     ))

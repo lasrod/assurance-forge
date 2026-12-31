@@ -1994,7 +1994,8 @@
         "crates/af-api/tests/new_pattern.rs::a_use_by_copy_is_kept",
         "crates/af-session/tests/use_pattern.rs::a_use_names_a_text_or_a_copy_and_not_both",
         "ui/e2e/pattern-proposal.spec.ts::accepted in the Review tab, a new pattern opens as a new pattern, not saved",
-        "ui/e2e/pattern-proposal.spec.ts::accepted and not opened, it stays accepted, and the Review tab opens it"
+        "ui/e2e/pattern-proposal.spec.ts::cancelled before it opens, nothing is accepted, and Ctrl+Enter accepts the last one (#1948, #1949)",
+        "ui/e2e/pattern-proposal.spec.ts::accepted in an earlier session, it is opened from the Review tab, or opened again (#1949)"
       ],
       "docs": [
         "docs/roadmap/pattern-templates.md"

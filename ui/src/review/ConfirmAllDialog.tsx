@@ -2,7 +2,7 @@
 // findings an agent said no longer apply, each with why, confirmed in one
 // step that one Undo takes back. The user leaves out those that stay open.
 
-import { useId, useState, type ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { Button, Checkbox, Dialog } from '../design';
 import { agentName } from '../agents/agentNames';
 import type { ReviewFinding } from '../core/Core';
@@ -15,28 +15,35 @@ type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
 export function ConfirmAllDialog({
   findings,
+  left,
+  onLeave,
   language,
   t,
   recorded = null,
   checking = false,
+  busy = false,
   refusal = null,
   onConfirm,
   onCancel,
 }: {
   /** Those to confirm, as they were when asked: what is confirmed is what was read. */
   findings: readonly ReviewFinding[];
+  /** Those not ticked, by id. */
+  left: ReadonlySet<string>;
+  onLeave: (id: string, out: boolean) => void;
   language: Language;
   t: T;
   /** Who they are recorded as confirmed by, and a way to change it (RT10). */
   recorded?: ReactNode;
   /** The review is being checked: nothing is confirmed from what may be an older revision's (RS10). */
   checking?: boolean;
+  /** The last press is being answered. */
+  busy?: boolean;
   /** Why the last press confirmed none, in words. */
   refusal?: string | null;
   onConfirm: (chosen: readonly ReviewFinding[]) => void;
   onCancel: () => void;
 }) {
-  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
   const ids = useId();
   const chosen = findings.filter((each) => !left.has(each.id));
   const none = chosen.length === 0;
@@ -56,7 +63,8 @@ export function ConfirmAllDialog({
             unavailable={checking || none}
             reason={t(checking ? 'checking' : 'confirmAllNone')}
             data-testid="confirm-all-confirm"
-            onClick={(event) => event.detail <= 1 && !checking && !none && onConfirm(chosen)}
+            loading={busy}
+            onClick={(event) => event.detail <= 1 && !busy && !checking && !none && onConfirm(chosen)}
           >
             {t('confirmAllConfirm', { count: chosen.length })}
           </Button>
@@ -78,12 +86,7 @@ export function ConfirmAllDialog({
                 label={t('confirmAllFinding', { id: finding.id, node: elementName(finding.node, language) })}
                 aria-describedby={`${ids}-${finding.id}-problem ${ids}-${finding.id}-reason`}
                 checked={!left.has(finding.id)}
-                onChange={(event) => {
-                  const next = new Set(left);
-                  if (event.target.checked) next.delete(finding.id);
-                  else next.add(finding.id);
-                  setLeft(next);
-                }}
+                onChange={(event) => onLeave(finding.id, !event.target.checked)}
               />
               <p id={`${ids}-${finding.id}-problem`}>{findingSummary(finding.problem)}</p>
               {word && (

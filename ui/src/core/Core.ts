@@ -17,7 +17,7 @@ import type {
   ChallengeEnding,
   Doubt,
   FindingShown,
-  FindingToConfirm,
+  FindingRead,
   RecordResult,
   AcpChoices,
   AcpKind,
@@ -605,7 +605,7 @@ export interface Core {
    * The findings `each` no longer apply, as the agent's words shown say, all confirmed in one step and recorded so
    * (#1929): all or none, refused as `confirmNoLonger` refuses the first it would.
    */
-  confirmTogether(each: FindingToConfirm[], by: string | null, at: number): Promise<ReviewResult>;
+  confirmTogether(each: FindingRead[], by: string | null, at: number): Promise<ReviewResult>;
   /** Takes back the last decision on the finding `id` (#1929), the history's `takesBack`: it is as it was before, an agent's word on it too, and those confirmed together with it. */
   takeBackFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
@@ -664,11 +664,14 @@ export interface Core {
   closeProposal(at: number): Promise<EditResult>;
   /**
    * Accepts the proposal `id` as one undo step (PP5), closing it first if it
-   * is open; with `resolve`, the finding it answers is resolved with that note.
+   * is open; with `resolve`, those of the findings it answers that are in
+   * `findings`, each as it was shown, are resolved with that note, and any
+   * other stays open. AF-REVIEW-076, and nothing accepted, where one of them
+   * has changed since.
    */
-  acceptProposal(id: string, resolve: string | null, leave: string[], by: string | null, at: number): Promise<EditResult>;
-  /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
-  acceptChain(ids: string[], resolve: (string | null)[], leave: string[], by: string | null, at: number): Promise<EditResult>;
+  acceptProposal(id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number): Promise<EditResult>;
+  /** Accepts the chain `ids` as one undo step (AU4), each answered finding in `findings` resolved with its note in `resolve`, in order, as `acceptProposal` does. */
+  acceptChain(ids: string[], resolve: (string | null)[], findings: FindingRead[], by: string | null, at: number): Promise<EditResult>;
   /**
    * Save when I accept a proposal (SG9 of the agent save plan): the accept
    * of `acceptProposal`, then File ▸ Save of the case and its review with
@@ -677,16 +680,16 @@ export interface Core {
    * offer the setting until it has a save that writes a file in place
    * (question 6).
    */
-  readonly acceptProposalSaving?: ((id: string, resolve: string | null, leave: string[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
+  readonly acceptProposalSaving?: ((id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
   /** The accept of `acceptChain`, then File ▸ Save, as `acceptProposalSaving`. */
-  readonly acceptChainSaving?: ((ids: string[], resolve: (string | null)[], leave: string[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
+  readonly acceptChainSaving?: ((ids: string[], resolve: (string | null)[], findings: FindingRead[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
   /**
    * Accepts the new pattern proposed as `id` (TP18 b; pattern templates
-   * plan, T8): recorded accepted, the case unchanged; with `resolve`, the
-   * finding it answers resolved with that note. `openProposedPattern` then
+   * plan, T8): recorded accepted, the case unchanged; its findings are
+   * resolved as `acceptProposal` resolves them. `openProposedPattern` then
    * opens it.
    */
-  acceptPatternProposal(id: string, resolve: string | null, leave: string[], by: string | null, at: number): Promise<ReviewResult>;
+  acceptPatternProposal(id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number): Promise<ReviewResult>;
   /**
    * Opens the new pattern the accepted proposal `id` holds in place of the
    * case (TP18 b; T8), with no file, named `name`, its changes not saved
@@ -1223,8 +1226,12 @@ export interface Core {
    * Null in the browser, which chooses a file with a file input.
    */
   readonly pickPatternFile: (() => Promise<PickedPattern | null>) | null;
-  /** Takes back the last command. */
-  undo(): Promise<EditResult>;
+  /**
+   * Takes back the last command, and opens again with an accept the
+   * proposals it accepted, which `reopened` then names (#1949). With
+   * `revision`, only where the case is at it still: `unchanged` else.
+   */
+  undo(revision?: number | null): Promise<EditResult>;
   /** Makes again the last command undo took back. */
   redo(): Promise<EditResult>;
   /** Whether Edit ▸ Undo and Redo can be chosen, and whether the document has changes not saved. */

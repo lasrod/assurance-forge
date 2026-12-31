@@ -299,7 +299,7 @@ describe('Export Findings… (CR9)', () => {
     // Said no longer to apply since, so not tagged as changed: the statement alone says it.
     const emptied = finding('F1', 'G2', {
       state: { state: 'stale', changes: [{ change: 'statement' }] },
-      noLongerApplies: { at: 2, by: null, client: 'codex', reason: 'It says nothing now.', standing: 'current' },
+      noLongerApplies: { at: 2, by: null, client: 'codex', reason: 'It says nothing now.', against: null, standing: 'current' },
     } as Partial<ReviewFinding>);
     const none = finding('F2', 'G2', { filedAgainst: { role: 'claim', identifier: 'G2', statement: [] } });
     const rows = parsed(findingsCsv(input([emptied, none])));
@@ -332,7 +332,7 @@ it('keeps the finding and its neighbours when one filing time is outside the cal
 });
 
 describe('a finding confirmed as no longer applying (#1929)', () => {
-  const noLongerApplies = { at: 1, by: null, client: 'Claude Code', reason: 'G1 names the test.', standing: 'current' as const };
+  const noLongerApplies = { at: 1, by: null, client: 'Claude Code', reason: 'G1 names the test.', against: null, standing: 'current' as const };
   it('is an outcome of its own, with the agent’s reason said as the agent’s, in both formats and languages', () => {
     const confirmed = finding('F1', 'G1', { ...resolved('noLongerApplies'), noLongerApplies });
     const row = parsed(findingsCsv(input([confirmed])))[1]!;

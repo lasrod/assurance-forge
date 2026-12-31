@@ -924,11 +924,19 @@ impl Review {
     ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        let outcome = self.findings[index].doubt.map(|_| Outcome::FIXED);
+        let before = self.findings[index].clone();
+        let outcome = before.doubt.map(|_| Outcome::FIXED);
         self.resolve_at(index, by, note, outcome, at);
         // It is taken back with the accept, which changed the case.
-        self.resolved_with
-            .insert(id.to_owned(), proposal.to_owned());
+        let after = self.findings[index].clone();
+        self.resolved_with.insert(
+            id.to_owned(),
+            crate::AcceptedWith {
+                proposal: proposal.to_owned(),
+                before,
+                after,
+            },
+        );
         Ok(())
     }
 

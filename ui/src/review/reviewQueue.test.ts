@@ -466,7 +466,7 @@ describe('what a proposal is accepted with (#1649)', () => {
 });
 
 describe('what waits to be confirmed (#1929)', () => {
-  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 5, by: null, client: 'Claude Code', reason: 'Fixed.', standing } });
+  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 5, by: null, client: 'Claude Code', reason: 'Fixed.', against: null, standing } });
   const shown = review(
     [
       finding('F1', 'G1', word('current')),
