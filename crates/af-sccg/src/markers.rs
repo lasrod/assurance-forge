@@ -179,7 +179,10 @@ mod tests {
         for (text, found) in [
             ("最新のwiki", true),
             ("wikiの図", true),
-            ("ｶﾀｶﾅwikiｶﾀｶﾅ", true),
+            (
+                "\u{FF76}\u{FF80}\u{FF76}\u{FF85}wiki\u{FF76}\u{FF80}\u{FF76}\u{FF85}",
+                true,
+            ),
             ("a wiki page", true),
             ("wikis", false),
             ("my_wiki", false),
@@ -196,7 +199,7 @@ mod tests {
         let terms = localized(Rule::AfterNumber, "節");
         for (text, found) in [
             ("第4節", true),
-            ("４ 節", true),
+            ("\u{FF14} 節", true),
             ("第四十二節", true),
             ("四節", false),
             ("第節", false),
@@ -211,9 +214,9 @@ mod tests {
         let terms = localized(Rule::BeforeNumber, "表");
         for (text, found) in [
             ("表3", true),
-            ("wikiの表 ３", true),
+            ("wikiの表 \u{FF13}", true),
             ("表A", true),
-            ("表Ａ-1", true),
+            ("表\u{FF21}-1", true),
             ("表AB", false),
             ("表a", false),
             ("代表3名", false),
