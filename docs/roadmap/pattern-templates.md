@@ -502,7 +502,9 @@ checked in the running application, and adds its mapping rows and codes.
       Japanese. An application built from this code can ship further ones:
       `startApplication` takes them as it takes its views (`FurtherPatterns`
       in `ui/src/patterns/shipped.ts`), and they are listed, used and told to
-      agents as this one is.
+      agents as this one is. The tab shows the pattern chosen with its
+      intent, applicability and consequences (#1973), so that whether it
+      fits is known before it is used.
 - [x] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions. Lifts T4's refusal
       (AF-EDIT-099); the 99-command pattern used with the list of commands

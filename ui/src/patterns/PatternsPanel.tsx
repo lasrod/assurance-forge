@@ -2,7 +2,8 @@
 // pattern library, by where each pattern comes from (shipped with the
 // application, each of the desktop's folders, the files picked in this
 // browser), each with its name and version, and the one selected with its
-// identifier, intent and what is wrong with it. From here a pattern is opened,
+// identifier, what is wrong with it, and what it is for, when it can be used
+// and what it leaves open. From here a pattern is opened,
 // as a file is, or used on the Goal selected in the case open (Use pattern…).
 // The layout is the Glossary's: the list beside the detail, one of them at a
 // time when the dock is narrow.
@@ -336,13 +337,7 @@ export function EntryDetail({
           {t('patternsOpen')}
         </Button>
       </div>
-      <PropertyGrid data-values="text" className="af-properties" data-testid="patterns-properties">
-        <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
-        <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
-        <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
-        <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
-        <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
-      </PropertyGrid>
+      {/* Before the description, which may be long: what is wrong is in sight. */}
       {entry.clashes.length > 0 && (
         <Said icon={<TriangleAlert aria-hidden="true" />} testid="patterns-clash">
           {clashesShown(entry.clashes, groups, t)}
@@ -358,6 +353,15 @@ export function EntryDetail({
           ))}
         </ul>
       )}
+      <PropertyGrid data-values="text" className="af-properties" data-testid="patterns-properties">
+        <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
+        <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
+        <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
+        <PropertyRow label={t('patternApplicability')} value={summary.applicability !== null ? caseText(summary.applicability, summary.applicabilityLanguage) : none} />
+        <PropertyRow label={t('patternConsequences')} value={summary.consequences !== null ? caseText(summary.consequences, summary.consequencesLanguage) : none} />
+        <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
+        <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
+      </PropertyGrid>
     </div>
   );
 }

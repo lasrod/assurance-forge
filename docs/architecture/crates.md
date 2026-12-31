@@ -662,7 +662,7 @@ Built:
 - Remove Pattern on the copy's row, unavailable while instances use it (T5, W82)
 - Element Properties of an instance naming its pattern, version and element, and showing the element in the pattern's diagram (R36)
 - a token left in an instance in the Problems panel, EN and JA (AF-GSN-033)
-- the Patterns tab of the bottom dock (TP9; T6): the pattern shipped with the application (`ui/src/patterns/`), the desktop's folders and the files added in the browser, kept as copies in an IndexedDB database of their own until removed (`webPatterns.ts`), each pattern with its version, marked for an error, a warning or another pattern of its identifier and version with other content, and the one chosen with its identifier, intent and problems
+- the Patterns tab of the bottom dock (TP9; T6): the pattern shipped with the application (`ui/src/patterns/`), the desktop's folders and the files added in the browser, kept as copies in an IndexedDB database of their own until removed (`webPatterns.ts`), each pattern with its version, marked for an error, a warning or another pattern of its identifier and version with other content, and the one chosen with its identifier, problems, intent, applicability and consequences
 - Use pattern… on the Goal selected, unavailable with why, and Open, EN and JA, dark and light
 - **Instantiate…** (T10, W90) on a node drawn with pattern notation in a case, or a Goal above it, opening Use pattern…'s dialog on the Goal the branch hangs from, with no other file to choose, EN and JA
 - the Argument Navigator's cross on a defeated node, said "defeated" to a screen reader, and the Claims and evidence tab's marks of a defeated relationship and claim, EN and JA (challenges plan G8, DF10)

@@ -270,14 +270,15 @@ line?: string, };
 
 export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
 /**
- * In the interface language, as a statement is.
+ * What it is for, when it can be used and what it leaves open, each in
+ * the interface language, as a statement is.
  */
-intent: string | null, 
+intent: string | null, applicability: string | null, consequences: string | null, 
 /**
- * The `lang` of the name and of the intent, which the Patterns panel's
- * text takes (WCAG 3.1.2, #1190). Null for one in no language.
+ * The `lang` of each, which the Patterns panel's text takes (WCAG
+ * 3.1.2, #1190). Null for one in no language.
  */
-nameLanguage: string | null, intentLanguage: string | null, 
+nameLanguage: string | null, intentLanguage: string | null, applicabilityLanguage: string | null, consequencesLanguage: string | null, 
 /**
  * Its problem list as it would be opened, with no review.
  */
