@@ -32,6 +32,7 @@ describe('isExportRefusal, why an export was refused said in words', () => {
   it('words every export code, the interactive page’s too, and no other', () => {
     for (let n = 1; n <= 11; n++) expect(isExportRefusal(`AF-EXPORT-${String(n).padStart(3, '0')}`), String(n)).toBe(true);
     expect(isExportRefusal('AF-SAVE-005')).toBe(true);
+    expect(isExportRefusal('AF-SAVE-018')).toBe(true);
     expect(isExportRefusal('AF-EXPORT-999')).toBe(false);
     expect(isExportRefusal('open')).toBe(false);
   });

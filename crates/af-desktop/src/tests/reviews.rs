@@ -612,11 +612,16 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review(
         desktop.keep_recovery(desktop.core.revision()),
         KeepResult::Kept
     ));
-    // The copy cannot be written again: its temporary name is taken by
-    // a folder, so the write is refused.
-    let folder = recovery::working_folder(&copy).unwrap_or_default();
-    let blocked = folder.join(format!(".recovery.json.af-save-{}", std::process::id()));
-    assert!(std::fs::create_dir_all(&blocked).is_ok());
+    // The copy cannot be written again: it is read-only, so the write is
+    // refused.
+    let set_read_only = |read_only: bool| {
+        let Ok(mut permissions) = std::fs::metadata(&copy_of).map(|file| file.permissions()) else {
+            panic!("the copy is not there");
+        };
+        permissions.set_readonly(read_only);
+        assert!(std::fs::set_permissions(&copy_of, permissions).is_ok());
+    };
+    set_read_only(true);
     // Saved with the review refused (asked for at a revision since
     // moved on): the review stays unsaved, and no copy holds it with the
     // case as saved. The copy from before the save holds it alone, and
@@ -641,7 +646,7 @@ fn a_save_whose_new_copy_cannot_be_written_leaves_the_one_that_holds_the_review(
     ));
     drop(after);
     // Written over by the next that can be, and gone once nothing is unsaved.
-    assert!(std::fs::remove_dir(&blocked).is_ok());
+    set_read_only(false);
     assert!(matches!(
         desktop.keep_recovery(desktop.core.revision()),
         KeepResult::Kept

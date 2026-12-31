@@ -94,6 +94,7 @@ own rule.
 | AF-SAVE-015 | The file is there and could not be read, so it is not known whether it changed on disk (S5): not written over. Save As… replaces it. The desktop's code (#1746) |
 | AF-SAVE-016 | The file chosen is a link to one in another folder, and the case has relative references, which would name other files there (S4). The desktop's code (#1795) |
 | AF-SAVE-017 | A file the case cites is reached through a link to another computer, which is not followed: not saved to another folder ([module files plan](modular-files.md) SF8, #1823). The desktop's code |
+| AF-SAVE-018 | Another program made a file at the name chosen for an import or an export, where nothing was: not written over. The desktop's code (#1904) |
 
 ## The pieces
 

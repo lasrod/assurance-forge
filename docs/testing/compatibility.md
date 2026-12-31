@@ -72,6 +72,6 @@ again, until it is saved or opened (`ui/e2e/reports.spec.ts`).
 
 **Not covered.** Whether a flushed file survives a power cut is the disk's and
 the file system's to keep; no test here cuts the power. A process stopped half
-way leaves its temporary file, `.<name>.af-save-<number>`, beside the case: it
+way leaves its temporary file, `.<name>.af-save-<number>`, beside the case, the number new for each save: it
 is safe to delete, and is not deleted for you, as another window may be writing
 it.
