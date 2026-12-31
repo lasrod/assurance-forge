@@ -4188,7 +4188,7 @@
     display: block;
   }
 
-  /* Two-way scrolling where the window is narrow: names keep their room. */
+  /* Scrolls sideways where the window is narrow: names keep their room. */
   .af-overview-scroll {
     /* A scroller in a column may shrink to nothing: the overview scrolls instead (#2001). */
     flex: none;
