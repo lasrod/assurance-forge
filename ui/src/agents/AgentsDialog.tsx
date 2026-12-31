@@ -215,6 +215,7 @@ export function AgentsDialog({
   const capId = useId();
   const capLabelId = useId();
   const refusedId = useId();
+  const stateId = useId();
   // The last Copy's result, said beside its button as well as in the status
   // line behind the scrim (#1133): of the text it copied, so it goes when
   // that text does (a new code), cleared when another client is chosen, so
@@ -692,7 +693,7 @@ export function AgentsDialog({
   // What the checkbox does not say.
   const stateLine = (
     <>
-      <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
+      <p id={stateId} className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
         {agents.on && agents.failed ? codeKept(state, agents.failed) : state}
       </p>
     </>
@@ -795,6 +796,8 @@ export function AgentsDialog({
         label={t('agentsOn')}
         toggletip={<HelpTip label={t('agentsAbout')} text={t('agentsTip')} data-testid="agents-tip" />}
         checked={agents.on}
+        // The line is there as the dialog opens, so its region says nothing then (#1922).
+        aria-describedby={capFailed && !agents.on ? stateId : undefined}
         data-testid="agents-on"
         onChange={(event) => onSet(event.target.checked)}
       />

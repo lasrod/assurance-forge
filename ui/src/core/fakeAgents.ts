@@ -63,6 +63,8 @@ declare global {
     __assuranceForgeAgentsDelays?: { set?: number; withdrawAlways?: number };
     /** Set before the page loads: af-mcp as the desktop has it, or null for none; a Windows install's when unset. */
     __assuranceForgeAgentsServer?: AgentServer | null;
+    /** The link takes no cap on an agent's findings while it is set (#1922). */
+    __assuranceForgeAgentsCapRefused?: boolean;
     /** The files the page asked the shell to open (DI11), in order. */
     __assuranceForgeAgentsOpened?: AgentFile[];
     /** The AI tools as the shell finds them (#1619), set before the page loads or changed by the test; three not connected when unset. */
@@ -306,6 +308,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
       await core?.tellPatterns(patterns);
     },
     setFindingsCap: async (cap) => {
+      if (window.__assuranceForgeAgentsCapRefused) throw new Error('refused');
       findingsCap = cap;
       // As the core's grants: a question whose client filed fewer than the
       // raised cap is answered by it, and goes.

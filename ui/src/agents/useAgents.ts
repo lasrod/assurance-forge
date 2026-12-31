@@ -13,6 +13,7 @@ import type { DocumentState } from '../document/documentState';
 import { itemKey } from '../review/ReviewPanel';
 import { nodeChecks, type NodeChecked } from '../review/reviewRequest';
 import { elementName } from '../i18n/problems';
+import { statusWords } from '../shell/statusWords';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -48,9 +49,12 @@ function roundDone(round: CheckRound, checked: NodeChecked | undefined): boolean
   return [...(round.before ?? [])].every(([pass, at]) => (now.get(pass) ?? -Infinity) > at);
 }
 
+/** How long a message stands in the status line before another may take its place, in milliseconds: time to read it (#1922). */
+const READ_FOR = 5000;
+
 export function useAgents(
   core: Core | null,
-  { opened, state, review, outline, described, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; described: ReadonlyMap<string, string>; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged'> },
+  { opened, state, review, outline, described, passesOf, language, t, doc }: { opened: number; state: DocumentState; review: Review | null; outline: readonly OutlineRow[]; described: ReadonlyMap<string, string>; passesOf: (profile: string) => readonly string[] | null; language: Language; t: T; doc: Pick<CaseDocument, 'say' | 'sayNews' | 'agentSaved' | 'reviewChanged' | 'opening'> },
 ) {
   // Agents over MCP (milestone 5, step 2): the setting the page keeps,
   // handed to the shell; the questions; what an agent filed (DL5 to DL10).
@@ -58,7 +62,34 @@ export function useAgents(
   // The shell's link could not be handed the setting at the start (#1464): the agents button says so.
   const [handOverFailed, setHandOverFailed] = useState(false);
   // Kept off, though asked on: the link did not take the user's limit on findings (#1922). The agents button and the dialog say so.
-  const [capFailed, setCapFailed] = useState(false);
+  const [capFailed, drawCapFailed] = useState(false);
+  const capFailedNow = useRef(false);
+  const setCapFailed = (failed: boolean) => {
+    capFailedNow.current = failed;
+    drawCapFailed(failed);
+  };
+  // That they were kept off is still to be said in the status line: until it
+  // has stood there long enough to be read (#1922).
+  const owed = useRef(false);
+  const stateNow = useRef(state);
+  stateNow.current = state;
+  const opening = doc.opening !== null;
+  useEffect(() => {
+    if (!owed.current || !capFailed || opening) return;
+    if (state.kind === 'starting') return;
+    const say = () => doc.say({ kind: 'agentsKeptOff' });
+    // Nothing is said: it comes at once. An open's message, or another, is
+    // read first; an error, and an edit with its Undo, are left.
+    if (state.kind === 'empty') return say();
+    const shown = state.kind === 'agentsKeptOff';
+    if (!shown && (state.made !== undefined || statusWords(state, t, language).tone === 'error')) return;
+    const read = window.setTimeout(() => {
+      if (shown) owed.current = false;
+      else say();
+    }, READ_FOR);
+    return () => window.clearTimeout(read);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `doc.say` is the state's own setter; the words matter only as each message comes.
+  }, [state, opening, capFailed]);
   /** Whether the link has the number kept: handed over at the start, or again as agents are turned on. */
   const capHeld = useRef(false);
   const handCap = async (link: NonNullable<Core['agents']>) => {
@@ -180,7 +211,10 @@ export function useAgents(
         const state = await link.set(kept.on && capped, kept.always);
         if (!live) return;
         setAgents(state);
-        setCapFailed(kept.on && !capped);
+        if (kept.on && !capped) {
+          owed.current = true;
+          setCapFailed(true);
+        }
       } catch {
         // The agents button says so, rather than starting for ever (#1464).
         if (live) setHandOverFailed(true);
@@ -260,6 +294,8 @@ export function useAgents(
         }
         setAgents(state);
         saveAgents({ on: state.on, always: state.always });
+        // The status line no longer says that they are off.
+        if (state.on && stateNow.current.kind === 'agentsKeptOff') doc.say({ kind: 'agentsTurnedOn' });
         then?.(state);
       },
       () => then?.(null),
@@ -274,21 +310,43 @@ export function useAgents(
     const link = core?.agents;
     if (!link) return;
     // Kept within its turn: the link turned on just after takes this number, not the one before (#1922).
-    inTurn(async () => {
+    const taken = async () => {
       const state = await link.setFindingsCap(cap);
       saveFindingsCap(cap);
       capHeld.current = true;
-      return state;
-    }).then(
-      // A question it answered goes at once.
-      (state) => {
-        setAgents(state);
-        setCapFailed(false);
-        setFindingsCapShown(cap);
-      },
-      // Not taken: the number stays as it was, and the status says so.
-      () => doc.say({ kind: 'agentFindingsCapNotSet' }),
-    );
+      // Kept off for want of it, though the user has agents on: on now, as the next start would have them.
+      if (!capFailedNow.current || state.on || !loadAgents().on) return { state, on: false };
+      return link.set(true, state.always).then(
+        (state) => ({ state, on: state.on }),
+        () => ({ state, on: false }),
+      );
+    };
+    // Not taken: the number stays as it was, and is handed over again, as the
+    // link may hold the one refused, for a core started in place of one
+    // stopped. Refused too, agents are not left on without it.
+    const refused = async () => {
+      if (await handCap(link)) return null;
+      const state = await link.state();
+      return state.on ? link.set(false, state.always) : null;
+    };
+    inTurn(() =>
+      taken().then(
+        // A question it answered goes at once.
+        ({ state, on }) => {
+          setAgents(state);
+          setCapFailed(false);
+          setFindingsCapShown(cap);
+          if (on) doc.say({ kind: 'agentsTurnedOn' });
+        },
+        async () => {
+          const off = await refused().catch(() => null);
+          if (off === null) return doc.say({ kind: 'agentFindingsCapNotSet' });
+          setAgents(off);
+          setCapFailed(true);
+          doc.say({ kind: 'agentsKeptOff' });
+        },
+      ),
+    ).catch(() => undefined);
   };
   // The review request's Turn on agents (R10 of the UI text plan): as the
   // dialog's checkbox. In the browser an agent pairs with a code, which the
@@ -306,7 +364,7 @@ export function useAgents(
       (state) => {
         setAgents(state);
         // Always for this client is kept per user (DL7).
-        saveAgents({ on: state.on, always: state.always });
+        saveAgents({ on: loadAgents().on, always: state.always });
       },
       // The question is gone, as when the case changed: what waits now is read again.
       () => {
@@ -370,7 +428,8 @@ export function useAgents(
     const kept = (state: Agents) => {
       setAgents(state);
       const withdrawn = !state.always.includes(client);
-      if (withdrawn) saveAgents({ on: state.on, always: state.always });
+      // On as the user set it: agents kept off for want of the limit are tried again at the next start (#1922).
+      if (withdrawn) saveAgents({ on: loadAgents().on, always: state.always });
       doc.say({ kind: 'agentAlwaysStopped', client: named, stopped: withdrawn });
       return withdrawn;
     };

@@ -3006,10 +3006,10 @@ export function App({
   // field took it as it came, while the element is still shown.
   if (state.kind === 'editRefused' && state.atField !== undefined && selectedElement?.id === state.atField) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
-  // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
+  // (#1133), as a withdrawal of Always is (#1280), and that agents were kept off (#1922): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped' || state.kind === 'agentsKeptOff');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;

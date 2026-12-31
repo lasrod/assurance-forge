@@ -10,6 +10,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { agentsBox, openAgentsDialog } from '../scripts/agents-dialog.mjs';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard, statusSaid } from './status-said';
+import { wait } from './waits';
 import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -41,6 +42,31 @@ test('the scripts that drive the desktop open the Agents dialog and turn agents 
   const dialog = await openAgentsDialog(page);
   await agentsBox(dialog).click();
   await expect(agentsBox(dialog)).toBeChecked();
+  expect(await setting(page)).toEqual({ on: true, always: [] });
+});
+
+test('agents kept off as their limit was not taken: said once the case is open and its message read, and by the checkbox (#1922)', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
+    window.__assuranceForgeAgentsCapRefused = true;
+  });
+  await listenToStatus(page);
+  await opened(page);
+  const why = 'Agents not turned on: Findings before I am asked could not be set.';
+  const status = page.getByTestId('status');
+  await expect(status).toHaveText('12 nodes, 11 edges');
+  await expect(status).toHaveText(why, { timeout: wait(15_000) });
+  await expect.poll(async () => (await statusHeard(page)).filter((said) => said.includes(why)).length).toBeGreaterThan(0);
+  const dialog = await openAgentsDialog(page);
+  await expect(agentsBox(dialog)).not.toBeChecked();
+  await expect(agentsBox(dialog)).toHaveAccessibleDescription(why);
+  // The limit taken, they are on, as the user has them.
+  await page.evaluate(() => (window.__assuranceForgeAgentsCapRefused = false));
+  const cap = dialog.getByTestId('agents-findings-cap-input');
+  await cap.fill('7');
+  await cap.press('Enter');
+  await expect(agentsBox(dialog)).toBeChecked();
+  await expect(agentsBox(dialog)).toHaveAccessibleDescription('');
   expect(await setting(page)).toEqual({ on: true, always: [] });
 });
 
