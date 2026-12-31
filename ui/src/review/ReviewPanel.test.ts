@@ -131,7 +131,7 @@ describe('a finding an agent said no longer applies (#832)', () => {
 const proposal = (id: string, extra: Partial<ReviewProposal> = {}): ReviewProposal =>
   ({
     id,
-    answers: null,
+    answers: [],
     changes: [{}],
     by: null,
     client: null,

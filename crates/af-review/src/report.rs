@@ -242,6 +242,10 @@ enum FindingStatusOut {
         /// earlier build names it as what it does not know.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         confirmed: bool,
+        /// How many were confirmed together, this one with them (#1929), at
+        /// least two; absent for one decided alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        together: Option<u32>,
     },
     /// Withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
@@ -376,6 +380,7 @@ enum ProposalStatusOut {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProposalOut {
     id: String,
+    /// The finding it answers, the first of them; null for none.
     answers: Option<String>,
     by: Option<String>,
     made_at: f64,
@@ -408,6 +413,10 @@ struct ProposalOut {
     /// the case was saved to (SF8); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     unnamed: Vec<String>,
+    /// The other findings it answers, in order (#1929); absent for one that
+    /// answers none or one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    also_answers: Vec<String>,
 }
 
 /// `document` as XMI: by the strict save, or, when that refuses content SACM
@@ -718,6 +727,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             counter_goal,
             countered_by,
             confirmed,
+            together,
             ..
         } = &finding.status
         {
@@ -737,6 +747,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                             finding.doubt.is_some(),
                             (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
                         )))
+                || !crate::confirm::together_holds(*together, *confirmed)
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -902,9 +913,26 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             .enumerate()
             .map(|(index, command)| step_in(&proposal.id, index, command.0))
             .collect::<Result<Vec<Step>, Refusal>>()?;
+        // The others only with a first, and each once: anything else is not
+        // written, and saying what it means would be a guess.
+        let answers: Vec<String> = proposal
+            .answers
+            .iter()
+            .chain(&proposal.also_answers)
+            .cloned()
+            .collect();
+        let once: std::collections::BTreeSet<&String> = answers.iter().collect();
+        if once.len() != answers.len()
+            || (proposal.answers.is_none() && !proposal.also_answers.is_empty())
+        {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} alsoAnswers", proposal.id)],
+            ));
+        }
         let mut made = Proposal::kept_as(
             proposal.id,
-            proposal.answers,
+            answers,
             steps,
             proposal.by,
             proposal.made_at,
@@ -1266,6 +1294,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatusOut::Resolved {
                 at: *at,
                 by: by.clone(),
@@ -1277,6 +1306,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                     Outcome::NoLongerApplies => None,
                 }),
                 confirmed: finding.confirmed(),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(Outcome::counter_goal)
@@ -1342,10 +1372,12 @@ fn finding_in(finding: FindingOut) -> Finding {
                 counter_goal,
                 countered_by,
                 confirmed,
+                together,
             } => Status::Resolved {
                 at,
                 by,
                 note,
+                together,
                 // Read checks a recorded one names its counter goal, and a
                 // refuted one recorded in the case both its counter goals.
                 outcome: outcome.map_or(confirmed.then_some(Outcome::NoLongerApplies), |outcome| {
@@ -1517,7 +1549,8 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         .and_then(|against| digests.of(against));
     ProposalOut {
         id: proposal.id.clone(),
-        answers: proposal.answers.clone(),
+        answers: proposal.answers.first().cloned(),
+        also_answers: proposal.answers.iter().skip(1).cloned().collect(),
         by: proposal.by.clone(),
         made_at: proposal.made_at,
         edited_at: proposal.edited_at,

@@ -66,7 +66,7 @@ fn propose_name(core: &mut Core, name: &str) -> String {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -152,7 +152,7 @@ fn propose_use(core: &mut Core, goal: &str, pattern: &str, language: &str) {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -293,7 +293,7 @@ fn propose_new_pattern(core: &mut Core, text: &str) {
     let proposed = core.answer(
         af_agent::Request::Propose(af_agent::ProposeRequest {
             commands: Vec::new(),
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

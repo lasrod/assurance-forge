@@ -266,3 +266,61 @@ for (const size of [{ width: 760, height: 900 }, { width: 320, height: 640 }]) {
     await expect(page.getByTestId('review-finding-resolved')).toContainText('Confirmed as no longer applying');
   });
 }
+
+test('several are confirmed in one step from the keyboard, but the one left out and the one that needs work, and one Undo takes them back (#1929)', async ({ page }) => {
+  await opened(page, 'en');
+  const ids = [await saidNoLonger(page, 'Vague.'), await saidNoLonger(page, 'Two claims in one.'), await saidNoLonger(page, 'Names no road.')];
+  const work = await packet(page, 's1');
+  const filed = await call(page, 's1', 'file_finding', { packet: work.ref, pass: work.pass.id, guideline: work.pass.guideline_ids[0], problem: 'No measure.' });
+  const open = (filed.answer as { finding: string }).finding;
+  await reviewTab(page);
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true }).or(page.locator('.datum-rail').getByRole('button', { name, exact: true })).filter({ visible: true });
+  await expect(tab('Review (1 + 3 to confirm)')).toBeVisible();
+
+  await page.getByTestId('review-confirm-all').focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Confirm that these no longer apply' });
+  const each = dialog.getByTestId('confirm-all-finding');
+  // Those to confirm alone, each with the agent's reason, said as the agent's.
+  await expect(each).toHaveCount(3);
+  await expect(dialog).not.toContainText('No measure.');
+  for (const [index, id] of ids.entries()) {
+    await expect(each.nth(index).getByRole('checkbox', { name: `${id} on Goal G3` })).toBeChecked();
+    await expect(each.nth(index)).toContainText('said by the agent Claude Code');
+    await expect(each.nth(index).getByRole('blockquote')).toHaveText('G3 now states the stopping distance and the road it holds on.');
+  }
+  await expect(dialog.getByRole('checkbox', { name: `${ids[0]} on Goal G3` })).toHaveAccessibleDescription(/^Vague\. No longer applies, said by the agent Claude Code, .+: G3 now states/);
+  // Cancel confirms none.
+  await page.keyboard.press('Escape');
+  await expect(tab('Review (1 + 3 to confirm)')).toBeVisible();
+  await expect(page.getByTestId('review-confirm-all')).toBeFocused();
+  await page.keyboard.press('Enter');
+
+  await dialog.getByRole('checkbox', { name: `${ids[1]} on Goal G3` }).focus();
+  await page.keyboard.press('Space');
+  await expect(dialog.getByTestId('confirm-all-confirm')).toHaveText('Confirm 2');
+  await dialog.getByTestId('confirm-all-confirm').focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('2 findings confirmed as no longer applying. 1 left to confirm.');
+  await expect(tab('Review (1 + 1 to confirm)')).toBeVisible();
+  for (const id of [ids[1]!, open]) await expect(reviewRow(panel(page), id)).toHaveCount(1);
+  // One is confirmed on its own, so there is no more to confirm together.
+  await expect(page.getByTestId('review-confirm-all')).toHaveCount(0);
+
+  // One step, and where the user then is.
+  await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('status')).toHaveText('Undone: 2 findings are as they were.');
+  await expect(tab('Review (1 + 3 to confirm)')).toBeVisible();
+});
+
+test('those confirmed together say so (#1929)', async ({ page }) => {
+  await opened(page, 'ja');
+  const ids = [await saidNoLonger(page, 'Vague.'), await saidNoLonger(page, 'Two claims in one.')];
+  await reviewTab(page);
+  await reviewRow(panel(page), ids[0]!).click();
+  await page.getByTestId('review-confirm-all').click();
+  await page.getByRole('dialog', { name: 'もう該当しないことをまとめて確認' }).getByTestId('confirm-all-confirm').click();
+  await expect(page.getByTestId('review-finding-resolved')).toContainText('まとめて確認した 2 件のうちの 1 件');
+  await expect(page.getByTestId('status')).toHaveText('指摘 2 件はもう該当しないことを確認しました。確認待ちは残り 0 件です。');
+});

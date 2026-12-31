@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProblemElement, ProposalChange, ReviewFinding, ReviewProposal } from '../core/Core';
 import { translate } from '../i18n/messages';
 import { reviewRefusal } from './FindingDialog';
-import { afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, staleTag, touching, type ProposalLine } from './proposalWords';
+import { acceptedOn, acceptedWords, answersTag, afterGoneWords, changeNumbers, changeWords, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, proposalWords, staleTag, touching, type ProposalLine } from './proposalWords';
 
 const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
 const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
@@ -34,7 +34,7 @@ const noTerms = () => null;
 
 const proposal = (id: string, changes: ProposalChange[], extra: Partial<ReviewProposal> = {}): ReviewProposal => ({
   id,
-  answers: null,
+  answers: [],
   changes,
   by: null,
   client: null,
@@ -340,16 +340,44 @@ describe('a proposal’s summary', () => {
   });
 });
 
+it('says which findings a proposal answers (#1929)', () => {
+  expect(answersTag([], en)).toBeNull();
+  expect(answersTag(['F1'], en)).toBe('for finding F1');
+  expect(answersTag(['F1', 'F2'], en)).toBe('for findings F1, F2');
+});
+
 describe('the open proposals that touch a node (PP9)', () => {
   const finding = { id: 'F1', node: { id: 'G3', identifier: 'G3', kind: 'goal' } } as ReviewFinding;
   const onG3 = proposal('P1', [change('setText', [node('G3')], { field: 'statement' })]);
-  const answering = proposal('P2', [change('remove', [node('Sn1')])], { answers: 'F1' });
+  const answering = proposal('P2', [change('remove', [node('Sn1')])], { answers: ['F9', 'F1'] });
   const elsewhere = proposal('P3', [change('remove', [node('Sn1')])]);
   const rejected = proposal('P4', [change('remove', [node('G3')])], { status: { status: 'rejected', at: 0, by: null, note: null } });
 
   it('are those naming it or answering one of its findings, and only the open', () => {
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'G3').map((each) => each.id)).toEqual(['P1', 'P2']);
     expect(touching([onG3, answering, elsewhere, rejected], [finding], 'Sn1').map((each) => each.id)).toEqual(['P2', 'P3']);
+  });
+});
+
+describe('the accepted proposals that changed a node (#1947)', () => {
+  const at = Date.UTC(2026, 11, 31, 14, 2);
+  const accepted = (id: string, changes: ProposalChange[], when: number, more: Partial<ReviewProposal> = {}) => proposal(id, changes, { status: { status: 'accepted', at: when, by: 'Ana', revision: 2 }, ...more } as Partial<ReviewProposal>);
+
+  it('are those naming or making it whose accept stands, the newest first', () => {
+    const list = [
+      accepted('P1', [change('setText', [node('G3')], { field: 'statement' })], at),
+      accepted('P2', [change('add', [node('G1')], { kind: 'goal', created: ['G3'] })], at + 1),
+      accepted('P3', [change('remove', [node('Sn1')])], at + 2),
+      accepted('P4', [change('setText', [node('G3')], { field: 'statement' })], at + 3, { reopens: true }),
+      proposal('P5', [change('setText', [node('G3')], { field: 'statement' })]),
+    ];
+    expect(acceptedOn(list, 'G3').map((each) => each.id)).toEqual(['P2', 'P1']);
+  });
+
+  it('says who accepted it and when, or when alone', () => {
+    const when = new Date(at).toLocaleString('en');
+    expect(acceptedWords({ status: 'accepted', at, by: 'Ana', revision: 2 }, en, 'en')).toBe(`Accepted by Ana, ${when}.`);
+    expect(acceptedWords({ status: 'accepted', at, by: null, revision: 2 }, en, 'en')).toBe(`Accepted ${when}.`);
   });
 });
 

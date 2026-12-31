@@ -125,6 +125,21 @@ impl WasmCore {
         json(&self.core.confirm_no_longer(id, &shown, by.as_deref(), at))
     }
 
+    /// The findings `each`, `FindingToConfirm`s as JSON, no longer apply, as
+    /// the agent's words shown say, all confirmed in one step (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = confirmTogether)]
+    pub fn confirm_together(
+        &mut self,
+        each: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let each: Vec<af_api::contract::FindingToConfirm> =
+            serde_json::from_str(each).map_err(|error| JsError::new(&error.to_string()))?;
+        json(&self.core.confirm_together(&each, by.as_deref(), at))
+    }
+
     /// Takes back the last decision on the finding `id` (#1929).
     /// `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = takeBackFinding)]
@@ -413,14 +428,17 @@ impl WasmCore {
         &mut self,
         id: &str,
         resolve: Option<String>,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .accept_proposal(id, resolve.as_deref(), by.as_deref(), at),
-        )
+        json(&self.core.accept_chain_leaving(
+            &[id.to_owned()],
+            &[resolve],
+            &leave,
+            by.as_deref(),
+            at,
+        ))
     }
 
     /// Accepts the chain `ids` as one undo step (AU4), each finding answered
@@ -431,11 +449,16 @@ impl WasmCore {
         &mut self,
         ids: Vec<String>,
         resolve: &str,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
         let resolve: Vec<Option<String>> = serde_json::from_str(resolve)?;
-        json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
+        json(
+            &self
+                .core
+                .accept_chain_leaving(&ids, &resolve, &leave, by.as_deref(), at),
+        )
     }
 
     /// Accepts a new pattern proposed (TP18 b; T8): `ReviewResult` as JSON.
@@ -444,13 +467,14 @@ impl WasmCore {
         &mut self,
         id: &str,
         resolve: Option<String>,
+        leave: Vec<String>,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
         json(
             &self
                 .core
-                .accept_pattern_proposal(id, resolve.as_deref(), by.as_deref(), at),
+                .accept_pattern_proposal(id, resolve.as_deref(), &leave, by.as_deref(), at),
         )
     }
 

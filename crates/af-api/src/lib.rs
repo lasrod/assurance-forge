@@ -287,6 +287,28 @@ impl Open {
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
+    /// The proposals whose accept is the case's last change, for Undo to
+    /// open again with it (#1949): none while a proposal is open, or while
+    /// Redo has edits to make again, made after the accept.
+    fn undoes_accept(&self) -> Vec<String> {
+        let made = self.session.can_undo();
+        let accept = matches!(
+            self.session.undo_command(),
+            Some(af_session::Command::Accept { .. })
+        );
+        if !accept || self.proposed.is_some() || self.session.can_redo().is_some() {
+            return Vec::new();
+        }
+        self.review
+            .proposals()
+            .iter()
+            .filter(|proposal| {
+                matches!(proposal.status, af_review::ProposalStatus::Accepted { revision, .. } if revision == made)
+            })
+            .map(|proposal| proposal.id.clone())
+            .collect()
+    }
+
     /// The case's session, whether or not a proposal is shown, while an
     /// agent is answered too.
     fn case(&self) -> &Session {

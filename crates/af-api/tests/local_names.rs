@@ -64,7 +64,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(preview),
             reviewer: None,
@@ -403,7 +403,7 @@ fn a_branch_proposed_from_an_earlier_state_is_made_against_the_case_now() {
     let answer = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: earlier,
             preview: Some(false),
             reviewer: None,

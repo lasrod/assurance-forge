@@ -16,8 +16,8 @@ use ts_rs::TS;
 pub struct ReviewProposal {
     /// `P1`, `P2`, …: never given twice in a review.
     pub id: String,
-    /// The finding it answers, if any.
-    pub answers: Option<String>,
+    /// The findings it answers: none, one or several (#1929).
+    pub answers: Vec<String>,
     /// Its commands, in order, for the interface to say in words (PP10).
     pub changes: Vec<ProposalChange>,
     pub by: Option<String>,
@@ -218,7 +218,8 @@ pub enum ProposalState {
 pub struct Proposing {
     pub revision: u32,
     pub id: String,
-    pub answers: Option<String>,
+    /// The findings it answers.
+    pub answers: Vec<String>,
     /// How many commands it holds.
     pub commands: u32,
     /// The nodes (by SACM id) and lines (by relationship id) it adds, and

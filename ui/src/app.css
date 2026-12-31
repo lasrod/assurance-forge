@@ -704,6 +704,40 @@
     list-style: none;
   }
 
+  /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
+  /* The findings accepting a proposal resolves, one a line. */
+  .af-resolve-answered {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-4);
+    margin-block: var(--datum-space-8);
+  }
+
+  .af-confirm-all-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .af-confirm-all .af-recorded-as {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list > li + li {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list p,
+  .af-confirm-all-list blockquote {
+    margin: var(--datum-space-4) 0 0;
+    margin-inline-start: var(--datum-space-24);
+  }
+
+  .af-confirm-all-list blockquote {
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
   /* What the marks on the diagram mean: a solid outline for what the
      proposal adds, a dashed one for what it changes, in its colour. */
   .af-proposal-legend {
@@ -1794,7 +1828,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--datum-space-8);
-    margin-inline-end: auto;
   }
 
   .af-review-item-actions {
@@ -1804,6 +1837,20 @@
     gap: var(--datum-space-4);
     padding-inline-start: var(--datum-space-8);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  /* For an item gone through one after another, the button that decides stays
+     in its place, whatever the others beside it (#1948): what the bar offers
+     differs from one to the next, so where the most it offers does not fit
+     beside the rest of the bar, it has a line of its own for each. */
+  @container (max-width: 116rem) {
+    .af-review-item-actions[data-leads] {
+      /* After the note that the review is checked, which keeps to the first line. */
+      order: 1;
+      flex-basis: 100%;
+      padding-inline-start: 0;
+      border-inline-start: none;
+    }
   }
 
   .af-review-item-id {
@@ -1824,6 +1871,17 @@
 
   .af-reviewer-dialog p {
     margin-block: var(--datum-space-12) 0;
+  }
+
+  .af-reviewers-used {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  /* Who is reviewing (#1925), a line of its own above the tab's filters. */
+  .af-reviewing-as {
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 
   /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */

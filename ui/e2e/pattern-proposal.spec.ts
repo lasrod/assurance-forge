@@ -79,10 +79,6 @@ test('accepted in the Review tab, a new pattern opens as a new pattern, not save
   // Nothing to preview: it changes nothing in the case.
   await expect(page.getByTestId('review-proposal-preview')).toHaveCount(0);
   await page.getByTestId('review-proposal-accept').click();
-  await expect(page.getByTestId('proposal-accept-pattern')).toHaveText(
-    'The case does not change: the pattern opens as a new pattern, which you save where you choose.',
-  );
-  await page.getByTestId('proposal-accept-confirm').click();
   // The review changed: asked about before the case closes.
   await discard(page);
   // Not saved: the title says so, as for any change not saved.
@@ -97,7 +93,6 @@ test('accepted and not opened, it stays accepted, and the Review tab opens it', 
   await opened(page);
   await row(page).click();
   await page.getByTestId('review-proposal-accept').click();
-  await page.getByTestId('proposal-accept-confirm').click();
   // The user keeps the case: the proposal is accepted, the case open.
   await expect(asked(page)).toBeVisible();
   await asked(page).getByRole('button', { name: 'Cancel' }).click();

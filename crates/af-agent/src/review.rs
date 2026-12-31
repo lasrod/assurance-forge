@@ -146,8 +146,9 @@ pub struct CannotJudge {
 pub struct Proposal {
     /// Its id in the review, `P1`, `P2`, …: never reused in it.
     pub id: String,
-    /// The id of the finding it answers; null when it answers none.
-    pub answers: Option<String>,
+    /// The ids of the findings it answers; empty when it answers none.
+    #[serde(default)]
+    pub answers: Vec<String>,
     /// `open`, `accepted` or `rejected`.
     pub status: String,
     /// While it waits, `current` or `stale` (PP2); `decided` once accepted

@@ -1,7 +1,7 @@
 // Making and deciding a proposal (milestone 4, step 2, G3; PP3, PP4, PP5,
 // PP8): Propose a change… from a finding, a node and the Review tab; the
 // banner; the case as the proposal leaves it, its changes marked; Undo
-// inside it; findings waiting while it is open; Close, Accept… with the
+// inside it; findings waiting while it is open; Close, Accept with the
 // finding resolved as one undo step, and Reject… with a note.
 
 import { expect, test, type Page } from '@playwright/test';
@@ -107,7 +107,7 @@ test('a proposal answering a finding shows the case as it leaves it, marked, and
   await expect(page.getByTestId('element-review-file')).toBeVisible();
 });
 
-test('accepting resolves the finding it answers, as one change Undo takes back', async ({ page }) => {
+test('accepting is one press, resolves the finding it answers, and Undo takes both back (#1949)', async ({ page }) => {
   await opened(page);
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await file(page);
@@ -116,15 +116,14 @@ test('accepting resolves the finding it answers, as one change Undo takes back',
   // Accepted beside the proposal in the Review tab, where it is chosen.
   await reviewTab(page);
   await page.getByTestId('review-proposal-accept').click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Accept proposal P1');
-  await expect(page.getByTestId('proposal-accept-resolve')).toBeChecked();
-  await page.getByTestId('proposal-accept-confirm').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 accepted.');
   // One undo step, offered beside what it did (UT3).
   await expect(page.getByTestId('status-undo')).toBeVisible();
   await expect(statement(page)).toHaveValue(PROPOSED);
+  // Nothing else opened: it was the last (#1948).
+  await expect(page.getByTestId('review-proposal-all-decided')).toHaveText('Every proposal is decided.');
   // F1 is resolved: no longer a warning.
   await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 0 warnings/);
   await reviewTab(page);
@@ -132,11 +131,21 @@ test('accepting resolves the finding it answers, as one change Undo takes back',
   await page.getByTestId('review-panel').getByRole('listbox', { name: 'Review' }).getByRole('option').first().click();
   await expect(page.getByTestId('review-finding-resolved')).toContainText('Proposal P1 accepted');
 
-  // One undo takes the whole change back; the finding stays resolved.
+  // One undo takes the whole change back: the proposal is undecided, and chosen, and the finding open.
   await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('Control+z');
+  await expect(page.getByTestId('status')).toHaveText('Proposal P1 is open again.');
   await expect(statement(page)).toHaveValue(CASE_TEXT);
-  await expect(page.getByTestId('review-finding-resolved')).toBeVisible();
+  await expect(page.getByTestId('review-proposal')).toContainText('Proposal P1');
+  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(page.getByTestId('problem-counts')).toHaveText(/^0 errors, 1 warning/);
+  // Nor is it redone, both in the case and proposed; it is accepted again, and the status line's Undo does the same.
+  await page.getByTestId('review-proposal-accept').click();
+  await expect(statement(page)).toHaveValue(PROPOSED);
+  await page.getByTestId('status-undo').click();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P1 is open again.');
+  await expect(statement(page)).toHaveValue(CASE_TEXT);
 });
 
 test('a proposal on a node, rejected with a note, leaves the case as it was', async ({ page }) => {
@@ -188,9 +197,8 @@ test('in Japanese', async ({ page }) => {
   await expect(page.getByTestId('proposal-commands')).toHaveText('変更 1 件');
   await reviewTab(page);
   await page.getByTestId('review-proposal-accept').click();
-  await expect(page.getByRole('dialog')).toContainText('提案 P1 を承認');
-  await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toHaveText('提案 P1 を承認しました。');
+  await expect(page.getByTestId('review-proposal-all-decided')).toHaveText('すべての提案が決定済みです。');
 });
 
 test('closing the file with a proposal asks first, counting it', async ({ page }) => {

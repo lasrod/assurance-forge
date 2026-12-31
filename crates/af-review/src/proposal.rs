@@ -232,8 +232,10 @@ pub(crate) struct Handed {
 pub struct Proposal {
     /// `P1`, `P2`, …: never reused in a review.
     pub id: String,
-    /// The finding it answers, if any.
-    pub answers: Option<String>,
+    /// The findings it answers, each once, in the order given (#1929): none,
+    /// one or several. A recovery copy of before that named one alone.
+    #[serde(default, deserialize_with = "one_or_several")]
+    pub answers: Vec<String>,
     /// Its commands, in order, with the ids each created.
     pub steps: Vec<Step>,
     /// Who made it, if they gave a name.
@@ -299,12 +301,44 @@ pub struct Proposal {
     pub unnamed: Vec<String>,
 }
 
+/// What a proposal answers as a recovery copy holds it: a list, or, from a
+/// build that knew one finding alone, its id or null.
+fn one_or_several<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Kept {
+        One(String),
+        Several(Vec<String>),
+    }
+    Ok(match Option::<Kept>::deserialize(from)? {
+        None => Vec::new(),
+        Some(Kept::One(id)) => vec![id],
+        Some(Kept::Several(ids)) => each_once(&ids),
+    })
+}
+
+/// `ids`, each once, in the order given.
+fn each_once(ids: &[String]) -> Vec<String> {
+    let mut once: Vec<String> = Vec::with_capacity(ids.len());
+    for id in ids {
+        if !once.contains(id) {
+            once.push(id.clone());
+        }
+    }
+    once
+}
+
 impl Proposal {
+    /// Whether it answers the finding `id`.
+    pub fn answers_finding(&self, id: &str) -> bool {
+        self.answers.iter().any(|answered| answered == id)
+    }
+
     /// A proposal as a report or a copy keeps it: made against no case yet,
     /// until [`Review::restore`] takes it in.
     pub(crate) fn kept_as(
         id: String,
-        answers: Option<String>,
+        answers: Vec<String>,
         steps: Vec<Step>,
         by: Option<String>,
         made_at: f64,
@@ -802,7 +836,7 @@ impl Review {
         let id = self.new_proposal_id();
         self.proposals.push(Proposal {
             id: id.clone(),
-            answers: answers.map(str::to_owned),
+            answers: answers.map(str::to_owned).into_iter().collect(),
             steps: Vec::new(),
             by: text(by),
             made_at: at,
@@ -1116,7 +1150,7 @@ impl Review {
 
     /// Files a proposal whole against `case`, from `made`, the session
     /// [`Review::made`] gave for its commands on `case` (DL9): answering the
-    /// finding `answers` if given, by `by` and stamped with `client`, the MCP
+    /// findings `answers`, none, one or several (#1929), by `by` and stamped with `client`, the MCP
     /// client that filed it (MF8). It is not opened: the user opens, accepts
     /// or rejects it. Taken while another is open (AU5): `case` is the case,
     /// not the open proposal, which is not touched. Built on the proposal
@@ -1132,7 +1166,7 @@ impl Review {
         &mut self,
         case: &Document,
         made: &Session,
-        answers: Option<&str>,
+        answers: &[String],
         by: Option<&str>,
         client: Option<&str>,
         after: Option<&str>,
@@ -1168,7 +1202,7 @@ impl Review {
         }
         self.proposals.push(Proposal {
             id,
-            answers: answers.map(str::to_owned),
+            answers: each_once(answers),
             steps: made.steps(),
             by: text(by),
             made_at: at,
@@ -1191,8 +1225,8 @@ impl Review {
     }
 
     /// Files a new pattern as a proposal (TP18 b; T8): `text`, a pattern
-    /// file's text, which the caller has read as one, answering the finding
-    /// `answers` if given, by `by` and stamped with `client`. It holds no
+    /// file's text, which the caller has read as one, answering the
+    /// findings `answers`, by `by` and stamped with `client`. It holds no
     /// command and is made against no case: nothing in the case changes
     /// when it is accepted, and no change of the case makes it stale.
     ///
@@ -1202,7 +1236,7 @@ impl Review {
     pub fn propose_pattern(
         &mut self,
         text: &str,
-        answers: Option<&str>,
+        answers: &[String],
         by: Option<&str>,
         client: Option<&str>,
         why: Option<&str>,
@@ -1212,7 +1246,7 @@ impl Review {
         let id = self.new_proposal_id();
         self.proposals.push(Proposal {
             id,
-            answers: answers.map(str::to_owned),
+            answers: each_once(answers),
             steps: Vec::new(),
             by: crate::text(by),
             made_at: at,
@@ -1236,8 +1270,9 @@ impl Review {
 
     /// Accepts the new pattern `id` (TP18 b; T8), by `by` at `at`: it is
     /// recorded accepted, the case unchanged, and its file text given, for
-    /// the application to open as a new pattern. With `resolve`, the
-    /// finding it answers is resolved by `by` with that note.
+    /// the application to open as a new pattern. With `resolve`, each
+    /// finding it answers is resolved by `by` with that note, but those the
+    /// user leaves open, `leave` (#1929).
     ///
     /// # Errors
     ///
@@ -1248,6 +1283,7 @@ impl Review {
         &mut self,
         id: &str,
         resolve: Option<&str>,
+        leave: &[String],
         by: Option<&str>,
         at: f64,
     ) -> Result<String, Refusal> {
@@ -1265,25 +1301,27 @@ impl Review {
             revision: None,
         };
         self.revision += 1;
-        if let (Some(note), Some(answers)) = (resolve, answers)
-            && self
-                .finding(&answers)
-                .is_some_and(|finding| finding.status == crate::Status::Open)
-        {
-            self.resolve_answered(&answers, id, by, Some(note), at)?;
+        if let Some(note) = resolve {
+            for answered in answers {
+                if !leave.contains(&answered)
+                    && self
+                        .finding(&answered)
+                        .is_some_and(|finding| finding.status == crate::Status::Open)
+                {
+                    self.resolve_answered(&answered, id, by, Some(note), at)?;
+                }
+            }
         }
         Ok(text)
     }
 
-    /// Refused with [`FINDING_UNKNOWN`] when `answers` names a finding the
-    /// review has not: what a proposal answers is checked before it is
+    /// Refused with [`FINDING_UNKNOWN`], naming the first, when `answers`
+    /// names a finding the review has not: what a proposal answers is checked before it is
     /// previewed or filed.
-    pub fn answerable(&self, answers: Option<&str>) -> Result<(), Refusal> {
-        match answers {
-            Some(answers) if self.finding(answers).is_none() => {
-                Err(Refusal::new(FINDING_UNKNOWN, vec![answers.to_owned()]))
-            }
-            _ => Ok(()),
+    pub fn answerable(&self, answers: &[String]) -> Result<(), Refusal> {
+        match answers.iter().find(|id| self.finding(id).is_none()) {
+            Some(unknown) => Err(Refusal::new(FINDING_UNKNOWN, vec![unknown.clone()])),
+            None => Ok(()),
         }
     }
 
@@ -1408,7 +1446,7 @@ impl Review {
 
     /// Accepts proposal `id` (PP5): its commands made again on the case, and
     /// the document they leave put in its place as one command undo takes
-    /// back. With `resolve`, the finding it answers is resolved by `by` with
+    /// back. With `resolve`, each finding it answers is resolved by `by` with
     /// that note, in the interface's words. Undo of the accept leaves the
     /// review as it is: the proposal stays accepted (FI6).
     pub fn accept(
@@ -1421,7 +1459,7 @@ impl Review {
         at: f64,
     ) -> Result<ChangeRecord, Refusal> {
         let resolve = [resolve.map(str::to_owned)];
-        self.accept_chain(&[id.to_owned()], case, language, &resolve, by, at)
+        self.accept_chain(&[id.to_owned()], case, language, &resolve, &[], by, at)
     }
 
     /// Accepts the chain `ids` (AU4): the first, built on none, then each
@@ -1430,8 +1468,9 @@ impl Review {
     /// confirmed this list, and one built on the last since is not in it.
     /// Each is made again on what the one before leaves, and the case
     /// becomes what the last leaves, as one command undo takes back. Each
-    /// is recorded accepted on its own, and the finding each answers
-    /// resolved with its note in `resolve`, in the same order. A proposal
+    /// is recorded accepted on its own, and the findings each answers
+    /// resolved with its note in `resolve`, in the same order, but those the
+    /// user leaves open, `leave` (#1929). A proposal
     /// built on one of them and not in the chain is made against what that
     /// one leaves, as an accept of it alone would leave it.
     ///
@@ -1440,12 +1479,14 @@ impl Review {
     /// [`PROPOSAL_AFTER`] naming a proposal of `ids` and the one it is
     /// built on when the list is not such a chain; otherwise as
     /// [`Review::accept`].
+    #[allow(clippy::too_many_arguments)]
     pub fn accept_chain(
         &mut self,
         ids: &[String],
         case: &mut Session,
         language: &str,
         resolve: &[Option<String>],
+        leave: &[String],
         by: Option<&str>,
         at: f64,
     ) -> Result<ChangeRecord, Refusal> {
@@ -1463,14 +1504,22 @@ impl Review {
             return Err(Refusal::new(PROPOSAL_UNKNOWN, vec![last.clone()]));
         };
         let before = case.document().clone();
-        let waiting: Vec<bool> = ids
-            .iter()
-            .map(|id| {
-                self.proposal(id)
-                    .and_then(|p| p.answers.as_deref())
-                    .is_some_and(|answers| self.answered_waits(answers, &before, language))
-            })
-            .collect();
+        // What each resolves: the findings it answers that wait, but those
+        // left open. Two of the chain answering one: the first resolves it.
+        let mut resolving: Vec<(&String, String, &String)> = Vec::new();
+        for (id, note) in ids.iter().zip(resolve) {
+            let (Some(note), Some(proposal)) = (note, self.proposal(id)) else {
+                continue;
+            };
+            for answered in &proposal.answers {
+                if !leave.contains(answered)
+                    && !resolving.iter().any(|(_, already, _)| already == answered)
+                    && self.answered_waits(answered, &before, language)
+                {
+                    resolving.push((id, answered.clone(), note));
+                }
+            }
+        }
         let record = case
             .accept(made.clone(), first)
             .ok_or_else(|| Refusal::new(PROPOSAL_EMPTY, vec![first.clone()]))?;
@@ -1489,17 +1538,8 @@ impl Review {
             self.handed_over(id, &before, leaves);
         }
         self.revision += 1;
-        let mut resolved: Vec<String> = Vec::new();
-        for ((id, note), waits) in ids.iter().zip(resolve).zip(waiting) {
-            let answers = self.proposal(id).and_then(|p| p.answers.clone());
-            // Two of the chain answering one finding: the first resolves it.
-            if let (Some(note), Some(answers)) = (note, answers)
-                && waits
-                && !resolved.contains(&answers)
-            {
-                self.resolve_answered(&answers, id, by, Some(note), at)?;
-                resolved.push(answers);
-            }
+        for (id, answered, note) in resolving {
+            self.resolve_answered(&answered, id, by, Some(note), at)?;
         }
         Ok(record)
     }
@@ -1822,12 +1862,14 @@ impl Review {
             }
             // Only what this accept resolved: another resolution since, also
             // of the same time, is the person's own (#1800).
-            if let Some(answers) = proposal.answers.clone()
-                && self.resolved_with.get(&answers) == Some(each)
-                && (self.finding(&answers))
-                    .is_some_and(|finding| matches!(finding.status, crate::Status::Resolved { .. }))
-            {
-                self.reopen(at, &answers)?;
+            for answered in proposal.answers.clone() {
+                if self.resolved_with.get(&answered) == Some(each)
+                    && self.finding(&answered).is_some_and(|finding| {
+                        matches!(finding.status, crate::Status::Resolved { .. })
+                    })
+                {
+                    self.reopen(at, &answered)?;
+                }
             }
         }
         self.revision += 1;

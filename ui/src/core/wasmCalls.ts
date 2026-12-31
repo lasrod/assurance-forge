@@ -355,6 +355,7 @@ export function createWasmCalls(
     reopenFinding: async (id) => answered<ReviewResult>(core.reopenFinding(id)),
     confirmFinding: async (id, shown) => answered<ReviewResult>(core.confirmFinding(id, JSON.stringify(shown))),
     confirmNoLonger: async (id, shown, by, at) => answered<ReviewResult>(core.confirmNoLonger(id, JSON.stringify(shown), by ?? undefined, at)),
+    confirmTogether: async (each, by, at) => answered<ReviewResult>(core.confirmTogether(JSON.stringify(each), by ?? undefined, at)),
     takeBackFinding: async (id) => answered<ReviewResult>(core.takeBackFinding(id)),
     removeFinding: async (id) => answered<ReviewResult>(core.removeFinding(id)),
     packet: async (node, intent) => answered<PacketResult>(core.packet(node, intent ?? undefined)),
@@ -373,10 +374,10 @@ export function createWasmCalls(
     startProposal: async (answers, by, at) => answered<EditResult>(core.startProposal(answers ?? undefined, by ?? undefined, at)),
     openProposal: async (id) => answered<EditResult>(core.openProposal(id)),
     closeProposal: async (at) => answered<EditResult>(core.closeProposal(at)),
-    acceptProposal: async (id, resolve, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, by ?? undefined, at)),
-    acceptChain: async (ids, resolve, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), by ?? undefined, at)),
-    acceptPatternProposal: async (id, resolve, by, at) =>
-      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, by ?? undefined, at)),
+    acceptProposal: async (id, resolve, leave, by, at) => answered<EditResult>(core.acceptProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
+    acceptChain: async (ids, resolve, leave, by, at) => answered<EditResult>(core.acceptChain(ids, JSON.stringify(resolve), leave, by ?? undefined, at)),
+    acceptPatternProposal: async (id, resolve, leave, by, at) =>
+      answered<ReviewResult>(core.acceptPatternProposal(id, resolve ?? undefined, leave, by ?? undefined, at)),
     // A new pattern an agent proposed, opened as a new pattern is: no file,
     // and no recovery copy until it changes (NC3; TP18 b).
     openProposedPattern: (_name, id) => {

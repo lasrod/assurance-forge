@@ -641,6 +641,7 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_is_one_undo_step() {
             counter_goal: Some(counter_goal.clone()),
             countered_by: Some(countered_by.clone()),
             confirmed: None,
+            together: None,
         };
         assert_eq!(finding(&core, &id).status, refuted);
         // Recorded again while its counter goal is there: refused.

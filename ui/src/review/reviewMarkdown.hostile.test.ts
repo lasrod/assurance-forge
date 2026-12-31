@@ -97,7 +97,7 @@ const commands = [...readFileSync('src/review/proposalWords.ts', 'utf8').matchAl
 
 const proposal = {
   id: 't:proposalId',
-  answers: 't:answers',
+  answers: ['t:answers'],
   changes: [
     ...commands.flatMap((command) => [
       { ...change, command },

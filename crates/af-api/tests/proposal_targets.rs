@@ -59,7 +59,7 @@ fn propose(core: &mut Core, commands: &Value, after: Option<&str>) -> (String, S
         .collect();
     let asked = af_agent::ProposeRequest {
         commands,
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,

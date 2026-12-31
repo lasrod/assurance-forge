@@ -135,7 +135,7 @@ fn propose(core: &mut Core, command: serde_json::Value, preview: bool) -> Answer
     core.answer(
         Request::Propose(ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(preview),
             reviewer: None,
@@ -190,7 +190,7 @@ fn w52_a_proposal_removing_a_cited_resource_is_refused_with_the_rules_code() {
                         .cloned()
                         .unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state: overview.of.state,
                 preview: Some(true),
                 reviewer: None,

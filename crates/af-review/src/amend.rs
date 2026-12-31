@@ -74,7 +74,7 @@ impl Review {
             }
         }
         if let Some(proposal) = self.proposals.iter().find(|proposal| {
-            proposal.answers.as_deref() == Some(id)
+            proposal.answers_finding(id)
                 && matches!(proposal.status, ProposalStatus::Accepted { .. })
         }) {
             return Err(Refusal::new(

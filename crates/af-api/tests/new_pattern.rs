@@ -50,7 +50,7 @@ fn new_pattern(core: &mut Core, text: &str, preview: bool) -> Result<Answer, af_
     core.answer(
         Request::Propose(ProposeRequest {
             commands: Vec::new(),
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(preview),
             reviewer: None,
@@ -137,7 +137,7 @@ fn accepted_apart_it_opens_as_a_new_pattern_not_saved() {
     ));
     let revision = core.revision();
     assert!(matches!(
-        core.accept_pattern_proposal(&id, None, Some("Ann"), 1_764_000_000_002.0),
+        core.accept_pattern_proposal(&id, None, &[], Some("Ann"), 1_764_000_000_002.0),
         ReviewResult::Done { .. }
     ));
     // The case is as it was; the proposal is accepted, at no revision.
@@ -153,7 +153,7 @@ fn accepted_apart_it_opens_as_a_new_pattern_not_saved() {
     );
     // Accepted once.
     assert!(matches!(
-        core.accept_pattern_proposal(&id, None, None, 1_764_000_000_003.0),
+        core.accept_pattern_proposal(&id, None, &[], None, 1_764_000_000_003.0),
         ReviewResult::Refused { .. }
     ));
     // Opened: the pattern, in place of the case, with no file, its changes
@@ -206,7 +206,7 @@ fn a_new_pattern_is_made_of_the_case_the_agent_read() {
         let refused = core.answer(
             Request::Propose(ProposeRequest {
                 commands: Vec::new(),
-                answers: None,
+                answers: Vec::new(),
                 state: state.to_owned(),
                 preview: Some(false),
                 reviewer: None,
@@ -240,7 +240,7 @@ fn nothing_is_built_on_a_new_pattern() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -279,7 +279,7 @@ fn the_report_keeps_a_new_pattern() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -396,7 +396,7 @@ fn propose(
     core.answer(
         Request::Propose(ProposeRequest {
             commands: vec![command],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,

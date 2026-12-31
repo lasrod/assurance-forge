@@ -3559,10 +3559,19 @@ export type History = { revision: number,
 canUndo: boolean, canRedo: boolean, 
 /**
  * The finding whose last decision Undo takes back next, before any
- * change of the case, with `take_back_finding` (#1929); absent for
- * none, and while a proposal is open.
+ * change of the case, with `take_back_finding` (#1929): of those
+ * confirmed together, which it takes back in one step, the first;
+ * absent for none, and while a proposal is open.
  */
 takesBack?: string, 
+/**
+ * The proposals whose accept Undo takes back next, in the order they
+ * were made, to be opened again after it with `reopen_proposal`
+ * (#1949); absent for none, while a proposal is open, and while Redo
+ * has edits to make again, which opening them would lose: they were
+ * made after the accept, on what it left.
+ */
+undoesAccept?: Array<string>, 
 /**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again
@@ -3936,7 +3945,12 @@ counteredBy?: string,
  * applies (#1929), kept as `noLongerApplies`: also a challenge's
  * that is `fixed`. Absent for any other.
  */
-confirmed?: boolean, };
+confirmed?: boolean, 
+/**
+ * How many were confirmed as no longer applying together, in one
+ * step, this one with them (#1929); absent for one decided alone.
+ */
+together?: number, };
 
 export type FindingShown = { 
 /**
@@ -3953,6 +3967,8 @@ resolved: ResolvedShown | null,
  * what confirms that word or takes it away (#1929).
  */
 noLongerApplies: WordShown | null, };
+
+export type FindingToConfirm = { id: string, shown: FindingShown, };
 
 export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
 
@@ -4215,9 +4231,9 @@ export type ReviewProposal = {
  */
 id: string, 
 /**
- * The finding it answers, if any.
+ * The findings it answers: none, one or several (#1929).
  */
-answers: string | null, 
+answers: Array<string>, 
 /**
  * Its commands, in order, for the interface to say in words (PP10).
  */
@@ -4519,7 +4535,11 @@ export type ProposalHeld = { code: string, arguments: Array<string>, };
 
 export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
 
-export type Proposing = { revision: number, id: string, answers: string | null, 
+export type Proposing = { revision: number, id: string, 
+/**
+ * The findings it answers.
+ */
+answers: Array<string>, 
 /**
  * How many commands it holds.
  */

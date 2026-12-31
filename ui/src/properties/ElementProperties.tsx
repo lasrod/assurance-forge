@@ -28,7 +28,7 @@ import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
 import { isMessageKey, type Language, type MessageKey } from '../i18n/messages';
 import { roleText } from '../panels/GuidelinesPanel';
-import { proposalSummary, staleTag, type TermName } from '../review/proposalWords';
+import { acceptedWords, proposalSummary, staleTag, type AcceptedProposal, type TermName } from '../review/proposalWords';
 import { findingSummary } from '../shared/findingSummary';
 import { findingMarkParts, findingTagParts } from '../review/ReviewPanel';
 import { wordCandidate } from '../i18n/candidates';
@@ -1126,6 +1126,8 @@ export interface GuidelinesShown {
   onPropose: (() => void) | null;
   /** The open proposals that touch the node: a change names it, or it answers one of its findings (PP9). */
   proposals: readonly ReviewProposal[];
+  /** The accepted proposals a change of which names or made the node, the newest accept first (#1947). */
+  accepted: readonly AcceptedProposal[];
   /** Show a proposal in the Review tab. */
   onShowProposal: (id: string) => void;
   /** A term or category's name, for a change in words. */
@@ -1462,7 +1464,8 @@ export function ElementPass({
  * finding…, Propose…, and the review packet in Development mode), and,
  * while an agent can be reached (DL16), what is handed to it, each with the
  * agent's mark. The catalogue's names are English, as published (SG8). A
- * node SCCG has no profile for has no section, unless proposals touch it.
+ * node SCCG has no profile for has no section, unless proposals touch it
+ * or have changed it, each then saying who accepted it and when (#1947).
  */
 function ReviewSection({
   details,
@@ -1482,7 +1485,7 @@ function ReviewSection({
   if (!catalogue || catalogue === 'unavailable') return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
-  if ((!sccg || !profile) && guidelines.proposals.length === 0) return null;
+  if ((!sccg || !profile) && guidelines.proposals.length === 0 && guidelines.accepted.length === 0) return null;
   // While a proposal is previewed, findings wait: they are filed on the case (PP8).
   const previewing = guidelines.onPropose === null;
   const interpretations = [
@@ -1637,6 +1640,24 @@ function ReviewSection({
                     {t(staleTag(proposal))}
                   </span>
                 )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {guidelines.accepted.length > 0 && (
+        <div className="af-element-pass" data-testid="element-review-accepted">
+          <h4>{t('proposalsAcceptedCount', { count: guidelines.accepted.length })}</h4>
+          <ul className="af-element-findings">
+            {guidelines.accepted.map((proposal) => (
+              <li key={proposal.id} className="af-element-finding">
+                <ReferenceLink mono onClick={() => guidelines.onShowProposal(proposal.id)}>
+                  {proposal.id}
+                </ReferenceLink>{' '}
+                {proposalSummary(proposal, t, guidelines.termName)}
+                <span className="af-element-finding-marks af-finding-tag" data-testid="element-review-accepted-by">
+                  {acceptedWords(proposal.status, t, language)}
+                </span>
               </li>
             ))}
           </ul>

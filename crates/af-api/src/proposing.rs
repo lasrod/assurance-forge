@@ -110,8 +110,8 @@ impl Core {
     }
 
     /// Accepts the new pattern proposal `id` (TP18 b; T8): it is recorded
-    /// accepted, the case unchanged, and with `resolve`, the finding it
-    /// answers resolved by `by` with that note. The interface then opens
+    /// accepted, the case unchanged, and with `resolve`, each finding it
+    /// answers resolved by `by` with that note, but those of `leave`. The interface then opens
     /// it with [`Core::open_proposed_pattern`], once the user has answered
     /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
     /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
@@ -121,6 +121,7 @@ impl Core {
         &mut self,
         id: &str,
         resolve: Option<&str>,
+        leave: &[String],
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
@@ -154,7 +155,7 @@ impl Core {
         }
         self.reviewed(|review, _| {
             review
-                .accept_pattern(id, resolve, by, at)
+                .accept_pattern(id, resolve, leave, by, at)
                 .map(|_| Some(id.to_owned()))
         })
     }
@@ -229,7 +230,7 @@ impl Core {
 
     /// Accepts the proposal `id` (PP5): the case becomes what it leaves, as
     /// one change Undo takes back. The proposal open is closed first. With
-    /// `resolve`, the finding it answers is resolved by `by` with that note,
+    /// `resolve`, each finding it answers is resolved by `by` with that note,
     /// in the interface's words.
     pub fn accept_proposal(
         &mut self,
@@ -241,15 +242,29 @@ impl Core {
         self.accept_chain(&[id.to_owned()], &[resolve.map(str::to_owned)], by, at)
     }
 
-    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
-    /// each built on the one before, as the user confirmed them, as one
-    /// change Undo takes back; each recorded accepted, and the finding each
-    /// answers resolved by `by` with its note in `resolve`, in the same
-    /// order. The proposal open is closed first.
+    /// Accepts the chain `ids` as [`Core::accept_chain_leaving`] does, none
+    /// of the findings they answer left open.
     pub fn accept_chain(
         &mut self,
         ids: &[String],
         resolve: &[Option<String>],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        self.accept_chain_leaving(ids, resolve, &[], by, at)
+    }
+
+    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
+    /// each built on the one before, as the user confirmed them, as one
+    /// change Undo takes back; each recorded accepted, and the findings each
+    /// answers resolved by `by` with its note in `resolve`, in the same
+    /// order, but those of `leave`, which the user leaves open (#1929). The
+    /// proposal open is closed first.
+    pub fn accept_chain_leaving(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        leave: &[String],
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
@@ -308,7 +323,7 @@ impl Core {
         };
         match open
             .review
-            .accept_chain(ids, &mut open.session, &language, resolve, by, at)
+            .accept_chain(ids, &mut open.session, &language, resolve, leave, by, at)
         {
             Ok(record) => {
                 // The findings they answer, resolved by a person (MF17).
@@ -494,7 +509,7 @@ impl Core {
         Some(contract::Proposing {
             revision: self.revision,
             id: proposed.id.clone(),
-            answers: proposal.and_then(|proposal| proposal.answers.clone()),
+            answers: proposal.map_or_else(Vec::new, |proposal| proposal.answers.clone()),
             commands: count(proposal.map_or(0, |proposal| proposal.steps.len())),
             added,
             changed,

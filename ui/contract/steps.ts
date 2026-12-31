@@ -330,14 +330,14 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setProposalWhy(proposal, 'It says one thing.');
   await core.openProposal(proposal);
   await core.closeProposal(AT + 16);
-  await core.acceptProposal(proposal, 'Done.', 'Ana', AT + 17);
+  await core.acceptProposal(proposal, 'Done.', [], 'Ana', AT + 17);
   // In the case, it is not opened again; undone, it is, below.
   await core.reopenProposal(proposal);
   await core.element('G3');
   await core.undo();
   await core.element('G3');
   // Decided once: neither accepted nor rejected again.
-  await core.acceptProposal(proposal, null, null, AT + 18);
+  await core.acceptProposal(proposal, null, [], null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
   await core.settleProposal(proposal);
   await core.remakeProposal(proposal, AT + 20);
@@ -350,13 +350,13 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setText('G4', 'statement', 'Proposed too.', 'en');
   await core.closeProposal(AT + 22);
   const other = (await core.review())?.proposals.at(-1)?.id ?? '';
-  await core.acceptChain([other, 'P9'], [null, null], null, AT + 23);
+  await core.acceptChain([other, 'P9'], [null, null], [], null, AT + 23);
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.reopenProposal(other);
   await core.review();
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.removeProposal(other, AT + 25);
-  await core.acceptPatternProposal('P9', null, null, AT + 26);
+  await core.acceptPatternProposal('P9', null, [], null, AT + 26);
   await core.openProposedPattern('p.sacm.xmi', 'P9');
   await core.openReviewBytes(new TextEncoder().encode('{"format": "something-else"}'), AT + 27);
   await core.openChangesBytes(new TextEncoder().encode('{}'));

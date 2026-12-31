@@ -751,6 +751,22 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("setEvidenceArtifact", "newPackageLanguage"),
 ];
 
+/// The ids given as a list, as one text or as null: `answers` named one
+/// finding before #1929, and an agent that writes it so is understood.
+fn one_or_several<'de, D: serde::Deserializer<'de>>(from: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged, expecting = "the ids of findings, as a list")]
+    enum Given {
+        One(String),
+        Several(Vec<String>),
+    }
+    Ok(match Option::<Given>::deserialize(from)? {
+        None => Vec::new(),
+        Some(Given::One(id)) => vec![id],
+        Some(Given::Several(ids)) => ids,
+    })
+}
+
 /// `propose`: a group of the editor's commands, filed as a proposal for the
 /// user to accept or reject, or previewed (DL9).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -758,8 +774,16 @@ const LEFT_OUT: &[(&str, &str)] = &[
 pub struct ProposeRequest {
     /// The commands, in order, each by its name with all its fields.
     pub commands: Vec<ProposedCommand>,
-    /// The finding it answers, if any.
-    pub answers: Option<String>,
+    /// The findings it answers, by their ids: every one its commands
+    /// repair, and none they leave standing. Accepted, it resolves each but
+    /// those the user leaves open. Leave it out when it answers none.
+    #[serde(
+        default,
+        deserialize_with = "one_or_several",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    #[schemars(with = "Vec<String>")]
+    pub answers: Vec<String>,
     /// The `state` of the answer the commands were made from (MF13). From
     /// an earlier state of the same opening, they are made against the case
     /// now unless a change since touched what they name or change (AU6);

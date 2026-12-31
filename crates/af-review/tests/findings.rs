@@ -698,6 +698,7 @@ fn resolve_reopen_and_remove_and_ids_are_never_given_twice() {
             by: Some("Bo".to_owned()),
             note: Some("Reworded.".to_owned()),
             outcome: None,
+            together: None,
         }
     );
     let revision = review.revision();

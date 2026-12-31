@@ -70,11 +70,20 @@ pub struct History {
     pub can_undo: bool,
     pub can_redo: bool,
     /// The finding whose last decision Undo takes back next, before any
-    /// change of the case, with `take_back_finding` (#1929); absent for
-    /// none, and while a proposal is open.
+    /// change of the case, with `take_back_finding` (#1929): of those
+    /// confirmed together, which it takes back in one step, the first;
+    /// absent for none, and while a proposal is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,
+    /// The proposals whose accept Undo takes back next, in the order they
+    /// were made, to be opened again after it with `reopen_proposal`
+    /// (#1949); absent for none, while a proposal is open, and while Redo
+    /// has edits to make again, which opening them would lose: they were
+    /// made after the accept, on what it left.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
+    pub undoes_accept: Vec<String>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.

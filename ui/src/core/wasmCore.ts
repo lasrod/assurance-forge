@@ -86,6 +86,7 @@ const FORWARDED: Record<Forwarded, true> = {
   reopenFinding: true,
   confirmFinding: true,
   confirmNoLonger: true,
+  confirmTogether: true,
   takeBackFinding: true,
   removeFinding: true,
   packet: true,

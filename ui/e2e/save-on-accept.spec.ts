@@ -51,7 +51,6 @@ test('a setting kept as on saves nothing on accept in the browser', async ({ pag
   await page.locator('.af-canvas-host').focus();
   await reviewTab(page);
   await page.getByTestId('review-proposal-accept').click();
-  await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 accepted.');
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
   await expect(page.getByTestId('review-modified')).toBeVisible();

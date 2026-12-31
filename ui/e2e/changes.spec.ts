@@ -290,7 +290,7 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(report).toContainText('Still valid');
   await expect(suggestion).toHaveCount(0);
   await expect(again).toContainText('Suggested by Claude Code');
-  await expect(again).toContainText(/Accepted \d/);
+  await expect(again).toContainText(/Accepted by Rin, \d/);
   await expect(again).toContainText('13 goals rest on those not settled');
   // Taken back, it waits again.
   await again.getByRole('button', { name: 'Take Back Decision' }).click();

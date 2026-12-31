@@ -287,7 +287,7 @@ fn propose(core: &mut Core, language: &str, preview: bool) -> Result<Answer, Ref
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(preview),
             reviewer: None,

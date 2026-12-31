@@ -278,6 +278,10 @@ pub enum Status {
         note: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<Outcome>,
+        /// How many were confirmed as no longer applying together, this one
+        /// with them (#1929), at least two; `None` for one decided alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        together: Option<u32>,
     },
     /// Withdrawn at `at` by the reviewer that filed it, through the MCP
     /// client it was filed by (#997): kept, shown as withdrawn with what is
@@ -1173,6 +1177,7 @@ impl Review {
                 by,
                 note,
                 outcome,
+                together: None,
             };
             finding.still_applies = None;
             self.revision += 1;

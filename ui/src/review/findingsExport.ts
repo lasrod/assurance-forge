@@ -15,7 +15,7 @@ import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
 import { findingSummary } from '../shared/findingSummary';
 import { findingOpen } from './challenges';
-import { confirmedNoLonger, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, confirmedTag, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -91,12 +91,13 @@ function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv')
       counterGoal !== null && counteredBy !== null
         ? t('findingsRefutedRecorded', { counterGoal, counteredBy })
         : t('findingsRefutedRecordedGone');
-  } else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : status.outcome === 'noLongerApplies' ? 'reviewConfirmedTag' : 'challengeRefutedTag');
+  } else if (status.status === 'resolved' && status.outcome === 'noLongerApplies') outcome = confirmedTag(finding, t);
+  else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).
   const tags = [
     // A challenge confirmed so is fixed, on the agent's word (#1929).
-    confirmedNoLonger(finding) && finding.doubt ? t('reviewConfirmedTag') : null,
+    confirmedNoLonger(finding) && finding.doubt ? confirmedTag(finding, t) : null,
     gone ? t('reviewOrphanedTag') : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
     staleTagged(finding) ? t('reviewStaleFiledTag') : null,

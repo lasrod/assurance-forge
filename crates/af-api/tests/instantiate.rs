@@ -214,7 +214,7 @@ fn an_agent_proposes_instantiate_which_is_accepted_as_any_proposal() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

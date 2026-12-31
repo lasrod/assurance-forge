@@ -85,8 +85,6 @@ async function closePreview(page: Page) {
 async function accept(page: Page) {
   await chooseP1(page);
   await page.getByTestId('review-proposal-accept').click();
-  await expect(page.getByRole('dialog')).toContainText('Accept proposal P1');
-  await page.getByTestId('proposal-accept-confirm').click();
   await expect(banner(page)).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 accepted.');
 }

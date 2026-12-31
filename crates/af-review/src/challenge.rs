@@ -194,12 +194,14 @@ fn taken_from(
             by,
             note,
             outcome: Some(Outcome::Refuted { .. }),
+            ..
         } => (
             Status::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
                 outcome: Some(Outcome::REFUTED),
+                together: None,
             },
             was.1.clone(),
         ),
