@@ -110,7 +110,8 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   const availability = page.getByTestId('review-availability');
   await availability.locator('summary').click();
   await expect(availability).toContainText('Direct context · Partial (context_elements × 11)');
-  await expect(availability.getByRole('listitem')).toHaveCount(14);
+  await expect(availability.getByRole('listitem')).toHaveCount(15);
+  await expect(availability).toContainText('Challenges · Empty');
   await page.screenshot({ path: `${SHOTS}/checked-en.png` });
 
   await page.getByRole('radio', { name: 'Overview', exact: true }).check();
