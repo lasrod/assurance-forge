@@ -2338,11 +2338,22 @@ fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() 
             }
             assert!(next < left.len(), "{mode}: {answer}");
             left.drain(..left.len() - next);
+            if app.is_none() {
+                // The one an agent goes on from.
+                assert_eq!(answer["next"], left[0], "{answer}");
+            }
         }
         assert_eq!(given, ["Sn2", "G3"], "{mode}");
-        for each in &too_large {
-            assert!(skipped.contains(each), "{mode}: {skipped:?}");
+        // Those and no other; of a request, named again once no other is left.
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for each in skipped {
+            if !seen.contains(&each) {
+                seen.push(each);
+            } else {
+                assert!(app.is_some(), "{each:?} twice");
+            }
         }
+        assert_eq!(seen, too_large, "{mode}");
         if app.is_some() {
             // No other is left: they are named again, both, and still counted.
             let answer = client.answered("review_packets", json!({}));
@@ -2363,29 +2374,36 @@ fn a_node_alone_is_given_up_to_what_is_sent() {
     const LIMIT: usize = af_agent::ANSWER_BYTES_MAX;
     let folder = scratch("packets-at-the-limit", &[]);
     let mut client = Client::start(&[&folder], STATELESS);
-    let mut read = |node: &str, length: usize| {
-        let case = with_texts(&[(node, &"a".repeat(length))]);
+    let mut read = |node: &str, letter: &str, length: usize| {
+        let case = with_texts(&[(node, &letter.repeat(length))]);
         std::fs::write(folder.join("long.sacm"), case)
             .unwrap_or_else(|error| panic!("setup: {error}"));
         client.answered("open_case", json!({ "path": "long.sacm" }));
         let answer = client.answered("review_packets", json!({ "nodes": [node] }));
         (given_and_skipped(&answer), client.received)
     };
-    let (_, first) = read("Sn1", 200_000);
-    let (_, second) = read("Sn1", 200_001);
-    let each = second - first;
-    let most = 200_000 + (LIMIT - first) / each;
-    let ((given, _), sent) = read("Sn1", most - 1_024 / each);
-    assert_eq!(given, ["Sn1"], "{sent}");
-    assert!(sent <= LIMIT && sent > LIMIT - 1_100, "{sent}");
-    let ((given, skipped), _) = read("Sn1", most + 1);
-    assert_eq!(given, Vec::<String>::new());
-    assert_eq!(skipped, [("Sn1".to_owned(), "AF-MCP-055".to_owned())]);
+    // The packet holds the text twice, and is itself sent twice. A backslash
+    // is two bytes in what is structured, and four in the text.
+    for (letter, each) in [("a", 4), ("\\", 12)] {
+        let (_, first) = read("Sn1", letter, 50_000);
+        let (_, second) = read("Sn1", letter, 50_001);
+        assert_eq!(second - first, each, "{letter}");
+        let most = 50_000 + (LIMIT - first) / each;
+        let (said, sent) = read("Sn1", letter, most - 1_024 / each);
+        assert_eq!(said, (vec!["Sn1".to_owned()], Vec::new()), "{letter}");
+        assert!(sent <= LIMIT && sent > LIMIT - 1_100, "{letter}: {sent}");
+        let (said, _) = read("Sn1", letter, most + 1);
+        let over = vec![("Sn1".to_owned(), "AF-MCP-055".to_owned())];
+        assert_eq!(said, (Vec::new(), over), "{letter}");
+    }
 
-    let ((_, skipped), _) = read("G3", 600_000);
-    assert_eq!(skipped, [("G3".to_owned(), "AF-MCP-052".to_owned())]);
-    let (_, sizes_and_passes) = client.refused("review_packet", json!({ "node": "G3" }));
-    let pass = &sizes_and_passes[1];
+    let (said, _) = read("G3", "a", 600_000);
+    let by_pass = vec![("G3".to_owned(), "AF-MCP-052".to_owned())];
+    assert_eq!(said, (Vec::new(), by_pass));
+    let (code, size_and_passes) = client.refused("review_packet", json!({ "node": "G3" }));
+    assert_eq!(code, "AF-MCP-052");
+    assert_eq!(size_and_passes.len(), 5, "{size_and_passes:?}");
+    let pass = &size_and_passes[1];
     let (code, _) = client.refused("review_packet", json!({ "node": "G3", "pass": pass }));
     assert_eq!(code, "AF-MCP-055");
 }
@@ -5401,11 +5419,10 @@ fn probe_cited_paths(client: &mut Client, folder: &Path, seen: &mut Seen) {
             assert!(refused && said["code"] == code, "{code} {node}: {said}");
             assert_eq!(said["arguments"][0], node, "{said}");
             let path = said["arguments"][1].take();
-            assert_eq!(
-                Path::new(path.as_str().unwrap_or_default()).file_name(),
-                at.file_name(),
-                "{path}"
-            );
+            // The file found, whole, and nothing with it.
+            let found = at.canonicalize().unwrap_or_else(|error| panic!("{error}"));
+            let found = found.to_string_lossy();
+            assert_eq!(path, *found.trim_start_matches(r"\\?\"), "{node}");
             seen.refused += 1;
             seen.check("cited_file", &format!("{code} {node}"), &said, NONE);
         };
