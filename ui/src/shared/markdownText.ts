@@ -39,6 +39,13 @@ const MAIL_LETTER = String.raw`(?:[\w+-]|${OTHER})`;
  * in a list's item). Each is put in a code span, where nothing is looked for
  * and a copy is exact.
  *
+ * In an issue or a comment GitHub looks for more (#1988, tried with its own
+ * service on 31 December 2026): the number of an issue (`#12`, `GH-12`), a
+ * commit's id, whole or from its first 7 digits on, and the number of a
+ * vulnerability (`GHSA-…`, `CVE-…`). A commit's id may be digits alone, so a
+ * plain number as long is in a code span too: nothing tells them apart. A
+ * repository can have signs of its own (`JIRA-12`), which are not looked for.
+ *
  * A `$` before a digit is an amount, and one between spaces neither opens nor
  * closes a formula. A `:` after a letter or a digit starts no picture (`3:2:1`,
  * `std::vector::x`). None holds a `|`, which a table reads before its code.
@@ -51,6 +58,7 @@ const LOOKED_FOR = new RegExp(
     String.raw`[$\x60]{0,99}\$(?!\d)(?<!\s\$(?=\s))[$\x60]{0,99}`,
     String.raw`^\[[\sx]\](?=\s|$)`,
     String.raw`(?<![\p{L}\p{N}:])(?::[\w+-]{1,60}:)+`,
+    String.raw`#\d+|\bgh-\d+|\b[\da-f]{7,40}\b|\bghsa(?:-[\da-z]{4}){3}\b|\bcve-\d{4}-\d{4,}`,
   ].join('|')})+`,
   'giu',
 );

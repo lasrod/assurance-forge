@@ -234,7 +234,7 @@ function rendered(text: string): { kinds: string[]; words: string; loose: string
       const list = token.type === 'list' ? (token as Tokens.List) : null;
       const inner = list?.items ?? ('tokens' in token ? token.tokens : undefined);
       // An escaped character is text: its own token, and no element of the page.
-      const kind = token.type === 'escape' || token.type === 'space' || (token.type === 'codespan' && /[@$]|\/\/|www\.|:.+:|\[.\]/i.test(token.raw)) ? 'text' : token.type;
+      const kind = token.type === 'escape' || token.type === 'space' || (token.type === 'codespan' && /[@$]|\/\/|www\.|:.+:|\[.\]|#\d|gh-\d|ghsa-|cve-|`[\da-f]{7,40}`/i.test(token.raw)) ? 'text' : token.type;
       if (kind !== 'text' || inner) kinds.push(list ? `list ${String(list.ordered)} ${list.items.length}` : kind);
       if (inner) {
         walk(inner);
@@ -258,6 +258,7 @@ const HOSTILE = [
   ' http://x.example/a?b=c ', ' https://x.example/ ', ' HTTPS://X.example ', ' ftp://x.example ', ' www.x.example ', ' WWW.x.example ', ' me@x.example ', ' me@_x.example ', ' mailto:me@x.example ', ' xmpp:me@x.example/r ',
   ' //x.example ', ' javascript:alert(1) ', ' @someone ', ' :smile: ', ' :stuck_out_tongue: ', ' $x$ ', ' $$x$$ ', ' $`x`$ ',
   ' `me@x.example` ', ' http://x.example/a`b``c ', ' http://x.example/` ', ' https://x.example/a|b@c ', ' $me@x.example$ ', ' me@x.example@y ', ' :a::b: ', ' (see www.x.example/a_(b)). ', ' https://x.example/安全性/試験 ', ' https://例え.jp/ ', '「https://x.example/を参照」',
+  ' #12 ', '(#12)', ' #12#13 ', '安全#12', ' GH-12 ', ' gh-12 ', ' owner#12 ', ' owner/name#12 ', ' 1204166 ', ' 12041669593dbfcbbaa5ede8cc4eb9672b1e4d44 ', ' owner/name@12041669 ', ' 1204166...ddfb0de ', ' GHSA-8pc4-5vmj-c8c6 ', ' CVE-2021-44228 ', ' cve-2021-44228 ',
 ];
 
 describe('hostile text in the review exported as Markdown', () => {
@@ -301,8 +302,9 @@ describe('hostile text in the review exported as Markdown', () => {
           // once the backslashes are read (GFM 6.9), and mathematics,
           // pictures and mentions of these, which this renderer does not. It
           // looks for none in a code span. A box to tick is one too, first in
-          // a list's item.
-          expect(/.{0,9}(?:[a-z][a-z\d+.-]*:\/\/|www\.|@[\w-]|(?<![\p{L}\p{N}]):[\w+-]+:|\$(?!\d)|(?<=\n)\[[ x]\]\s).{0,9}/iu.exec(loose)?.[0], JSON.stringify(hostile)).toBeUndefined();
+          // a list's item. In an issue or a comment it makes links of the
+          // numbers of issues, commits and vulnerabilities too (#1988).
+          expect(/.{0,9}(?:[a-z][a-z\d+.-]*:\/\/|www\.|@[\w-]|(?<![\p{L}\p{N}]):[\w+-]+:|\$(?!\d)|(?<=\n)\[[ x]\]\s|#\d|\bgh-\d|\bghsa(?:-[\da-z]{4}){3}\b|\bcve-\d{4}-\d{4}|\b[\da-f]{7,40}\b).{0,9}/iu.exec(loose)?.[0], JSON.stringify(hostile)).toBeUndefined();
         }
       }
     }

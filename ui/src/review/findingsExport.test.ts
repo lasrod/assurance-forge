@@ -105,6 +105,11 @@ describe('Markdown text from a reviewer', () => {
     for (const [text, made] of [
       ['See https://x.example/a_b?c=d&e. Then', 'See `https://x.example/a_b?c=d&e`. Then'],
       ['(www.x.example/a_(b))', '(`www.x.example/a_(b))`'],
+      ['requirement #12, and (#13).', 'requirement `#12`, and (`#13`).'],
+      ['owner/name#12 and GH-12', 'owner/name`#12` and `GH-12`'],
+      ['at 12041669, not 120416', 'at `12041669`, not 120416'],
+      ['CVE-2021-44228: GHSA-8pc4-5vmj-c8c6', '`CVE-2021-44228`: `GHSA-8pc4-5vmj-c8c6`'],
+      ['C# and #1 of high-12', 'C\\# and `#1` of high-12'],
       ['mail me@x.example, or @some-one.', 'mail `me@x.example`, or `@some-one`.'],
       // The fence is longer than any run of backticks within, and a backtick at an end has a space beside it.
       ['http://x/a``b`c', '```http://x/a``b`c```'],

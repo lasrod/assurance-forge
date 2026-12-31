@@ -1302,9 +1302,9 @@ says = ["  ok * [webkit] › *website-kit-hostile.spec.ts:* › *a kit of a case
 [[check]]
 evidence = "ui/src/review/reviewMarkdown.hostile.test.ts#is-text-to-the-renderer-and-its-reader-whatever-it-is-and-wherever-it-stands"
 title = "In a review exported as Markdown, text from the case or the review does not act as formatting"
-checked = "Markdown is a text format in which some characters mean a heading, a link or bold text. Every text of a review and of its case was given such characters, in 77 ways, before it, after it and around it. The review was exported in English and in Japanese and read by a program that shows Markdown."
-expected = "The program finds the same headings, lists and paragraphs as with harmless text, and no link, picture or web page code. The texts looked at are shown as written, with no character added that a copy would carry. Every web address, e-mail address, or sign that GitHub reads as a link, a formula, a picture or a box to tick is shown as code, where a program looks for none."
-limits = "One such program, marked, reads the file. GitHub's own was not run: for it, the text outside code is searched for what its rules read as a link. Signs that only other programs know, a web address with neither www. nor //, and GitHub's short references to issues such as #12, are not covered."
+checked = "Markdown is a text format in which some characters mean a heading, a link or bold text. Every text of a review and of its case was given such characters, in 92 ways, before it, after it and around it. The review was exported in English and in Japanese and read by a program that shows Markdown."
+expected = "The program finds the same headings, lists and paragraphs as with harmless text, and no link, picture or web page code. The texts looked at are shown as written, with no character added that a copy would carry. Every web address, e-mail address, sign that GitHub reads as a link, a formula, a picture or a box to tick, and number of an issue, a commit or a vulnerability, which GitHub makes a link of, is shown as code, where a program looks for none."
+limits = "One such program, marked, reads the file. GitHub's own was not run: for it, the text outside code is searched for what its rules read as a link. Its rules for the numbers of issues, commits and vulnerabilities were tried by hand on 31 December 2026. Signs that only other programs know, signs that a repository on GitHub adds for itself, and a web address with neither www. nor //, are not covered."
 
 [[check.from]]
 workflow = "CI"
