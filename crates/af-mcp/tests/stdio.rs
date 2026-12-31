@@ -2212,6 +2212,110 @@ fn an_answer_over_the_limit_is_refused_whole_and_one_at_it_is_sent() {
     }
 }
 
+/// MF29, MC7: a node whose profile has no passes has no smaller part to read,
+/// so one whose packet is over what af-mcp sends is passed over, saying so:
+/// the nodes after it are given, and asking for the next comes to an end, for
+/// a review request in the application and for the nodes named on a file.
+#[test]
+fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() {
+    const SAMPLE: &str = "prechecks.sacm.xmi";
+    let source = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../testdata/sacm/{SAMPLE}")),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    // The text of a Solution, which no other node's packet asked for holds.
+    let held = source
+        .split_once("xmi:id=\"Sn1\"")
+        .and_then(|(_, after)| after.split_once("content=\""))
+        .and_then(|(_, after)| after.split_once('"'))
+        .map(|(text, _)| format!("content=\"{text}\""))
+        .unwrap_or_else(|| panic!("setup: Sn1's text"));
+    let long = format!("content=\"{}\"", "a".repeat(600_000));
+    let case = source.replacen(&held, &long, 1);
+    let folder = scratch("packets-too-large", &[]);
+    std::fs::write(folder.join(SAMPLE), &case).unwrap_or_else(|error| panic!("setup: {error}"));
+    let dir = instances("packets-too-large");
+    let nodes = ["Sn1", "Sn2", "G3"];
+    for mode in ["file", "application"] {
+        let app = (mode == "application").then(|| {
+            let held = Held {
+                case: SAMPLE.to_owned(),
+                bytes: case.clone().into_bytes(),
+                review: None,
+                nodes: nodes.map(str::to_owned).to_vec(),
+            };
+            let app = application_with(&dir, held, Fail::Never);
+            let asked = app
+                .core
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .ask_review(
+                    af_api::contract::ReviewScope::Element,
+                    nodes.map(str::to_owned).to_vec(),
+                    None,
+                    1.0,
+                );
+            assert!(matches!(asked, af_api::contract::ReviewResult::Done { .. }));
+            app
+        });
+        let mut client = Client::start_in(&[&folder], STATELESS, app.as_ref().map(|_| &*dir));
+        if app.is_none() {
+            client.answered("open_case", json!({ "path": SAMPLE }));
+        }
+        assert_eq!(
+            client.refused("review_packet", json!({ "node": "Sn1" })).0,
+            "AF-MCP-055",
+            "{mode}: setup: the packet fits"
+        );
+        let mut left: Vec<&str> = nodes.to_vec();
+        let mut given = Vec::new();
+        let mut skipped = Vec::new();
+        for turn in 0.. {
+            assert!(turn < 4, "{mode}: never done: {given:?} {skipped:?}");
+            let asked = match app {
+                Some(_) => json!({}),
+                None => json!({ "nodes": left }),
+            };
+            let answer = client.answered("review_packets", asked);
+            for each in answer["skipped"].as_array().into_iter().flatten() {
+                assert_eq!(each["code"], "AF-MCP-055", "{mode}: {answer}");
+                assert!(each["meaning"].is_string(), "{mode}: {answer}");
+                for node in each["nodes"].as_array().into_iter().flatten() {
+                    assert_eq!(node["arguments"][1], "1048576", "{mode}: {node}");
+                    skipped.push(node["node"].as_str().unwrap_or_default().to_owned());
+                }
+            }
+            let packets = answer["nodes"].as_array().cloned().unwrap_or_default();
+            for packet in &packets {
+                given.push(
+                    packet["element"]["element_id"]
+                        .as_str()
+                        .unwrap_or_default()
+                        .to_owned(),
+                );
+            }
+            if app.is_some() && !packets.is_empty() {
+                // Done, so that the request goes on to the next.
+                let reviews: Vec<Value> = packets
+                    .iter()
+                    .map(|packet| json!({ "packet": packet["packet_ref"], "others_no_finding": true }))
+                    .collect();
+                client.answered("record_reviews", json!({ "reviews": reviews }));
+            }
+            let next = usize::try_from(answer["left"].as_u64().unwrap_or_default()).unwrap_or(0);
+            if next == 0 {
+                break;
+            }
+            left.drain(..left.len() - next);
+        }
+        assert_eq!(given, ["Sn2", "G3"], "{mode}");
+        // Of a request, it is named again once no other is left (MF29).
+        skipped.dedup();
+        assert_eq!(skipped, ["Sn1"], "{mode}");
+        drop(app);
+    }
+}
+
 /// MC7, of a tool that changes something: a finding whose answer would be over
 /// the limit, a warning for each of the many identifiers it names that no node
 /// has, is filed once, and the agent is told that it was, not that it was
@@ -4217,8 +4321,9 @@ const ENTRIES: &[Entry] = &[
     // where the location led; a refusal carries ids, and the path only of
     // a file found inside an allowed folder (AF-MCP-043, AF-MCP-044). No
     // sample's cited file is there, so each call here is refused, and the
-    // refusals are checked to carry none of the case's text; what an
-    // answer carries is cited_file.rs's.
+    // refusals are checked to carry none of the case's text; those with a
+    // path are `probe_cited_paths`'s, and what an answer carries is
+    // cited_file.rs's.
     Entry {
         tool: "cited_file",
         calls: |probe| {
@@ -5190,6 +5295,51 @@ fn probe_tools(client: &mut Client, case: &str, mode: &str, seen: &mut Seen) {
     }
 }
 
+/// The refusals of `cited_file` that name the file (AF-MCP-043, AF-MCP-044):
+/// its path has the location the case gives, so it is the case's text, and it
+/// comes in the second argument alone (MF10). Each location is made a file
+/// over the cap, then a folder, which is no text.
+fn probe_cited_paths(client: &mut Client, folder: &Path, seen: &mut Seen) {
+    let mut named = 0;
+    for node in ["Sn1", "Sn2", "Sn3", "Sn4", "Sn5"] {
+        let (refused, said) = client.tool("element", json!({ "id": node }));
+        assert!(!refused, "{node}: {said}");
+        let Some(location) = said["evidence"]["resources"][0]["location"].as_str() else {
+            continue;
+        };
+        assert!(location.contains(MARKER), "setup: {location}");
+        let at = folder.join(location);
+        let cap = usize::try_from(af_agent::CITED_BYTES_MAX).unwrap_or(usize::MAX);
+        for (code, is_folder) in [("AF-MCP-043", false), ("AF-MCP-044", true)] {
+            if is_folder {
+                std::fs::create_dir(&at).unwrap_or_else(|error| panic!("setup: {error}"));
+            } else {
+                std::fs::write(&at, vec![b'a'; cap + 1])
+                    .unwrap_or_else(|error| panic!("setup: {error}"));
+            }
+            let (refused, mut said) = client.tool("cited_file", json!({ "node": node }));
+            assert!(refused, "{said}");
+            if said["code"] == code {
+                assert_eq!(said["arguments"][0], node, "{said}");
+                let path = said["arguments"][1].take();
+                assert!(
+                    path.as_str().is_some_and(|path| path.contains(MARKER)),
+                    "{path}"
+                );
+                named += 1;
+            }
+            seen.refused += 1;
+            seen.check("cited_file", &format!("{code} {node}"), &said, NONE);
+            if is_folder {
+                std::fs::remove_dir(&at).unwrap_or_else(|error| panic!("{error}"));
+            } else {
+                std::fs::remove_file(&at).unwrap_or_else(|error| panic!("{error}"));
+            }
+        }
+    }
+    assert!(named >= 2, "no refusal named a cited file's path");
+}
+
 /// The case as an agent reads it first: its overview, outline and a goal's
 /// packet, each checked too.
 fn read_case(client: &mut Client, case: &str, seen: &mut Seen) -> Probe {
@@ -5686,6 +5836,13 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             "{refusals:?}"
         );
         probe_tools(&mut client, sample, "file", &mut seen);
+        if sample == "evidence.sacm.xmi" {
+            client.answered(
+                "open_case",
+                json!({ "path": sample, "discard_review": true }),
+            );
+            probe_cited_paths(&mut client, &folder, &mut seen);
+        }
         probe_the_rest(&mut client, &goal, &mut seen);
         seen.check_rest(&mut client, &format!("file {sample}"));
         seen.check_log(&client.log(), &format!("file {sample}"));
