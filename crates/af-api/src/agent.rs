@@ -313,6 +313,69 @@ impl Sessions {
 /// The data package of a packet that holds the review's own history.
 const HISTORY: &str = "CHANGE_HISTORY";
 
+/// A packet written, read back: one that cannot be, or that lacks a field
+/// every packet has, is refused, and no reference is made of nothing.
+fn packet_read(json: &str) -> Result<Value, Refusal> {
+    let is_packet = |packet: &Value| {
+        let words = [
+            &packet["sccg_version"],
+            &packet["element"]["element_id"],
+            &packet["profile"]["id"],
+        ];
+        let packages = packet["data_packages"].as_array();
+        words
+            .iter()
+            .all(|word| word.as_str().is_some_and(|word| !word.is_empty()))
+            && packet["passes"].is_array()
+            && packages.is_some_and(|packages| {
+                !packages.is_empty()
+                    && (packages.iter())
+                        .all(|each| each["id"].is_string() && each["state"].is_string())
+            })
+    };
+    serde_json::from_str(json)
+        .ok()
+        .filter(is_packet)
+        .ok_or_else(|| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))
+}
+
+#[cfg(test)]
+#[test]
+fn what_is_no_packet_is_refused() {
+    let whole = serde_json::json!({
+        "sccg_version": "1.0.0",
+        "element": { "element_id": "G1" },
+        "profile": { "id": "claim_review" },
+        "passes": [],
+        "data_packages": [{ "id": "SELECTED_CLAIM", "state": "available" }],
+    });
+    let code = |json: &str| packet_read(json).map_err(|refusal| refusal.code);
+    assert_eq!(code(&whole.to_string()), Ok(whole.clone()));
+    let refused = Err(crate::REVIEW_UNAVAILABLE.to_owned());
+    for json in ["", r#"{"element":"#, "null", "{}", "[]", "7", r#""G1""#] {
+        assert_eq!(code(json), refused, "{json}");
+    }
+    for field in [
+        "sccg_version",
+        "element",
+        "profile",
+        "passes",
+        "data_packages",
+    ] {
+        for with in [Value::Null, serde_json::json!({}), serde_json::json!([{}])] {
+            let mut part = whole.clone();
+            part[field] = with;
+            // Passes are read as they are.
+            if field != "passes" || !part[field].is_array() {
+                assert_eq!(code(&part.to_string()), refused, "{part}");
+            }
+        }
+    }
+    let mut none = whole;
+    none["data_packages"] = serde_json::json!([]);
+    assert_eq!(code(&none.to_string()), refused);
+}
+
 /// The state the packet `packet` gives its history, if it has one.
 fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
     let history = packet["data_packages"]
@@ -3416,9 +3479,12 @@ impl Core {
         }
         match self.packet_for(node, intent, pass, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
-                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
+                let mut whole = packet_read(&packet.json)?;
                 let reference = PacketRef {
-                    digest: af_review::availability::packet_digest(&whole["data_packages"]),
+                    digest: af_review::availability::packet_digest(
+                        &whole["data_packages"],
+                        &whole["element"],
+                    ),
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),

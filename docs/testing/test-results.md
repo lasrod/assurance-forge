@@ -6,12 +6,13 @@ result that passed, not to the code of a test (decided by the maintainer on
 results are on pages made for a reader who does not know the code:
 [the development version](../assurance/results/main.md),
 [the weekly checks](../assurance/results/weekly.md),
-[release 0.7.0](../assurance/results/0.7.0.md), for what only a release can
-show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
+[release 0.8.0](../assurance/results/0.8.0.md), for what only a release can
+show, and [release 0.10.0](../assurance/results/0.10.0.md), for the evidence the
 case holds to that release.
 
-[Release 0.8.0](../assurance/results/0.8.0.md) has its own report.
-The case still cites the release results above.
+Releases [0.5.0](../assurance/results/0.5.0.md) and
+[0.7.0](../assurance/results/0.7.0.md) were cited before, and their pages are
+kept.
 
 ## How a page is made
 

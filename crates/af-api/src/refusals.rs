@@ -112,7 +112,8 @@ pub const SAVE_LINKED_NOT_FOLLOWED: &str = "AF-SAVE-017";
 /// AF-RECOVER-001: nothing is open.
 pub(crate) const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
 
-/// Nothing is open to review, or the catalogue built in is not there.
+/// Nothing is open to review, the catalogue built in is not there, or a
+/// packet could not be written.
 pub(crate) const REVIEW_UNAVAILABLE: &str = "AF-REVIEW-010";
 
 /// AF-RECOVER-002: not a recovery copy this version reads.

@@ -4101,6 +4101,11 @@ const ENTRIES: &[Entry] = &[
             "packet.data_packages.*.data.**",
             "packet.element.acp_of.*.from.**",
             "packet.element.acp_of.*.to.**",
+            // What SCCG names no field for (PK11).
+            "packet.element.name",
+            "packet.element.context_names.*.name",
+            "packet.element.challenges.**",
+            "packet.element.undeveloped_below.**",
         ],
     },
     // The same data (MF29), with what several nodes share beside them. A
@@ -4120,6 +4125,11 @@ const ENTRIES: &[Entry] = &[
         },
         case_text: &[
             "nodes.*.element.identifier",
+            "nodes.*.element.name",
+            "nodes.*.element.context_names.*.name",
+            // Of one node alone; else shared.
+            "nodes.*.element.challenges.**",
+            "nodes.*.element.undeveloped_below.**",
             "nodes.*.data_packages.*.data.**",
             // The ends of an ACP's line are in CONFIDENCE_OF too, so shared.
             "shared.elements.**",

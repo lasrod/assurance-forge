@@ -70,7 +70,7 @@ fn a_changed_input_asks_for_the_evidence_that_covers_it_alone() {
     let row = row(&report, "security.yml#cargo-deny");
     assert!(row.contains("Look at again"), "{row}");
     assert!(
-        row.contains("`deny.toml`: c8275275cd28 → 111111111111 (changed by this change)"),
+        row.contains("`deny.toml`: e4abf7235d8c → 111111111111 (changed by this change)"),
         "{row}"
     );
     // The claims it reaches, and not the case's others.

@@ -18,6 +18,7 @@
 
 mod across;
 pub mod architecture;
+pub mod challenges;
 pub mod commands;
 pub mod contract_table;
 pub mod evidence;

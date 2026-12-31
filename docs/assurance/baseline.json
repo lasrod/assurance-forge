@@ -1,75 +1,75 @@
 {
-  "release": "0.5.0",
-  "commit": "fa352c1e29c0e2e0c338ab64bc8de73ece87ad3a",
-  "date": "2026-12-22",
+  "release": "0.10.0",
+  "commit": "dff57875413b96e3bb35bbf8ef1066c312bacbfe",
+  "date": "2026-12-30",
   "inputs": [
     {
       "key": "crates/af-api",
-      "version": "3cb20ffd0e4174ef2f52ffb9111e111493647359"
+      "version": "eb063921a4fd4d447350977d400414866afe6b33"
     },
     {
       "key": "crates/af-gsn",
-      "version": "6de3549c7cc3947907f17fb1be4009e9b20887cd"
+      "version": "571b2669afe09aea95cea8d563c6e805bf844c8c"
     },
     {
       "key": "crates/af-registers",
-      "version": "a6bd327da3d322ce292b4191fe562d9abdccb7d8"
+      "version": "60580b1f0e55a883079d5cdfd0d3f6620ff2b24d"
     },
     {
       "key": "crates/af-session",
-      "version": "6d3d05ff597a719010d6362025e5bf6dbd99da9d"
+      "version": "b027618b7fcc0301bcc437e19701c38cbf07e393"
     },
     {
       "key": "crates/af-terms",
-      "version": "b1469d8717282a7df50a6f144ab3b2fbe3f280be"
+      "version": "d94c52a4c56a3bfe2eda09564c5ae44ed358644b"
     },
     {
       "key": "testdata/sacm",
-      "version": "8c6e62adcbdc789e6d31c8660f5cdebc2aa7007b"
+      "version": "4b5c7089fc3e57807c794a294bd238fb0dd90cf5"
     },
     {
       "key": "crate sacm",
-      "version": "0.7.3"
+      "version": "0.7.4"
     },
     {
       "key": "crates/af-agent",
-      "version": "6d09e47d0184194ae184fa8adb52d7f9c369d325"
+      "version": "16dc4db55c66a25365f39eb380c1660d234074ea"
     },
     {
       "key": "crates/af-desktop",
-      "version": "68bb282a2c3f14814a9a107259cc26b0f4cd9a80"
+      "version": "ff7ebded13d118b97e220a824f0e8ea487c6c876"
     },
     {
       "key": "crates/af-link",
-      "version": "11f1d8606d363d324ca528fa8c48cf97a85203c2"
+      "version": "08f79f506f306e997ddf6e4825d2c1c394ca3edb"
     },
     {
       "key": "crates/af-review",
-      "version": "9afc76da666f10dedcde77c7710c0cfe2f093ac7"
+      "version": "063833b23de34ec94641571ec2ea9a0612b3de33"
     },
     {
       "key": ".github/workflows/security.yml",
-      "version": "134fce51c932be500abd778d4f8ebf9b10bb5a77"
+      "version": "46dab94ea6610e09ad51ded43cbc268664b03125"
     },
     {
       "key": "deny.toml",
-      "version": "c8275275cd281e41903f7e32034856cb8a471148"
+      "version": "e4abf7235d8c232bef54c5beb3d58dbe3cffef88"
     },
     {
       "key": "Cargo.lock",
-      "version": "947528ef7191652b5e04fad0daa8b9dcbef0553f"
+      "version": "333b6cc94759e3d07b0c3a1c63c2254acf0a2eb7"
     },
     {
       "key": "Cargo.toml",
-      "version": "395c300d84f4c6f600c6233866dd9c1a8948e241"
+      "version": "3459fce249068162e4a173239e6d849c3546eb0e"
     },
     {
       "key": "crates/af-mcp/Cargo.toml",
-      "version": "af419cd81f61c1377d932e51949335eb5dce20c0"
+      "version": "e4ef5ec4dcf83134e8dcaa31785d1976a84920c5"
     },
     {
       "key": "crates",
-      "version": "f6fc4e381d2f88604852416a4fd8cbef4f2f1ead"
+      "version": "026eee65064627d2aace2c1e4e3568a87718474d"
     }
   ],
   "evidence": [

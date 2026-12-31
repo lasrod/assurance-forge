@@ -314,7 +314,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-010",
-        "Nothing is open to review, or the SCCG catalogue is not there.",
+        "Nothing is open to review, the SCCG catalogue is not there, or the packet could not be made.",
     ),
     ("AF-REVIEW-012", "No proposal has this id."),
     (

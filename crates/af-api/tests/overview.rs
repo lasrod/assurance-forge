@@ -6,7 +6,7 @@ use af_api::Core;
 use af_api::contract::{
     AssessGuideline, EditResult, ElementKind, OpenResult, Overview, OverviewCounts,
     OverviewElement, OverviewGap, OverviewIncomplete, OverviewReview, ProblemSeverity,
-    ProblemSource, ReviewResult, TextField,
+    ProblemSource, ReviewOpened, ReviewResult, ReviewWrite, TextField,
 };
 use af_layout::Style;
 
@@ -257,6 +257,66 @@ fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assess
     );
 }
 
+/// An assumption with an open finding for SU.1, made a justification: the
+/// finding is open still, and stands for no guideline of what it is now
+/// (PK10).
+#[test]
+fn a_finding_of_another_role_assesses_nothing_and_is_counted_as_open() {
+    let path = format!(
+        "{}/../../testdata/sacm/contract.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(text.matches(r#""assumed""#).count(), 1, "setup");
+    let made = text.replace(r#""assumed""#, r#""axiomatic""#);
+    let open = |text: &str| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        core
+    };
+    for (now, profile, reviewed) in [
+        (&text, "assumption_review", OverviewReview::Reviewed),
+        (&made, "justification_review", OverviewReview::Partly),
+    ] {
+        let mut core = open(&text);
+        let su1 = ["SU.1".to_owned()];
+        done(core.file_finding("VA1", &su1, "Not when tired.", None, None, AT));
+        let written = core.write_review("contract.sacm.xmi", AT);
+        let ReviewWrite::Written { json, .. } = written else {
+            panic!("setup: {written:?}");
+        };
+        let mut core = open(now);
+        let read = core.open_review(json.as_bytes(), AT);
+        assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+        let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+        let profile = catalogue
+            .review_profiles
+            .iter()
+            .find(|each| each.id == profile)
+            .unwrap_or_else(|| panic!("no {profile}"));
+        assert!(profile.review_passes.is_empty(), "setup: one pass");
+        let (own, rest): (Vec<_>, Vec<_>) = (profile.guideline_ids.iter())
+            .map(|id| AssessGuideline {
+                guideline: id.clone(),
+                code: "no_finding".to_owned(),
+                package: None,
+                reason: None,
+            })
+            .partition(|each| each.guideline == "SU.1");
+        assert_eq!(own.len(), 1, "setup");
+        done(core.assess("VA1", &rest, None, AT + 1.0));
+        let after = element(&mut core, "VA1");
+        assert_eq!((after.review, after.findings), (Some(reviewed), 1));
+        if reviewed == OverviewReview::Partly {
+            done(core.assess("VA1", &own, None, AT + 2.0));
+            let after = element(&mut core, "VA1");
+            let whole = Some(OverviewReview::Reviewed);
+            assert_eq!((after.review, after.findings), (whole, 1));
+        }
+    }
+}
+
 #[test]
 fn a_challenge_is_no_sccg_review() {
     let mut core = opened(EXAMPLE);
@@ -387,6 +447,36 @@ fn an_answer_that_is_challenged_in_turn_answers_nothing() {
     let revision = core.revision();
     applied(core.set_defeated("cg_rebuttal", None, true, revision));
     assert_eq!(unanswered(&mut core), after);
+}
+
+/// Two that challenge each other answer neither, and one of them answers
+/// a third all the same.
+#[test]
+fn one_of_a_circle_answers_a_challenge_outside_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    let counter = |id: &str, from: &str, to: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}" isCounter="true"><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let circle = counter("Q1", "CG2", "CG3") + &counter("Q2", "CG3", "CG2");
+    let third = counter("Q3", "CG2", "CG1");
+    for (more, waits) in [(circle.clone(), true), (circle + &third, false)] {
+        let text = text
+            .replace(r#"source="CG1" target="G2""#, r#"source="CG1" target="G6""#)
+            .replace(
+                "<!-- A defeated challenge",
+                &format!("{more}<!-- A defeated challenge"),
+            );
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        assert_eq!(unanswered(&mut core).contains(&"CG1".to_owned()), waits);
+    }
 }
 
 #[test]
