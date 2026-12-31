@@ -1883,6 +1883,17 @@
     overflow-wrap: anywhere;
   }
 
+  /* Its text starts at the tab's left edge, its padding outside it, and a long name wraps. */
+  .af-reviewing-as > .datum-reference {
+    margin-inline: calc(-1 * var(--datum-control-pad-inline)) 0;
+    min-inline-size: 0;
+    max-inline-size: calc(100% + var(--datum-control-pad-inline));
+    block-size: auto;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
   /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */
   .af-recorded-as {
     flex-basis: 100%;

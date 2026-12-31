@@ -1232,7 +1232,7 @@ export function ReviewPanel({
                 aria-keyshortcuts={applyKeyShortcuts()}
                 unavailable={waits || asked}
                 reason={confirmReason}
-                onClick={(event) => !waits && !asked && event.detail <= 1 && decideOnWord(chosenFinding, actions.confirmNoLonger, true)}
+                onClick={(event) => !waits && !asked && event.detail <= 1 && withName(() => decideOnWord(chosenFinding, actions.confirmNoLonger, true))}
               >
                 {t('reviewConfirmNext')}
               </Button>
@@ -1243,7 +1243,7 @@ export function ReviewPanel({
               aria-keyshortcuts={toNext ? undefined : applyKeyShortcuts()}
               unavailable={waits || asked}
               reason={confirmReason}
-              onClick={(event) => !waits && !asked && event.detail <= 1 && decideOnWord(chosenFinding, actions.confirmNoLonger, false)}
+              onClick={(event) => !waits && !asked && event.detail <= 1 && withName(() => decideOnWord(chosenFinding, actions.confirmNoLonger, false))}
             >
               {t('reviewConfirmGone')}
             </Button>
@@ -1341,7 +1341,7 @@ export function ReviewPanel({
         {toNext && (
           // No question asked, and the next one opened: for going through many (RT9).
           // The next one's button is in the same place: a double click accepts one, not the next unread.
-          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.acceptNow)}>
+          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && withName(() => decideAndOpenNext(id, actions.proposals.acceptNow))}>
             {t('proposalAcceptNext')}
           </Button>
         )}
@@ -1361,7 +1361,7 @@ export function ReviewPanel({
             aria-keyshortcuts={alone && !toNext ? applyKeyShortcuts() : undefined}
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
-            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && decideAndOpenNext(id, actions.proposals.acceptNow, false)}
+            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && withName(() => decideAndOpenNext(id, actions.proposals.acceptNow, false))}
           >
             {t('proposalAccept')}
           </Button>
@@ -1388,7 +1388,7 @@ export function ReviewPanel({
         )}
         {rejectsNext && (
           // Reject…, which asks why, is then under More: the bar keeps to one of the two.
-          <Button data-testid="review-proposal-reject-next" unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.rejectNow)}>
+          <Button data-testid="review-proposal-reject-next" unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && withName(() => decideAndOpenNext(id, actions.proposals.rejectNow))}>
             {t('proposalRejectNext')}
           </Button>
         )}
