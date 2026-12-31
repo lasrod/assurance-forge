@@ -19,8 +19,8 @@ export interface Asked {
 
 /** What is recorded in the review only once the user has answered every question and the file is going to be replaced (#1949). */
 export interface Accepts {
-  /** Records it; false when it could not be, and the file stays. */
-  make: () => Promise<boolean>;
+  /** Records it, while it is still `wanted`; false when it was not, and the file stays. */
+  make: (wanted: () => boolean) => Promise<boolean>;
   /** Takes it back, where the file then stays; says so itself where it cannot be. */
   back: () => Promise<void>;
 }
@@ -29,6 +29,8 @@ export interface Accepts {
 interface Losing {
   then: () => void;
   accepts?: Accepts;
+  /** With `accepts`: whether nothing else was asked for since. */
+  wanted?: () => boolean;
   /** With `accepts`: whether the file may still be replaced, `saved` once the review was: yes, no longer asked for, or changed since, to be asked about again with `again`. */
   still?: (saved: boolean) => Promise<'yes' | 'overtaken' | 'changed'>;
   again?: () => void;
@@ -181,6 +183,8 @@ export function useSaveGuard({
           const reviewModified = past?.reviewModified ?? findingsNow.current;
           asked.modified ||= modified;
           asked.reviewModified ||= reviewModified;
+          // The texts in their fields alone that were asked about.
+          let texts = 0;
           const on = () => {
             if (!wanted()) return;
             // What was typed since the question, while a save was made, is sent as the field is left.
@@ -192,11 +196,13 @@ export function useSaveGuard({
                   if (wanted()) then({ ...asked, reviewModified: true }, wanted);
                 },
                 accepts,
+                wanted,
                 still: async (saved) => {
                   if (wanted()) leaveField();
+                  const from = moment();
                   const now = await settledHistory().catch(() => null);
                   if (!wanted()) return 'overtaken';
-                  const changed = now === null || now.revision !== past?.revision || (saved && now.reviewModified) || begun().length > 0;
+                  const changed = now === null || now.revision !== past?.revision || (saved && now.reviewModified) || moment() !== from || begun().length > 0 || textsOnWay() > 0 || unappliedNow.current(now.revision) > texts;
                   return changed ? 'changed' : 'yes';
                 },
                 again: look,
@@ -206,6 +212,7 @@ export function useSaveGuard({
           const unsavedThen = () => {
             if (!wanted()) return;
             const count = unappliedNow.current(past?.revision ?? null);
+            texts = count;
             setUnapplied(count > 0 ? { count, modified, closes, then: on } : null);
             setUnsaved(count === 0 && modified ? () => on : null);
             if (count === 0 && !modified) on();
@@ -221,7 +228,7 @@ export function useSaveGuard({
         });
       } else look();
     },
-    [moment, settledHistory, underWay],
+    [moment, settledHistory, underWay, textsOnWay],
   );
   const { say } = doc;
   /**
@@ -234,10 +241,10 @@ export function useSaveGuard({
     const asked = losing;
     setLosing(null);
     if (asked === null) return;
-    const { accepts, still } = asked;
-    if (accepts && !(await accepts.make())) return;
+    const { accepts, still, wanted = () => true } = asked;
+    if (accepts && !(wanted() && (await accepts.make(wanted)))) return;
     let saved = true;
-    if (save) {
+    if (save && wanted()) {
       saved = await save().catch(() => {
         say({ kind: 'reviewSaveRefused', code: 'AF-SAVE-007' });
         return false;

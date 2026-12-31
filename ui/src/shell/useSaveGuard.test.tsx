@@ -96,6 +96,7 @@ describe('before changes are lost', () => {
     /** What was done, in order. */
     let did: string[] = [];
     let made = true;
+    let sentText: () => void = () => undefined;
     const accepts = { make: async () => (did.push('make'), made), back: async () => void did.push('back') };
     const goesOn = () => void did.push('opens');
     const saving = (outcome: () => Promise<boolean>) => async () => (did.push('save'), outcome());
@@ -160,6 +161,53 @@ describe('before changes are lost', () => {
       await answer(null);
       expect(did).toEqual(['make', 'back']);
       expect(hook.unsaved).not.toBeNull();
+    });
+
+    it('is taken back where something is done while that is asked last, or a text stays in its field alone', async () => {
+      await show({});
+      for (const [meanwhile, over] of [
+        [() => (moment += 1), () => undefined],
+        [() => (unappliedKept = 1), () => (unappliedKept = 0)],
+        [() => (sentText = sentNow()), () => sentText()],
+      ] as const) {
+        await asked();
+        let past: (now: object) => void = () => undefined;
+        settledHistory.mockReturnValueOnce(new Promise((resolve) => (past = resolve)));
+        await act(async () => void hook.answerLosing(null));
+        expect(did).toEqual(['make']);
+        meanwhile();
+        await act(async () => past({ revision: 1, modified: false, reviewModified: true }));
+        expect(did).toEqual(['make', 'back']);
+        // Asked about again, the text before the review.
+        expect(unappliedKept > 0 ? hook.unapplied?.count : hook.losing).toBeTruthy();
+        over();
+      }
+      // One asked about, and to be left behind, is not asked about again.
+      unappliedKept = 1;
+      settledHistory.mockResolvedValue({ revision: 1, modified: false, reviewModified: false });
+      did = [];
+      await act(async () => hook.guardSettled(goesOn, undefined, false, accepts));
+      await act(async () => hook.unapplied?.then());
+      await answer(null);
+      expect(did).toEqual(['make', 'opens']);
+    });
+
+    it('is neither recorded nor saved once something else was asked for', async () => {
+      await show({});
+      await asked();
+      const { answerLosing } = hook;
+      await act(async () => {
+        hook.guardSettled(vi.fn());
+        await answerLosing(saving(async () => true));
+      });
+      expect(did).toEqual([]);
+      // Asked for while it is recorded: taken back, and never saved.
+      await asked();
+      const { make } = accepts;
+      accepts.make = async () => (hook.guardSettled(vi.fn()), make());
+      await answer(saving(async () => true));
+      accepts.make = make;
+      expect(did).toEqual(['make', 'back']);
     });
 
     it('is taken back where something else was asked for meanwhile, and only that is asked', async () => {

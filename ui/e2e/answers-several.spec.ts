@@ -184,8 +184,10 @@ test('Ctrl+Z is of what was last when it was pressed, whatever an agent files me
   await typed(page, 'Three.');
   await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
-  await page.evaluate((finding) => void window.__assuranceForgeAgents!.call('Claude Code', 's1', 'amend_finding', { finding, problem: 'Vague still.' }), first!);
+  const amended = call(page, 'amend_finding', { finding: first, problem: 'Vague still.' });
   await answer();
+  await amended;
+  expect(((await call(page, 'review')).findings as Array<{ problem: string }>)[0]!.problem).toBe('Vague still.');
   await applied(6);
   await expect(statement).toHaveValue('One.');
 
@@ -197,7 +199,7 @@ test('Ctrl+Z is of what was last when it was pressed, whatever an agent files me
   await page.keyboard.press('Control+z');
   await typed(page, 'Five.');
   await answer();
-  await expect(page.getByTestId('status')).toHaveText('Nothing undone: something was changed after you pressed Undo.');
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: something else was changed since.');
   await applied(8);
   await expect(statement).toHaveValue('Five.');
 });

@@ -167,7 +167,7 @@ let root: Root;
 let doc: CaseDocument;
 let hook: ReturnType<typeof useProposals>;
 /** Nothing to ask: what is accepted is recorded, and it goes on. */
-const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (accepts ? void accepts.make().then((made) => made && then()) : then());
+const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (accepts ? void accepts.make(() => true).then((made) => made && then()) : then());
 function Page() {
   doc = useDocument(start, 'en', 'en');
   const { diagram, history, opened } = doc;

@@ -27,6 +27,8 @@ interface ConfirmingAll {
   /** The press is being answered. */
   busy: boolean;
   reviews: number;
+  /** The finding the core named as changed, while the review read still has it as it was. */
+  again: string | null;
 }
 
 /** No name was given (#1925): nothing was recorded, and what was asked stays as it was. */
@@ -73,7 +75,7 @@ export function useFindings({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   language: Language;
   t: T;
-  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory'>;
+  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
 }) {
   /** The name asked for while none is set; null records nothing. Asked only then: with one, what is recorded begins at once, in turn with an Undo pressed next. */
   const named = () => namedFor(recording, doc.sameReview(reviews));
@@ -284,7 +286,10 @@ export function useFindings({
         // again: one that is not as it was read is not ticked for them.
         const again = now.filter((finding) => toConfirm(finding) && asked.findings.some((was) => was.id === finding.id));
         const read = (finding: ReviewFinding) => asked.findings.some((was) => was.id === finding.id && JSON.stringify(findingShown(was)) === JSON.stringify(findingShown(finding)));
-        return { ...asked, busy: false, findings: again, left: new Set([...asked.left, ...again.filter((finding) => !read(finding)).map((finding) => finding.id)]), refusal: refusal(result.code, result.arguments) };
+        // The one the core names is not ticked either, though the review read here does not have it as it is yet.
+        const [named] = result.code === FINDING_CHANGED ? result.arguments : [];
+        const unread = again.find((finding) => finding.id === named && read(finding))?.id ?? null;
+        return { ...asked, busy: false, findings: again, again: unread, left: new Set([...asked.left, ...again.filter((finding) => finding.id === named || !read(finding)).map((finding) => finding.id)]), refusal: refusal(result.code, result.arguments) };
       });
       return;
     }
@@ -294,20 +299,39 @@ export function useFindings({
     const left = now.filter((finding) => !chosen.some((was) => was.id === finding.id) && toConfirm(finding)).length;
     doc.say({ kind: 'findingResolved', id: first.id, left, ...(chosen.length > 1 ? { together: chosen.length } : {}) });
   };
+  // Read again, the one named is shown as it is now, and not ticked.
+  useEffect(() => {
+    setConfirmingAll((asked) => {
+      if (!asked?.again || asked.reviews !== reviews) return asked;
+      const { again: id, findings, left } = asked;
+      const was = findings.find((each) => each.id === id);
+      const now = review?.findings.find((each) => each.id === id && toConfirm(each));
+      if (was && now && JSON.stringify(findingShown(was)) === JSON.stringify(findingShown(now))) return asked;
+      return { ...asked, again: null, left: new Set([...left, id]), findings: findings.flatMap((each) => (each.id !== id ? [each] : now ? [now] : [])) };
+    });
+  }, [review, reviews]);
   const confirmingNow = useRef(confirmingAll);
   confirmingNow.current = confirmingAll;
   // The decision Undo takes back next (#1929), as the core orders them among
   // the case's own edits.
   const takesBack = history?.takesBack ?? null;
+  /** Says that Undo took nothing back, after what was done since says of itself. */
+  const notUndone = async (): Promise<true> => {
+    await deciding.current?.catch(() => null);
+    await doc.editsDrawn();
+    doc.say({ kind: 'notUndone' });
+    return true;
+  };
   /**
    * Takes back the decision on a finding that Undo takes back next, asked of
    * the core once what is on its way is answered. False when there is none,
    * for Undo to do as it does: a change of the case, or of a proposal shown,
    * was made since. True otherwise, refused, not answered or not, which is
    * said: Undo never goes on to another change than the one it was pressed
-   * for. With `only`, that finding's decision and no other's.
+   * for. With `only`, that finding's decision and no other's; and only while
+   * nothing was done since the press, as `last` says.
    */
-  const takeBack = async (only?: string): Promise<boolean> => {
+  const takeBack = async (only?: string, last: () => boolean = () => true): Promise<boolean> => {
     if (!decided.current && takesBack === null) return false;
     // Pressed for one that was then not made: there is nothing of it to take back.
     const going = deciding.current;
@@ -323,8 +347,18 @@ export function useFindings({
       return true;
     }
     const id = past.takesBack ?? null;
-    if (id === null || (only !== undefined && id !== only)) return only !== undefined;
-    const result = await doc.changeReview(async (on) => ((await here()) ? on.takeBackFinding(id) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] }), { forgetsUndo: true });
+    if (!last() || (only !== undefined && id !== only)) return notUndone();
+    if (id === null) return false;
+    let late = false;
+    const result = await doc.changeReview(
+      async (on) => {
+        const same = await here();
+        late = !last();
+        return same && !late ? on.takeBackFinding(id) : { result: 'refused', code: 'AF-REVIEW-011', arguments: [] };
+      },
+      { forgetsUndo: true },
+    );
+    if (late) return notUndone();
     if (result.result === 'refused') {
       doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id: result.arguments[0] ?? id } : { kind: 'editRefused', code: result.code, about: null });
       return true;
@@ -360,7 +394,7 @@ export function useFindings({
     // The agent's word shown is the one confirmed: another in its place is refused (#1929).
     confirmNoLonger: (finding) =>
       resolving(finding.id, (on, by) => on.confirmNoLonger(finding.id, findingShown(finding), by, Date.now()), true),
-    confirmAll: (chosen) => setConfirmingAll({ asked: {}, findings: chosen, left: new Set(), refusal: null, busy: false, reviews }),
+    confirmAll: (chosen) => setConfirmingAll({ asked: {}, findings: chosen, left: new Set(), refusal: null, busy: false, reviews, again: null }),
     // A challenge's three endings (CR7 of the challenge round): fixed or
     // refuted in the review, recorded as a counter goal in the case, one
     // undo step, which the diagram then shows selected.

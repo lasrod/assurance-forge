@@ -333,7 +333,11 @@ test('what is being confirmed together cannot be changed while it is answered (#
   for (const box of await boxes.all()) await expect(box).toBeEnabled();
   const answer = await holdWorkerQueue(page, 'confirmTogether');
   await dialog.getByTestId('confirm-all-confirm').click();
-  for (const box of await boxes.all()) await expect(box).toBeDisabled();
+  await expect(boxes).toHaveCount(2);
+  for (const at of [0, 1]) {
+    await expect(boxes.nth(at)).toBeChecked();
+    await expect(boxes.nth(at)).toBeDisabled();
+  }
   await answer();
   await expect(dialog).toHaveCount(0);
   await expect(page.getByTestId('status')).toHaveText('2 findings confirmed as no longer applying. 0 left to confirm.');

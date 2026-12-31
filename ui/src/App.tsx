@@ -940,7 +940,7 @@ export function App({
     inTurn(async () => {
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
-      if ((await takeBackLatest.current()) || (await undoDecisionLatest.current())) return;
+      if ((await takeBackLatest.current(undefined, () => done() === pressed)) || (await undoDecisionLatest.current())) return;
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
       else await undo(at);
     });

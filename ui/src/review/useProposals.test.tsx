@@ -25,7 +25,7 @@ let hook: ReturnType<typeof useProposals>;
 /** A test's own, in place of {@link guardSettled}. */
 let guarding: ((...asked: Parameters<Parameters<typeof useProposals>[0]['guardSettled']>) => void) | null = null;
 /** Nothing to ask: what is accepted is recorded, and it goes on. */
-const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (guarding ? guarding(then, accepts) : accepts ? void accepts.make().then((made) => made && then()) : then());
+const guardSettled: Parameters<typeof useProposals>[0]['guardSettled'] = (then, accepts) => (guarding ? guarding(then, accepts) : accepts ? void accepts.make(() => true).then((made) => made && then()) : then());
 
 function Page({ drawn, revision, proposal, accepts, chosen = null }: { chosen?: string | null; drawn: number; revision: number; proposal: string | null; accepts?: { core: CaseDocument['core']; review: Review; doc: CaseDocument } }) {
   hook = useProposals({
@@ -259,6 +259,49 @@ it('accepts what a finding said as its proposal was chosen, until that is refuse
   await show({ ...at, chosen: null, accepts: two('Amended.') });
   await act(async () => void hook.acceptChain(['P1', 'P2'], []));
   expect(sent.at(-1)?.map((each) => each.shown.problem)).toEqual(['Vague.', 'Names no road.']);
+  // Of that only, whatever was shown as one of them was chosen.
+  await show({ ...at, accepts: first });
+  await show({ ...at, accepts: amended });
+  await act(async () => hook.setDeciding({ id: 'P1', how: 'acceptChain' }));
+  await show({ ...at, accepts: again });
+  await act(async () => void hook.acceptChain(['P1'], []));
+  expect(sent.at(-1)?.map((each) => each.shown.problem)).toEqual(['Amended.']);
+});
+
+it('resolves no finding that waits only since the proposal was chosen, or the dialog opened, before it was read (#1929)', async () => {
+  const { said, sent, found, of } = answering(() => ({ result: 'unchanged' }));
+  const [resolved, waits] = ['resolved', 'open'].map((status) => of(found('F1', 'Vague.', status)));
+  const at = { drawn: 1, revision: 1, proposal: null, chosen: 'P1' };
+  await show({ ...at, accepts: resolved });
+  await show({ ...at, accepts: waits });
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  expect(sent).toEqual([]);
+  expect(said).toEqual([{ kind: 'notAccepted', ids: ['P1'], changed: 'F1' }]);
+  // Once: it has been said, and is shown.
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  expect(sent.at(-1)?.map((each) => each.id)).toEqual(['F1']);
+
+  sent.length = said.length = 0;
+  await show({ ...at, accepts: resolved });
+  await act(async () => hook.setDeciding({ id: 'P1', how: 'acceptChain' }));
+  await show({ ...at, accepts: waits });
+  await act(async () => void hook.acceptChain(['P1', 'P2'], []));
+  expect(sent).toEqual([]);
+  expect(said).toEqual([{ kind: 'notAccepted', ids: ['P1', 'P2'], changed: 'F1' }]);
+  // Left open there, it needs no reading.
+  await act(async () => hook.setDeciding({ id: 'P1', how: 'acceptChain' }));
+  await act(async () => void hook.acceptChain(['P1', 'P2'], ['F1']));
+  expect(sent).toEqual([[]]);
+
+  // A proposal opened again, by Undo or Reopen, is read anew with its findings.
+  sent.length = said.length = 0;
+  const accepted = of(found('F1', 'Vague.', 'resolved'));
+  Object.assign(accepted.review.proposals[0]!, { status: { status: 'accepted' } });
+  await show({ ...at, chosen: null, accepts: accepted });
+  await show({ ...at, accepts: accepted });
+  await show({ ...at, accepts: waits });
+  await act(async () => void hook.proposalActions.acceptNow('P1'));
+  expect([said, sent.length]).toEqual([[], 1]);
 });
 
 it('says so where a pattern that is not opened cannot be put back as it was (#1949)', async () => {
