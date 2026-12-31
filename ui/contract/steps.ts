@@ -297,6 +297,12 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.confirmFinding('F1', await shownOf(core, 'F1'));
   // No agent's word is on it, and what was said last of it is taken back or not (#1929).
   await core.confirmNoLonger('F1', await shownOf(core, 'F1'), 'Bo', AT + 3);
+  const unsaid = await shownOf(core, 'F1');
+  // Together, all or none: with no word on it, with one it does not have, and of none.
+  await core.confirmTogether([{ id: 'F1', shown: unsaid }], 'Bo', AT + 3);
+  const word = { at: AT + 3, by: null, client: 'an agent', reason: 'It was split.', against: null };
+  await core.confirmTogether([{ id: 'F1', shown: { ...unsaid, noLongerApplies: word } }, { id: 'F9', shown: unsaid }], null, AT + 3);
+  await core.confirmTogether([], 'Bo', AT + 3);
   // Nothing said of how: refused.
   await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', null, AT + 3);
   await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split.', AT + 3);
