@@ -265,6 +265,28 @@ fn an_edit_never_makes_an_element_reviewed() {
     let after = element(&mut core, &node);
     assert_eq!(after.review, Some(OverviewReview::Partly));
     assert!(after.changed);
+    // Nor by judging that one now: the others were judged of the old text.
+    done(core.assess(&node, &[assessed(&first, "no_finding")], None, AT + 1.0));
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Partly));
+}
+
+/// #1942: as marks are, guidelines judged one by one are of the text they were
+/// judged on, and judged again they make the element reviewed again.
+#[test]
+fn an_element_judged_guideline_by_guideline_is_partly_reviewed_once_changed() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    assess_but(&mut core, &node, "claim_review", &[]);
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+    assert!(matches!(
+        core.set_text(&node, TextField::Statement, "Another claim."),
+        EditResult::Applied { .. }
+    ));
+    let after = element(&mut core, &node);
+    assert_eq!(after.review, Some(OverviewReview::Partly));
+    assert!(after.changed);
+    assess_but(&mut core, &node, "claim_review", &[]);
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
 }
 
 /// A report from before SCCG 0.12: a finding citing guidelines of two passes
@@ -732,5 +754,5 @@ fn an_acps_description_is_counted_with_the_nodes() {
     ));
     let described = element(&mut core, "ACP1");
     assert_eq!(described.findings, 1);
-    assert_ne!(described.review, Some(OverviewReview::Never));
+    assert_eq!(described.review, Some(OverviewReview::Partly));
 }
