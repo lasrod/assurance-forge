@@ -19,13 +19,13 @@ the threat's own row of the threat model.
 
 ## The result
 
-Of the 81 threats, 50 are argued by the case, 6 are accepted in writing and
-25 have a gap. *Argued* means that the case has goals with evidence for it, not
+Of the 81 threats, 52 are argued by the case, 6 are accepted in writing and
+23 have a gap. *Argued* means that the case has goals with evidence for it, not
 that a person has found them enough; the last column says what a goal leaves out.
 
 **Five threats had no goal in the case**: PG3, HO4, EX3, EX4 and RL2. Each has one
 since 30 December 2026. PG3, EX3 and EX4 have had evidence since 31 December: PG3 still leaves part of its
-threat out, and challenges say what EX3 and EX4 leave out. The other two are marked undeveloped, because no evidence is cited yet.
+threat out, and a challenge says what EX3 leaves out. The other two are marked undeveloped, because no evidence is cited yet.
 The threat model names controls for each, so this is a gap in the argument, not a
 fault known in the product.
 
@@ -118,7 +118,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | MC4 | Case, consent | An AI agent the user connected | O.ACCEPT | G1.4.1, G1.4.2 | gap | What the evidence shows is narrower than the goals: [the review](evidence-review.md) |
 | MC5 | Case, files | The author of a file from someone else | O.TEXT, OE.AGENT | G1.3.4, Ch4 | accepted | Case text is kept to its fields. That it misleads the agent anyway was accepted on 14 December 2026, as the user's risk |
 | MC6 | Review | An AI agent the user connected | O.BOUND | G1.3.3 | argued |  |
-| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | gap | Requests have caps, and so have each file a request opens and the answers af-mcp makes itself, but for those the case names (C188). A refusal by the protocol library can repeat all that the agent sent (Ch40, #1978) |
+| MC7 | Computer | An AI agent the user connected | O.BOUND | G1.3.3, G1.2.1, G1.3.25 | argued | Requests have caps, and so have each file a request opens and each answer of a tool, a resource or a prompt. The few answers not held to it are named in the case (C188) |
 | MC8 | Review | An AI agent the user connected | O.RECORD | G1.4.3 | argued | Shown for findings, marks and proposals. An agent that corrects or withdraws a finding of its own is not refused |
 | MC9 | Record | An AI agent the user connected | O.RECORD | G1.4.3 | argued | The threat is that an agent's work is taken for a person's. The name is shown for findings, proposals and marks. It is the one the client gives itself (Ch5), so two agents that give the same name are not told apart: a name that is forged is LK3, accepted, and which agent connected is LK9, a gap |
 | MC10 | Case | A reader of the log | O.TEXT | G1.3.4 | argued |  |
@@ -159,7 +159,7 @@ The state is *argued*, *gap* or *accepted*. "Ch" is a challenge in the case.
 | EX1 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8, G1.2.31 | argued | The interactive page and the website kit each have results. The website's own pages around the diagram are not covered |
 | EX2 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
 | EX3 | Case | A fault in the application | O.EXPORT | G1.2.20 | gap | Shown for the interactive page, not for the website kit (Ch34) |
-| EX4 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.21 | gap | Read by one Markdown program, not by GitHub itself, which may make a link of a short reference such as #12 (Ch41). G1.2.8 is about script |
+| EX4 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.21 | argued | The test reads it with one Markdown program. GitHub's own was tried by hand: it still makes a link of `GH-12` joined to an account's name, which the case leaves out (C170). G1.2.8 is about script |
 | EX5 | The reader of an export | The author of a file from someone else | O.EXPORT | G1.2.8 | argued |  |
 | DE1 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14 | gap | GP21: harmful code nobody has found |
 | DE2 | What ships | The author of a library or tool | O.SUPPLY | G1.6.1, Ch14, Ch16 | gap | GP21 |

@@ -7,7 +7,7 @@ first is of two goals about agents (#1914).
 | | |
 |---|---|
 | Looked at | G1.4.1 and G1.4.2, with rows A5 to A8 and A22 of [the permissions](releases/1.0.md) |
-| Version | The first five results below as of `dff578754`, 30 December 2026; the three after them as of `c08e9c52`, the same day. The case opens each on [the development version's page](../assurance/results/main.md), recorded again at `377fa426` |
+| Version | The first five results below as of `dff578754`, 30 December 2026; the three after them as of `c08e9c52`, the same day. The case opens each on [the development version's page](../assurance/results/main.md), recorded again at `4df59954` |
 | Setup in question | The desktop application on Windows |
 | By | An AI agent (Claude). **A proposed judgement**: no person has completed the review |
 
@@ -30,7 +30,7 @@ product was found.
   proposal and the case changes.
 
 The new test's result was first recorded on 30 December 2026 at `c08e9c52`. The case cites
-the one recorded again at `377fa426`, signed, under G1.4.1. That answered the challenge Ch20, which is gone. One is left, Ch21
+the one recorded again at `4df59954`, signed, under G1.4.1. That answered the challenge Ch20, which is gone. One is left, Ch21
 to G1.4.2: nobody has pressed Accept in the desktop application.
 
 ## Each use of evidence

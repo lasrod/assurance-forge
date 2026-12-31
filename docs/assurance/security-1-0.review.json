@@ -4,9 +4,9 @@
   "sccgVersion": "0.17.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1"
+    "digest": "sha256:2b8a16158a061f221c03cf7884b433d525d24e3a407b3b0314673e5b1a815b3a"
   },
-  "savedAt": 1798696477710.0,
+  "savedAt": 1798713854804.0,
   "reviewers": [
     "Jesper"
   ],
@@ -11693,6 +11693,149 @@
       ],
       "client": "Claude Code",
       "why": "Decide this one last. The number of threats with a gap goes from 23 to 25, because the challenges Ch40 (threat MC7) and Ch41 (threat EX4) are open. If you reject one of those two, reject this as well, and I will file the right number."
+    },
+    {
+      "id": "P129",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798710908270.6064,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798713851717.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:2b9e99f9f1de8b19307a6b5bd829ab084af754ffc5402fc95ea90a9960593f29",
+      "commands": [
+        {
+          "command": "add",
+          "created": [
+            "artifact_reference_420",
+            "tagged_value_692",
+            "asserted_evidence_230"
+          ],
+          "kind": "Solution",
+          "package": null,
+          "parent": "claim_214"
+        },
+        {
+          "command": "setText",
+          "created": [
+            "description_761"
+          ],
+          "element": "artifact_reference_420",
+          "field": "Statement",
+          "language": "en",
+          "text": "Test result: a malformed request of 2 MiB is refused within 1 MiB."
+        },
+        {
+          "command": "setEvidenceLocation",
+          "created": [
+            "resource_231"
+          ],
+          "evidence": "artifact_reference_420",
+          "language": "en",
+          "newPackageName": "Evidence",
+          "resource": null,
+          "text": "https://github.com/lasrod/assurance-forge/blob/ecf016456a8d06429387e6de6ba7dea3dd7679e4/docs/assurance/results/main.md#a-malformed-request-of-2-mib-is-refused-within-1-mib"
+        },
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_411",
+          "field": "Statement",
+          "language": "en",
+          "text": "Not held to the limit: the answers to initialize and to the requests for the lists of tools, resources and prompts. With a request id of about half of 1 MiB or longer to carry back, also a refusal and the answers to ping and server/discover."
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_224"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Answers Ch40, which is removed. af-mcp is repaired (#1978): a refusal that repeated 2 MiB of the agent's text is now a few hundred bytes. The new result covers three kinds of malformed request, on Linux, Windows and macOS. It does not try a very long request id, which a refusal has to carry back whole. C188 already named that exception, and now also names ping and server/discover, which a review found: their answers are short but for such an id."
+    },
+    {
+      "id": "P130",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798710908546.5696,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798712240228.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_344",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text. Not covered: on GitHub, GH- and a number joined to an account's name with no space, and signs that a repository there adds for itself."
+        },
+        {
+          "command": "remove",
+          "created": [],
+          "element": "claim_225"
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Answers Ch41, which is removed. The doubt was right: GitHub made a link of #12. It is repaired (#1988), and the result cited under the goal (Sn221) now covers the numbers of issues, commits and vulnerabilities. GitHub's own program is not part of the test. I tried it by hand: of 6,000 random texts as the application writes them, two became links, both GH-12 joined to an account's name. That form is left open, because a rule for it would also change words such as high-12, and the context now says so. Accepting this accepts that small gap. If you want it kept as a challenge, reject this with a note."
+    },
+    {
+      "id": "P131",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798710908707.807,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798713849112.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:1000e8068650db30f4fe22973e4aa85e04cc8c8b0baaa4a201fe7c243f547e84",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_338",
+          "field": "Statement",
+          "language": "en",
+          "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 23. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Decide this one last. The number of threats with a gap goes from 25 to 23, because Ch40 (threat MC7) and Ch41 (threat EX4) are answered. If you reject one of those two, reject this as well, and I will file the right number."
+    },
+    {
+      "id": "P132",
+      "answers": null,
+      "by": null,
+      "madeAt": 1798711004668.957,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798712240228.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_344",
+          "field": "Statement",
+          "language": "en",
+          "text": "Threat EX4. Markup: characters that the program showing the Markdown reads as formatting, a link or HTML rather than as text. Not covered: on GitHub, an issue's number written without # and joined to an account's name, and signs that a repository there adds for itself."
+        }
+      ],
+      "client": "Claude Code",
+      "after": "P130",
+      "why": "Corrects the wording of P130 and is built on it: \"GH\" is an abbreviation the glossary does not define, so the case would show a problem. The meaning is the same. I tried this wording on a copy of the case, and it shows none. Accept it with P130."
     }
   ],
   "requests": [],
@@ -223862,7 +224005,7 @@
   ],
   "next": {
     "finding": 75,
-    "proposal": 129,
+    "proposal": 133,
     "request": 1
   }
 }

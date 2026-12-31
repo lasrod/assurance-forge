@@ -1,7 +1,7 @@
 {
-  "commit": "33366fb8ade27439febd23aa79c5b56b43ed8cba",
+  "commit": "ecf016456a8d06429387e6de6ba7dea3dd7679e4",
   "commits": {
-    "33366fb8ade27439febd23aa79c5b56b43ed8cba": {
+    "ecf016456a8d06429387e6de6ba7dea3dd7679e4": {
       "GOVERNANCE.md#what-comes-from-outside": "what-comes-from-outside",
       "SECURITY.md#remediation-time-frames": "remediation-time-frames",
       "docs/roadmap/security-1-0.md#after-10": "after-10",
@@ -38,7 +38,7 @@
     }
   },
   "results": {
-    "commit": "33366fb8ade27439febd23aa79c5b56b43ed8cba",
+    "commit": "ecf016456a8d06429387e6de6ba7dea3dd7679e4",
     "at": {
       ".github/scripts/check_tauri_config.py#check_capability": "docs/assurance/results/main.md#the-page-in-the-desktop-application-is-given-only-the-basic-permissions",
       ".github/scripts/check_tauri_config.py#check_csp": "docs/assurance/results/main.md#the-desktop-applications-page-may-load-and-run-only-what-comes-with-the-application",
@@ -157,6 +157,7 @@
       "crates/af-mcp/tests/stdio.rs#a_path_out_of_the_allowed_folders_is_refused": "docs/assurance/results/main.md#an-agent-cannot-open-a-case-outside-the-folders-the-user-allowed",
       "crates/af-mcp/tests/stdio.rs#a_read_is_tried_again_and_a_change_is_never_sent_twice": "docs/assurance/results/main.md#a-change-is-never-sent-twice-when-the-connection-breaks",
       "crates/af-mcp/tests/stdio.rs#a_refusal_a_resource_and_a_prompt_are_within_the_limit": "docs/assurance/results/main.md#asked-with-a-name-of-2-mib-af-mcp-answers-an-agent-within-1-mib",
+      "crates/af-mcp/tests/stdio.rs#a_refusal_the_protocol_library_makes_is_within_the_limit": "docs/assurance/results/main.md#a-malformed-request-of-2-mib-is-refused-within-1-mib",
       "crates/af-mcp/tests/stdio.rs#a_report_is_not_written_through_a_folder_linked_out": "docs/assurance/results/main.md#a-review-report-is-not-written-outside-the-allowed-folders",
       "crates/af-mcp/tests/stdio.rs#a_tool_name_cannot_forge_a_line_of_the_log": "docs/assurance/results/main.md#an-agent-cannot-write-a-false-line-into-the-log",
       "crates/af-mcp/tests/stdio.rs#an_agent_reads_the_pattern_files_allowed_it": "docs/assurance/results/main.md#the-agent-program-reads-pattern-files-only-in-the-folders-the-user-allowed",
