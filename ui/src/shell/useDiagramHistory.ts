@@ -10,7 +10,7 @@
 // behind, and one gone to all the same shows nothing. An entry whose
 // diagram is no longer in the case, its module removed, is passed over.
 
-import { useEffect, useRef, useState } from 'react';
+import { startTransition, useEffect, useRef, useState } from 'react';
 import { composing } from '../shared/composing';
 import { isMac } from './shortcuts';
 
@@ -40,8 +40,6 @@ interface Going {
   to: number;
   /** The diagram shown as it was asked. */
   from: DiagramOf | null;
-  /** The ask is answered: what is drawn now is what there is. */
-  answered: boolean;
   /** No other was on its way: the first draw of it is its own. */
   alone: boolean;
 }
@@ -101,7 +99,12 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
   const latest = useRef({ isThere, show, restore });
   latest.current = { isThere, show, restore };
   const waits = useRef<number | undefined>(undefined);
-  const [, answered] = useState(0);
+  /**
+   * The ask answered last, as of this render: what is drawn in it is then what
+   * there is. A state and no mark on the ask: the effects of a render
+   * before the answer may run after it.
+   */
+  const [answered, setAnswered] = useState<Going | null>(null);
   const write = useRef({
     state: (at: number): Entry => ({ afDiagram: { of: whose.current, at, place: base.current + at } }),
     /** A move of the history by `steps`, whose arrival is not the user's. */
@@ -156,10 +159,10 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
     const gone = going.current;
     if (gone !== null) {
       const to = entries.current[gone.to]!;
-      if (same(to, now) && (gone.alone || gone.answered)) {
+      if (same(to, now) && (gone.alone || answered === gone)) {
         going.current = null;
         latest.current.restore(to);
-      } else if (gone.answered) {
+      } else if (answered === gone) {
         // Not shown: what was drawn stays, and is what this entry is of now.
         // Or another was opened meanwhile, which comes after it.
         going.current = null;
@@ -205,13 +208,12 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
       at.current = to;
       stay(entry.place);
       if (left && before === null && same(left, place)) return latest.current.restore(place);
-      const mine: Going = { to, from: left, answered: false, alone: before === null };
+      const mine: Going = { to, from: left, alone: before === null };
       going.current = mine;
       const settled = () => {
-        if (going.current !== mine) return;
-        mine.answered = true;
-        // Looked at with what it drew.
-        answered((count) => count + 1);
+        // Looked at with what it drew: a transition is never rendered before
+        // the diagram, which was set before it and is no transition.
+        if (going.current === mine) startTransition(() => setAnswered(mine));
       };
       void latest.current.show(place).then(settled, settled);
     };
