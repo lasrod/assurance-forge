@@ -69,7 +69,7 @@ two rows and makes the others precise.
 | "Desktop application and native C++ components"; sanitizers; "fuzz testing of relevant C++ parsers" | `main` is Rust, and the C++ application is on the `cpp` branch only: nothing of it ships in 1.0. Memory safety on `main` has three parts, assessed apart. **First-party code**: `unsafe_code = "forbid"` in every crate of the workspace (`Cargo.toml`, workspace lints), held by the compiler. **Dependencies**: the lint does not reach them, and several use `unsafe` (libSACM's XML reader, the shaper, Tauri); they are checked by cargo-deny and osv-scanner, and their code runs under AddressSanitizer when the readers of untrusted input are fuzzed ([SD12](#decisions)), so sanitizers are not a C++ concern only. **The native boundary**: Tauri reaches native code through FFI, the system WebView (WebView2 on Windows, WebKitGTK through GTK 3 and `glib` on Linux, as #690 shows); it is a trust boundary of the threat model (SR3), covered by the dependency checks and the platform's updates, not by the lint |
 | "AI provider connections", "API keys, tokens and credential management", "protect credentials using operating-system security mechanisms"; #562 says "later a provider key may be" kept in IndexedDB | The application calls no provider and stores no key ([RA1](review-and-agents.md)). The one secret is af-link's 256-bit token, in the instance record in a folder of the user's own. Threats 2 and 6 of #712's list are read for that: what the user's agent sends to its model is the user's agent's (RA11), and the credential is the token |
 | The security gates are "required on `main`" | True for the Security workflow's gates. The repository ruleset `main-protection` (active, no bypass actors; read with `gh api repos/lasrod/assurance-forge/rulesets`) requires a pull request with its review threads resolved and 13 checks (14 since 25 December 2026, with Outside contribution accepted): Changed areas; Rust (fmt, clippy, test, wasm); Desktop (Windows build and smoke test); Docs (strict build); Capabilities (cited tests, JSON current); Interface (every shard of the browser tests, added on 8 December 2026 with #895); cargo-deny; osv-scanner; gitleaks; CodeQL for JavaScript/TypeScript and for Rust; Desktop configuration; SBOM. Not required: OpenSSF Scorecard, which runs only on `main` and reports, and the Rust tests on Linux and macOS (`rust-platforms`), which ran on `main` only until 23 December 2026. No approving review is required (0), and a branch need not be up to date before merging. The branch protection API answers "Branch not protected": the ruleset is what applies. #694's item "make the Security workflow's gates required checks on `main`" is therefore done |
-| "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), with version updates only: Dependabot alerts are off, and the interface's npm packages were updated by hand until Dependabot was given them too (#1932). osv-scanner covers both lockfiles |
+| "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), and the interface's npm packages since #1932. Dependabot alerts, off when this was written, are on (read on 2 January 2027). osv-scanner covers every lockfile |
 | The real-agent and ZAP steps of the nightly run "are built but have not run yet" | They first ran on 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`): the agent's review passed and ZAP's baseline warned, with no failure; the night failed on ten browser tests, all passing on `main` (#1183). The first night on its own, on `main`, was 15 December 2026: the agent passed and ZAP warned (2 informational) ([SR1](#steps)) |
 
 ## The 1.0 list
@@ -115,22 +115,22 @@ the repository's code scanning alerts.
 | CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason. Fixed in SR1: the backslashes before a quote, and before the closing quote, are doubled | SR1 |
 | Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1. Done in SR1, in `owasp.md`'s triage: Branch-Protection, Code-Review, CII-Best-Practices and the two `pip install` alerts in #897 (after 1.0); Pinned-Dependencies in `website-kit.yml` (alerts 31 to 35, since 7 December 2026) in #865 | SR1 |
 
-**Every exception in `osv-scanner.toml` lapses, most on 2027-03-31.** Three of the entries in
-`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`, and
-`minimatch`'s, added on 30 December 2026, `2027-01-02` (#1910);
+**Every exception in `osv-scanner.toml` lapses, on 2027-03-31.** The three entries in
+`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
+`minimatch`'s, added on 30 December 2026, was removed with its update (#1910);
 `deny.toml` has one since 27 December 2026, the withdrawn `field-offset`
 0.3.6, until 3 January 2027 (#1859). Of the nine there were, SR8 removed four (#823) and
 SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
 `.gitleaksignore` holds one fingerprint, a made-up fixture on the `cpp`
 branch, with no date. What remains (#690's two, `chrono` unless SD8's
-check replaces it, and #1859's and #1910's if they are still there) is read again at the release checkpoint and named in the
+check replaces it, and #1859's if it is still there) is read again at the release checkpoint and named in the
 release statement (SD7).
 
 | Exception | Where | Removed by |
 |---|---|---|
 | RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
 | `field-offset` 0.3.6, withdrawn | `deny.toml` | #1859: the update to 0.3.8, from 3 January 2027 |
-| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: the update to 11.0.25, from 2 January 2027 |
+| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: removed, updated to 11.0.25 in #2035 |
 | RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1: #896 and the check; the exception stays, its reason naming them |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |

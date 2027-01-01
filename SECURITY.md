@@ -142,7 +142,8 @@ weekly run are checked by the Security workflow
 (`.github/workflows/security.yml`): cargo-deny and osv-scanner on the
 dependencies, gitleaks on the history, CodeQL on the Rust and TypeScript
 sources, a check of the desktop's content security policy and capabilities,
-an SBOM, and OpenSSF Scorecard.
+an SBOM, and OpenSSF Scorecard. Each week the libraries of the latest release
+are checked for vulnerabilities found since (`.github/workflows/released.yml`).
 
 ## What this policy does not claim
 
