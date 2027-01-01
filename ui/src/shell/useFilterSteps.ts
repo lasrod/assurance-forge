@@ -53,6 +53,8 @@ export interface FilterSteps {
   undo: (history: History | null, asked?: number) => KindsStep | 'later' | null;
   /** Tells one moment from another, for an Undo that waits its turn: a change made after `asked` is not what it was pressed for (`later`). */
   made: () => number;
+  /** Whether there is any change Undo could take back: with none, Undo waits for nothing to know. */
+  any: () => boolean;
   redo: (history: History | null) => KindsStep | null;
   canUndo: boolean;
   canRedo: boolean;
@@ -76,6 +78,7 @@ export function useFilterSteps({ filters, apply, history, settled, done, opened 
   now.current = { filters, past, future, history };
   const count = useRef(0);
   const made = useCallback(() => count.current, []);
+  const any = useCallback(() => now.current.past.length > 0, []);
   const applied = useRef(apply);
   applied.current = apply;
   const keep = useCallback((next: { filters?: ProblemFilters; past: readonly Step[]; future: readonly Step[] }) => {
@@ -123,5 +126,5 @@ export function useFilterSteps({ filters, apply, history, settled, done, opened 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [keep, done],
   );
-  return { change, undo, made, redo, canUndo: isNext(past.at(-1), history), canRedo: isNextAgain(future.at(-1), history) };
+  return { change, undo, made, any, redo, canUndo: isNext(past.at(-1), history), canRedo: isNextAgain(future.at(-1), history) };
 }

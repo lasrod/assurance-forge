@@ -724,7 +724,7 @@ export function App({
   }, []);
   // A kind hidden, or shown again, is taken back by Undo where it was the last thing done (#2023).
   const filterSteps = useFilterSteps({ filters: problemFilters, apply: keepProblemFilters, history, settled: doc.settledHistory, done: doc.done, opened });
-  const { change: filterProblems, undo: undoFilter, redo: redoFilter, made: filtersMade } = filterSteps;
+  const { change: filterProblems, undo: undoFilter, redo: redoFilter, made: filtersMade, any: anyFiltered } = filterSteps;
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const { value: termUses } = useTermUses(core, diagram);
@@ -960,7 +960,7 @@ export function App({
       // Shown another since, a decision made on that is not what it was
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
-      const filter = now === null ? undoFilter(await settledForUndo(), filtered) : null;
+      const filter = now === null && anyFiltered() ? undoFilter(await settledForUndo(), filtered) : null;
       if (filter === 'later') return editsDrawn().then(() => say({ kind: 'notUndone' }));
       if (filter !== null) {
         made();
@@ -980,7 +980,7 @@ export function App({
       }
       else if (await undo(at)) made();
     });
-  }, [inTurn, undoesInTurn, undo, undoFilter, filtersMade, settledForUndo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
+  }, [inTurn, undoesInTurn, undo, undoFilter, filtersMade, anyFiltered, settledForUndo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = filterSteps.canUndo || findings.takesBack !== null || history?.canUndo === true;
   const canRedo = filterSteps.canRedo || history?.canRedo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
