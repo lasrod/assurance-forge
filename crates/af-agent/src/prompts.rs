@@ -28,7 +28,7 @@ pub const PROMPTS: &[Prompt] = &[
 Call review_packet for it. For each pass in the packet, in order, follow its review_pass_instruction \
 with the packet's data and guidelines, and assess each guideline of the pass as the packet's \
 review_result says: file a finding with file_finding for each problem, citing one guideline of that pass \
-and giving the packet reference; record the pass's other guidelines with assess, each that no open finding filed under the node's present role stands for (a prior one you say no longer applies still does; those in the packet's findings_of_another_role never do), in one call, each with its code \
+and giving the packet reference; record the pass's other guidelines with assess, each that no open finding filed under the node's present role stands for (a prior one you say no longer applies still does; those filed under another role never do), in one call, each with its code \
 (no_finding, not_applicable, or cannot_judge with the supporting package that stopped it and a non-blank reason); \
 or, when the node has no open finding in the pass and every guideline of the pass is no_finding, call mark_nothing_found for the pass, but not where the element tool lists earlier assessments of the pass: a mark leaves those as they are. The pass is completed when \
 each of its guidelines is assessed. ",

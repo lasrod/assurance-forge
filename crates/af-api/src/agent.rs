@@ -3481,10 +3481,7 @@ impl Core {
             contract::PacketResult::Packet { packet, .. } => {
                 let mut whole = packet_read(&packet.json)?;
                 let reference = PacketRef {
-                    digest: af_review::availability::packet_digest(
-                        &whole["data_packages"],
-                        &whole["element"],
-                    ),
+                    digest: af_review::availability::packet_digest(&whole["data_packages"]),
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),

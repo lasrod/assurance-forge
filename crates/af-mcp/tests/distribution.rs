@@ -559,7 +559,7 @@ fn may_call_only(agent: &str, reviewing: &[&str]) {
 }
 
 /// What af-mcp answers to `review_packet` of a goal with an open finding
-/// filed when it was a Solution: its report says so.
+/// filed when it was a Solution: its report says so, and so does each tool.
 fn packet_with_a_finding_of_another_role() -> Value {
     use af_api::contract::{OpenResult, ReviewResult, ReviewWrite};
     let case = "prechecks.sacm.xmi";
@@ -596,9 +596,15 @@ fn packet_with_a_finding_of_another_role() -> Value {
     client.call("open_case", json!({ "path": path }));
     let one = client.call("review_packet", json!({ "node": "G3" }));
     let many = client.call("review_packets", json!({ "nodes": ["G3"] }));
-    let said = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
-    for element in [&one["packet"]["element"], &many["nodes"][0]["element"]] {
-        assert_eq!(element["findings_of_another_role"], said, "{element}");
+    for packages in [
+        &one["packet"]["data_packages"],
+        &many["nodes"][0]["data_packages"],
+    ] {
+        let history = (packages.as_array().into_iter().flatten())
+            .find(|package| package["id"] == "CHANGE_HISTORY");
+        let history = history.unwrap_or_else(|| panic!("{packages}"));
+        let prior = &history["data"]["prior_findings"][0];
+        assert_eq!(prior["element_type"], "GSN Solution", "{prior}");
     }
     one
 }
@@ -642,7 +648,6 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         })
         .collect();
     answers.extend(schemas);
-    // A packet's element has this only where there is one to say.
     answers.push(packet_with_a_finding_of_another_role());
 
     let mut fields = BTreeSet::new();
@@ -703,6 +708,10 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         "assurance-forge:batch-reviewer",
         "assurance-forge:challenger",
         "challenge",
+        // In a packet's element, where the agent itself filed on a node that
+        // has another role since: a person changes it, so not on a file
+        // (`af-review`'s `issue_2006_a_packet_says_which_findings_are_of_another_role`).
+        "findings_of_another_role",
     ];
 
     for path in [

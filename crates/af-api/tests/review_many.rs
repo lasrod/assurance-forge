@@ -637,6 +637,18 @@ fn find<'v>(value: &'v Value, is: &dyn Fn(&Value) -> bool) -> Option<&'v Value> 
     }
 }
 
+/// The type of its node when prior finding `id` of `packet` was filed.
+fn type_filed_on(packet: &Value, id: &str) -> String {
+    let prior = find(packet, &|each| {
+        each["finding_id"] == id && each.get("problem").is_some()
+    });
+    let prior = prior.unwrap_or_else(|| panic!("{id} is no prior finding: {packet}"));
+    prior["element_type"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned()
+}
+
 /// The nodes of the active request passed over, with their codes: asked for
 /// page by page, as an agent does once `left` is 0.
 fn skipped_all(side: &mut Side, session: &str) -> BTreeMap<String, String> {
@@ -1620,11 +1632,13 @@ fn a_prior_finding_of_what_was_is_judged_and_the_node_is_done() {
             let node = &answer["nodes"][0];
             // Said where its guideline is still to assess, by both tools.
             let alone = side.answered("s2", "review_packet", &json!({ "node": "G3" }));
-            for element in [&node["element"], &alone["packet"]["element"]] {
-                let other = (name != "moved")
-                    .then(|| json!([{ "finding_id": "F1", "element_role": "evidence" }]));
-                let said = element.get("findings_of_another_role").cloned();
-                assert_eq!(said, other, "{name}: {element}");
+            for packet in [node, &alone["packet"]] {
+                let was = ["GSN Solution", "GSN Goal"][usize::from(name == "moved")];
+                assert_eq!(type_filed_on(packet, "F1"), was, "{name}");
+                assert_eq!(packet["element"]["element_type"], "GSN Goal");
+                // The earlier review's is in its history alone.
+                let own = packet["element"].get("findings_of_another_role");
+                assert!(own.is_none(), "{name}: {own:?}");
             }
             let packet = &node["packet_ref"];
             let others = json!({ "reviews": [{ "packet": packet, "others_no_finding": true }] });
@@ -1722,19 +1736,15 @@ fn a_problem_of_another_role_is_filed_again_and_the_earlier_finding_stays_open()
         assert_eq!(open, ["F1", "F2"]);
         // The packet after it says which of the two stands for nothing.
         let after = side.answered("s2", "review_packet", &json!({ "node": "G3" }));
-        let said = &after["packet"]["element"]["findings_of_another_role"];
-        let earlier = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
-        assert_eq!(*said, earlier);
+        assert_eq!(type_filed_on(&after["packet"], "F1"), "GSN Solution");
         // A later review: F2 is a prior finding of the present role.
         side.let_session_in("s3");
         side.ask_at(&strings(&["G3"]), AT + 40.0);
         side.at = AT + 50.0;
         let answer = side.answered("s3", "review_packet", &json!({ "node": "G3" }));
         let packet = &answer["packet_ref"];
-        assert_eq!(
-            answer["packet"]["element"]["findings_of_another_role"],
-            earlier
-        );
+        assert_eq!(type_filed_on(&answer["packet"], "F1"), "GSN Solution");
+        assert_eq!(type_filed_on(&answer["packet"], "F2"), "GSN Goal");
         for id in ["F1", "F2"] {
             let prior = find(&answer["packet"], &|each| {
                 each["finding_id"] == id && each.get("pass").is_some()

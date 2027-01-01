@@ -42,8 +42,8 @@ const COMMON: [&str; 6] = [
 ];
 
 /// The fields of a packet's `element` that hold other elements: the ends of
-/// the lines its ACPs are on, its challenges, and what is undeveloped below.
-const OF_OTHERS: [&str; 3] = ["acp_of", "challenges", "undeveloped_below"];
+/// the lines its ACPs are on.
+const OF_OTHERS: [&str; 1] = ["acp_of"];
 
 /// A pre-check's fields that are the catalogue's, not the node's.
 const PRECHECK_TEXTS: [&str; 5] = [

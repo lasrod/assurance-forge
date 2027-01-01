@@ -319,11 +319,10 @@ pub struct Packet {
     /// the fields of `guideline_fields`: with `pass`, only that pass and its
     /// guidelines; with `passes_only`, only `sccg_version`,
     /// `schema_version`, the node (`element`), `profile`, `passes`,
-    /// `review_pass_merge` and `review_result`. Its `element` also says what
-    /// SCCG names no field for: the node's `name`, `context_names`,
-    /// `challenges`, `challenges_unplaced`, `undeveloped_below` and
-    /// `findings_of_another_role`.
-    /// Their texts are the case's content, as the packages' are.
+    /// `review_pass_merge` and `review_result`. Its `element` also has
+    /// `findings_of_another_role`: those this session filed while the node
+    /// had another role, which stand for no guideline.
+    /// The packages' texts are the case's content.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is
     /// the answer of `guidelines` with its id.

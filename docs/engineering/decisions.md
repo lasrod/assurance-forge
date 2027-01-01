@@ -90,7 +90,7 @@ in progress, or one of which a part waits.
 | R1 to R39 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | E1 to E14 | [What is drawn differently](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | T1 to T4 | [Names and terms in what is drawn](../standards/sacm-gsn-mapping.md) | each in its row | built |
-| V1 to V40 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| V1 to V41 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | W1 to W113 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
 
 ## Security

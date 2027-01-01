@@ -238,6 +238,11 @@ fn evidence_beside_a_sub_claim_does_not_silence_ar2() {
 /// One Solution per location, its statement holding no marker, under one
 /// claim; and the Solutions EV.4 fires on.
 fn ev4_on(locations: &[&str]) -> Vec<String> {
+    on("check-evidence-citation-precision", locations)
+}
+
+/// The Solutions of `ev4_on` that `wanted` fires on.
+fn on(wanted: &str, locations: &[&str]) -> Vec<String> {
     let mut nodes = String::new();
     let mut resources = String::new();
     let mut sources = Vec::new();
@@ -270,7 +275,7 @@ fn ev4_on(locations: &[&str]) -> Vec<String> {
     ));
     candidates(&document)
         .into_iter()
-        .filter(|(check, _)| check == "check-evidence-citation-precision")
+        .filter(|(check, _)| check == wanted)
         .map(|(_, element)| element)
         .collect()
 }
@@ -531,6 +536,47 @@ fn a_marker_inside_a_locations_path_is_no_word_of_it() {
             ("check-evidence-state-fixed".to_owned(), "Sn4".to_owned()),
         ]
     );
+}
+
+/// SCCG 0.18.0's Japanese terms are read in a location as the English ones
+/// are (V17, V19): in its prose as in a statement, in a path or URL only as a
+/// whole part, and for a mutable source in no fragment and no query's key.
+#[test]
+fn issue_2006_a_japanese_term_in_a_location_is_read_as_an_english_one() {
+    let ev4 = [
+        ("reports/dataset-description.pdf", true),
+        ("reports/データセット説明書.pdf", true),
+        ("reports/dataset/v.pdf", false),
+        ("reports/データセット/v.pdf", false),
+        ("試験報告書 第4節", false),
+        ("試験報告書 表A", false),
+        ("試験報告書", true),
+    ];
+    let ev8 = [
+        ("reports/spec-v.pdf#current", false),
+        ("reports/spec-v.pdf#最新", false),
+        ("reports/最新/spec-v.pdf", true),
+        ("https://example.org/spec?state=最新", true),
+        ("https://example.org/spec?最新=1", false),
+        ("reports/list?最新=1", false),
+        // A sound mark written as a character of its own.
+        ("reports/list?か\u{3099}最新=1", false),
+        ("reports/list?state=最新", true),
+        ("reports/最新版一覧.pdf", false),
+        ("最新の仕様書", true),
+    ];
+    for (check, cases) in [
+        ("check-evidence-citation-precision", &ev4[..]),
+        ("check-evidence-state-fixed", &ev8[..]),
+    ] {
+        for &(location, fires) in cases {
+            assert_eq!(
+                !on(check, &[location]).is_empty(),
+                fires,
+                "{check}: {location}"
+            );
+        }
+    }
 }
 
 #[test]

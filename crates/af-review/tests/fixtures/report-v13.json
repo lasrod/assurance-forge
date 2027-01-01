@@ -1,7 +1,7 @@
 {
   "format": "assurance-forge-review",
   "version": 13,
-  "sccgVersion": "0.17.0",
+  "sccgVersion": "0.19.0",
   "case": {
     "file": "brake.sacm.xmi",
     "digest": "sha256:ef3c1643c3bbd0c308f0a04dec765c91476ae4bb9e7d423e1514fcdeed6f334d"
@@ -25,7 +25,7 @@
       "reviewer": "Ana",
       "filedAt": 1.0,
       "editedAt": null,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
@@ -69,7 +69,7 @@
       "reviewer": null,
       "filedAt": 2.0,
       "editedAt": null,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -99,7 +99,7 @@
       "reviewer": null,
       "filedAt": 20.0,
       "editedAt": 23.0,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -149,7 +149,7 @@
       "reviewer": null,
       "filedAt": 21.0,
       "editedAt": null,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
@@ -178,7 +178,7 @@
       "reviewer": null,
       "filedAt": 26.0,
       "editedAt": null,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -207,7 +207,7 @@
       "pass": null,
       "by": "Bo",
       "at": 3.0,
-      "sccgVersion": "0.17.0",
+      "sccgVersion": "0.19.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn1",

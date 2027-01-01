@@ -49,7 +49,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await opened(page);
   await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
-  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.17.0');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.19.0');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
   await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
   // The selected claim, as the case has it.
@@ -321,4 +321,22 @@ test('an away element in a packet says what it repeats and in which module', asy
     await expect(pkg(page, 'SELECTED_CLAIM').getByTestId('packet-away')).toHaveCount(0);
     await close(page);
   }
+});
+
+test('a packet lists the challenges of its node and of its lines, and where each stands (#2006)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.development.v1', 'true'));
+  await page.goto('/?sample=defeat.sacm.xmi&lang=en');
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await packetOf(page, /AbsSafe/, 'G6');
+  const challenges = pkg(page, 'CHALLENGES');
+  await expect(challenges).toHaveAttribute('data-state', 'available');
+  // One against the line to its evidence, which stands and defeats it.
+  const line = challenges.getByRole('listitem').filter({ hasText: 'The trials covered dry roads only.' });
+  await expect(line).toContainText('to_id: Sn1');
+  await expect(line).toContainText('resolution: sustained');
+  // One against the goal itself, defeated in its turn.
+  const own = challenges.getByRole('listitem').filter({ hasText: 'The wheels lock on ice.' });
+  await expect(own).not.toContainText('relationship');
+  await expect(own).toContainText('resolution: answered');
 });

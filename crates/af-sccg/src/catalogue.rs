@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.17.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.19.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
@@ -204,6 +204,19 @@ pub struct SuggestedCheck {
 pub struct Marker {
     pub kind: String,
     pub effect: String,
+    pub terms: Vec<String>,
+    /// Its terms in other languages than English (contract 6.1.0).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub localized_terms: Vec<LocalizedTerms>,
+}
+
+/// Terms of a marker in one language that match by one rule of the
+/// catalogue's `marker_matching`.
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct LocalizedTerms {
+    pub language: String,
+    #[serde(rename = "match")]
+    pub matching: String,
     pub terms: Vec<String>,
 }
 
