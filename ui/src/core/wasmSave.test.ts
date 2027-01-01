@@ -129,6 +129,22 @@ describe('File ▸ Save in the browser (SG5 of the agent save plan)', () => {
     expect(worker.sent.some((call) => call.method === 'reviewSaved')).toBe(false);
   });
 
+  it('tells a review refused once its report was downloaded from one never handed over (#1997)', async () => {
+    const names = downloadsTaken();
+    let marks: () => object = () => ({ result: 'refused', code: 'AF-REPORT-009' });
+    let writes: () => object = written('case.review.json');
+    const worker = answering({ writeReview: () => writes(), reviewSaved: () => marks() });
+    const core = await createWasmCore(fonts, 'en', worker.port);
+    const save = () => core.saveReview('case.sacm', 3, 7, 1);
+    expect(await save()).toEqual({ result: 'refused', code: 'AF-REPORT-009', written: true });
+    marks = () => ({ result: 'saved', revision: 7, name: 'case.review.json' });
+    expect(await save()).toEqual({ result: 'saved', revision: 7, name: 'case.review.json' });
+    expect(names).toHaveLength(2);
+    writes = () => ({ result: 'refused', code: 'AF-REPORT-009' });
+    expect(await save()).toEqual({ result: 'refused', code: 'AF-REPORT-009' });
+    expect(names).toHaveLength(2);
+  });
+
   it('downloads the case alone when the review has nothing to save, or the page asked for the case alone', async () => {
     const names = downloadsTaken();
     const worker = answering({

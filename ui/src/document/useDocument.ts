@@ -208,6 +208,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const taken = useRef(0);
   /** Of those, the newest that showed a proposal or the case in its place: nothing asked of the one reaches the other. */
   const crossed = useRef(0);
+  /**
+   * What the core showed from each revision on, the case (null) or a
+   * proposal: an Undo waiting its turn is of what was on screen when it was
+   * pressed (#1997). `by` an accept or Undo itself, where it was not the
+   * user's going from one to the other. `review` the count of the reviews
+   * opened: a proposal's id says nothing of its review.
+   */
+  const crossings = useRef<{ revision: number; proposal: string | null; review: number; by: 'accept' | 'undo' | null }[]>([]);
+  /** The revision Undo itself closed or opened a proposal at. */
+  const undoCrossed = useRef<number | null>(null);
   /** The edits not yet shown, or refused. */
   const inflight = useRef(new Set<Promise<TextOutcome>>());
   /** Of those, the ones the core has not yet answered: what a question or a save waits for (#1744). */
@@ -228,6 +238,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * filed. An Undo waiting its turn is of none made after it was pressed.
    */
   const doings = useRef(0);
+  /** Counts the commands sent for what is shown: edits, undos, redos, and proposals opened and closed; not what an agent filed. */
+  const commands = useRef(0);
   /** How many changes of the review are on their way, or not yet in the history read. */
   const reviewing = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
@@ -257,6 +269,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     applied.current = null;
     taken.current = 0;
     crossed.current = 0;
+    undoCrossed.current = null;
+    crossings.current = [];
     // The edits of the file before, whose diagrams may never come: nothing of the next one waits for them.
     inflight.current = new Set();
     applying.current = new Set();
@@ -1153,7 +1167,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (file === gone.current) {
           applied.current = Math.max(applied.current ?? 0, result.revision);
           if (!followable) taken.current = Math.max(taken.current, result.revision);
-          if (what === 'proposal') crossed.current = Math.max(crossed.current, result.revision);
+          if (what === 'proposal') {
+            crossed.current = Math.max(crossed.current, result.revision);
+            crossings.current.push({
+              revision: result.revision,
+              proposal: result.result === 'shown' ? (result.proposal ?? null) : null,
+              review: reviewsOpened.current,
+              by: said?.kind === 'proposalAccepted' ? 'accept' : undoCrossed.current === result.revision ? 'undo' : null,
+            });
+          }
         }
         answered('applied');
         answers = await reads;
@@ -1282,7 +1304,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       void given.then(() => holding.delete(given));
       void application.then(give);
       if (what === 'proposal' || (ahead.length > 0 && what !== 'taken')) holding.add(given);
-      if (what !== 'taken') moments.current += 1;
+      if (what !== 'taken') {
+        moments.current += 1;
+        commands.current += 1;
+      }
       const said = rest[3];
       if (what === 'proposal' ? said?.kind === 'proposalAccepted' : what !== 'taken' && what !== 'undo' && what !== 'redo') doings.current += 1;
       const from = shown.current ?? 0;
@@ -1362,8 +1387,37 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const moment = useCallback(() => moments.current, []);
   /** Once every edit sent is drawn and said, for what is to be said after it. */
   const editsDrawn = useCallback(async () => void (await Promise.allSettled([...inflight.current])), []);
+  /** Tells whether a command was sent since, as {@link commands} counts. */
+  const commanded = useCallback(() => commands.current, []);
   /** Tells whether the user did anything Undo takes back since, as {@link doings} counts. */
   const done = useCallback(() => doings.current, []);
+  /**
+   * Told at a press of Undo or Redo: answers, at its turn, whether the core
+   * shows another than was on screen then, the case or a proposal (#1997),
+   * and whether Undo itself opened it. Going back to the case by an accept,
+   * which was asked before the press where nothing was done since, or by an
+   * Undo before this one, is followed.
+   */
+  const crossedSince = useCallback((): (() => 'user' | 'undo' | null) => {
+    // Of what is drawn: one the core made and the page could not draw is not on screen.
+    const pressed = diagramRef.current?.revision ?? shown.current ?? 0;
+    return () => {
+      const now = crossings.current.at(-1);
+      const seen = crossings.current.filter((each) => each.revision <= pressed || (each.by !== null && each.proposal === null)).at(-1);
+      const same = (now?.proposal ?? null) === (seen?.proposal ?? null);
+      if (same && (!now?.proposal || now.review === seen?.review)) return null;
+      return now?.by === 'undo' ? 'undo' : 'user';
+    };
+  }, []);
+  /**
+   * Told by Undo, as it closes or opens a proposal, the revision that made;
+   * and `undone` false where what it closed it for was then not done: an
+   * Undo after it does not follow it there.
+   */
+  const crossedByUndo = useCallback((revision: number, undone = true) => {
+    undoCrossed.current = undone ? revision : null;
+    for (const each of undone ? [] : crossings.current) if (each.revision === revision) each.by = null;
+  }, []);
   /**
    * Whether an edit or a change of the review is on its way, or made and not
    * yet known in the history: what may be lost with the page (#1799).
@@ -1544,10 +1598,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   /**
    * File ▸ Save Review and Save Review As… (RR7): the review as the page
-   * shows it, with the case at the revision on screen. Whether it was saved.
+   * shows it, with the case at the revision on screen. Whether it was saved;
+   * `onWritten` is told where it was not, but its file was handed over.
    */
   const saveReview = useCallback(
-    async (as: boolean): Promise<boolean> => {
+    async (as: boolean, onWritten?: () => void): Promise<boolean> => {
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       const request = latest.current;
@@ -1558,12 +1613,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
       savesSent.current += 1;
       const mine = savesSent.current;
-      let result: SaveResult;
+      let result: SaveResult & { written?: true };
       try {
         result = await saving(fileName, revision, reviewRevision, Date.now());
       } catch {
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
+      if (result.written) onWritten?.();
       if (request !== latest.current) return result.result === 'saved';
       if (result.result === 'cancelled') return false;
       savesSaid.current = Math.max(savesSaid.current, mine);
@@ -2148,8 +2204,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     editsPending,
     settledHistory,
     settledRevision,
+    crossedSince,
+    crossedByUndo,
     editsTaken,
     moment,
+    commanded,
     done,
     editsDrawn,
     underWay,

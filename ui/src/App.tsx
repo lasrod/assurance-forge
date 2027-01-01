@@ -930,21 +930,44 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const { say, editsDrawn, underWay, done, settledRevision } = doc;
+  const decisionOnItsWay = findings.onItsWay;
+  const { say, editsDrawn, underWay, done, crossedSince, settledRevision } = doc;
   const { settledHistory: settledForUndo } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
   // What was done after the press is never what it takes back: where it is
-  // the last, nothing is undone, and that is said.
+  // the last, nothing is undone, and that is said. What it is pressed for is
+  // known at the press: the decision on its way then, and the case or the
+  // proposal shown then, never the other (#1997).
+  // Whether each Undo waiting took something back, the last one last: a Redo
+  // pressed after one that did not is of it, and makes nothing again (#1997).
+  const undosMade = useRef<boolean[]>([]);
   const undoAsAsked = useCallback(() => {
+    if (!undoesInTurn()) undosMade.current = [];
     const pressed = done();
+    const going = decisionOnItsWay();
+    const crossed = crossedSince();
     inTurn(async () => {
+      // Until it has: refused, not answered or stopped, it took nothing back.
+      const mine = undosMade.current.push(false) - 1;
+      const made = () => void (undosMade.current[mine] = true);
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
-      if ((await takeBackLatest.current(undefined, () => done() === pressed)) || (await undoDecisionLatest.current())) return;
+      // Shown another since, a decision made on that is not what it was
+      // pressed for; the one the proposal was opened after still is.
+      const now = crossed();
+      const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed && crossed() === null, going));
+      const undone = taken || (await undoDecisionLatest.current(() => done() === pressed));
+      if (undone === true) made();
+      if (undone) return;
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-      else await undo(at);
+      else if (now !== null) {
+        await editsDrawn();
+        // Opened by the Undo before, which has said so.
+        if (now === 'user') say({ kind: 'notUndone', crossed: true });
+      }
+      else if (await undo(at)) made();
     });
-  }, [inTurn, undo, done, say, editsDrawn, settledRevision]);
+  }, [inTurn, undoesInTurn, undo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
@@ -965,9 +988,17 @@ export function App({
     [settledForUndo, undo],
   );
   const redo = useCallback(() => {
-    if (undoesInTurn()) inTurn(() => redoWith(followEdit));
-    else redoWith(followEdit);
-  }, [inTurn, undoesInTurn, redoWith, followEdit]);
+    if (!undoesInTurn()) return redoWith(followEdit);
+    const crossed = crossedSince();
+    inTurn(async () => {
+      if (undosMade.current.pop() === false) return;
+      // Once what is on its way is answered, a proposal opened among it.
+      await settledRevision();
+      if (crossed() === null) return redoWith(followEdit);
+      await editsDrawn();
+      say({ kind: 'notRedone' });
+    });
+  }, [inTurn, undoesInTurn, crossedSince, settledRevision, editsDrawn, say, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -4430,7 +4461,7 @@ export function App({
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
             onClose={() => void answerLosing(null)}
-            onSave={() => void answerLosing(() => saveReviewWith(false))}
+            onSave={() => void answerLosing((written) => saveReviewWith(false, written))}
           />
         )}
         {hasFile && (

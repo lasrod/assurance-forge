@@ -310,15 +310,31 @@ it('says so where a pattern that is not opened cannot be put back as it was (#19
   let reopens: object = { result: 'done', revision: 3 };
   Object.assign(accepts.core as object, { reopenProposal: async () => reopens });
   await show({ drawn: 1, revision: 1, proposal: null, accepts });
-  const backs: (() => Promise<void>)[] = [];
+  const backs: ((saved: boolean) => Promise<void>)[] = [];
   guarding = (_then, given) => given && backs.push(given.back);
   await act(async () => void hook.proposalActions.acceptNow('P3'));
   guarding = null;
-  await act(async () => backs[0]!());
+  await act(async () => backs[0]!(false));
   expect(said).toEqual([]);
+  // The file just saved has it accepted: said, after what the edits say of themselves (#1997).
+  let draw: () => void = () => undefined;
+  Object.assign(accepts.doc, { editsDrawn: () => new Promise<void>((resolve) => (draw = resolve)) });
+  await act(async () => backs[0]!(true));
+  expect(said).toEqual([]);
+  await act(async () => draw());
+  expect(said.splice(0)).toEqual([{ kind: 'savedAsAccepted', id: 'P3' }]);
+  // Saved again before that was drawn, the file is as the review is.
+  const { history } = accepts.core as unknown as { history: () => Promise<object> };
+  Object.assign(accepts.core as object, { history: async () => ({ ...(await history()), reviewModified: false }) });
+  await act(async () => backs[0]!(true));
+  await act(async () => draw());
+  expect(said).toEqual([]);
+  // Left accepted, as the file has it.
   reopens = { result: 'refused', code: 'AF-REVIEW-011', arguments: [] };
-  await act(async () => backs[0]!());
-  expect(said).toEqual([{ kind: 'patternNotOpened', id: 'P3' }]);
+  for (const saved of [false, true]) {
+    await act(async () => backs[0]!(saved));
+    expect(said.splice(0)).toEqual([{ kind: 'patternNotOpened', id: 'P3' }]);
+  }
 });
 
 it('asks for a name before a proposal is begun or decided with none, and does neither without one (#1925)', async () => {
