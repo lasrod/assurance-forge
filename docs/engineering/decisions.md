@@ -51,7 +51,7 @@ in progress, or one of which a part waits.
 | L1 to L10 | [The glossary](../roadmap/milestone-3-terminology.md) | each in its row | built |
 | EV1 to EV13 | [The evidence register](../roadmap/milestone-3-evidence.md) | 30 November 2026 | built |
 | CS1 to CS11 | [Claims supported by evidence](../roadmap/milestone-3-cse.md); CS7 amended by CA-1 to CA-9 | each in its row | built |
-| CA-1 to CA-9 | [The same register, for an assessment](../roadmap/cse-assessment.md) | 15 December 2026 | the page |
+| CA-1 to CA-9 | [The same register, for an assessment](../roadmap/cse-assessment.md); CA-7 to CA-9 withdrawn on 1 January 2027, not built | 15 December 2026 | CA-1 to CA-6 built |
 | PL1 to PL13 | [The registers' problems](../roadmap/milestone-3-problems.md) | 30 November 2026 | built |
 | SG1 to SG9 | [The guidelines' catalogue](../roadmap/milestone-3-sccg.md) | each in its row | built |
 | D1 to D8 | [The catalogue's contract 4.0.0](../roadmap/sccg-0.12.md) | 18 December 2026 | the page |
