@@ -28,6 +28,7 @@
   var coreUrl = own && own.getAttribute('data-core');
   // A file's name alone: whatever it says, the address is one of this site's assets.
   var styleName = own && own.getAttribute('data-style');
+  var styleUrl = styleName && '/assets/' + encodeURIComponent(styleName);
   var heardCore = function () {};
   if (coreUrl && !window.isTauri) {
     try {
@@ -68,7 +69,7 @@
   /** How long the application's stylesheet may be on its way before it is added without having come. */
   var PRELOAD_MS = 5000;
   var failStart = function () {};
-  if (styleName) {
+  if (styleUrl) {
     // Fetched first, and a stylesheet of the page only once it is here: WebKit
     // paints nothing while one the page has is on its way, whoever added it.
     window.afStyle = new Promise(function (resolve) {
@@ -83,7 +84,7 @@
         style.onerror = function () {
           failStart();
         };
-        style.href = '/assets/' + styleName;
+        style.href = styleUrl;
         document.head.appendChild(style);
       };
       var first = document.createElement('link');
@@ -92,7 +93,7 @@
       first.as = 'style';
       first.onload = add;
       first.onerror = add;
-      first.href = '/assets/' + styleName;
+      first.href = styleUrl;
       document.head.appendChild(first);
       // A browser that says it preloads and does not tells nothing: the
       // stylesheet is then added all the same. One on its way is not asked for twice.
