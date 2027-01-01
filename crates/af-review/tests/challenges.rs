@@ -429,15 +429,16 @@ fn cr7_a_challenge_ends_fixed_or_refuted_with_a_reason() {
             by: Some("Bo".to_owned()),
             note: Some("Fade is tested at 300 °C.".to_owned()),
             outcome: Some(Outcome::REFUTED),
+            together: None,
         })
     );
     // Fixed needs no note.
-    ok(review.reopen("F1"));
+    ok(review.reopen_in(at, "F1"));
     ok(review.resolve_challenge(&shown, "F1", Ending::Fixed, None, None, 5.0));
     assert!(matches!(
         review.finding("F1").map(|finding| &finding.status),
         Some(Status::Resolved {
-            outcome: Some(Outcome::Fixed),
+            outcome: Some(Outcome::FIXED),
             ..
         })
     ));
@@ -486,7 +487,7 @@ fn cr7_a_proposal_that_answers_a_challenge_resolves_it_as_fixed() {
         Some(Status::Resolved { outcome, .. }) => outcome.clone(),
         other => panic!("{other:?}"),
     };
-    assert_eq!(outcome("F1"), Some(Outcome::Fixed));
+    assert_eq!(outcome("F1"), Some(Outcome::FIXED));
     // A finding with no doubt is resolved as before.
     assert_eq!(outcome("F2"), None);
 }
@@ -543,6 +544,7 @@ fn cr7_a_recorded_challenge_is_open_again_while_its_counter_goal_is_gone() {
             outcome: Some(Outcome::Recorded {
                 counter_goal: added.element.clone(),
             }),
+            together: None,
         }
     );
     assert!(!finding.recorded_gone(&recorded));
@@ -645,6 +647,7 @@ fn cr8_a_refuted_challenge_recorded_in_the_case_stays_refuted() {
         outcome: Some(Outcome::Refuted {
             recorded: Some(refutation),
         }),
+        together: None,
     };
     assert_eq!(finding.status, refuted);
     let recorded = view(session.document(), "en");
@@ -720,7 +723,7 @@ fn cr7_a_proposal_that_answers_a_challenge_open_again_resolves_it_as_fixed() {
     ok(review.accept(&id, &mut session, "en", Some("Accepted."), None, 4.0));
     match review.finding("F1").map(|finding| &finding.status) {
         Some(Status::Resolved { outcome, at, .. }) => {
-            assert_eq!((outcome.clone(), *at), (Some(Outcome::Fixed), 4.0));
+            assert_eq!((outcome.clone(), *at), (Some(Outcome::FIXED), 4.0));
         }
         other => panic!("{other:?}"),
     }
@@ -743,6 +746,7 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         ));
         if said < 2.0 {
             ok(review.no_longer_applies_by(
+                case(session.document(), &before),
                 "F1",
                 "G2",
                 Some("sufficiency"),
@@ -766,8 +770,8 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
         assert!(session.undo().is_some());
         let undone = view(session.document(), "en");
         if said > 2.0 {
-            ok(review.no_longer_applies_in(
-                &undone,
+            ok(review.no_longer_applies_by(
+                case(session.document(), &undone),
                 "F1",
                 "G2",
                 Some("sufficiency"),
@@ -788,24 +792,22 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
                 restored: false,
             }
         };
-        // Made by the recording, gone, or older than a history the
-        // recording is not later than: nothing changes.
-        assert!(!review.retake(&there, 1, made(record.revision)));
-        assert!(!review.retake(&undone, 1, made(record.revision + 5)));
-        assert!(!review.retake(&there, record.revision, |_: &str| Origin::Base));
+        // Made by the recording, or gone: nothing changes.
+        assert!(!review.retake(case(session.document(), &there), made(record.revision)));
+        assert!(!review.retake(case(session.document(), &undone), made(record.revision + 5)));
         assert_eq!(review.revision(), revision);
-        // Made by another change, or older than a history that holds the
-        // recording: open.
+        // Made by another change, or in the file before it was recorded:
+        // open.
         for origin in [made(record.revision + 5), made(record.revision + 6)] {
-            assert!(review.retake(&there, 1, origin));
+            assert!(review.retake(case(session.document(), &there), origin));
             let finding = review.finding("F1").unwrap_or_else(|| panic!("F1"));
             assert_eq!(finding.status, Status::Open);
             assert_eq!(finding.no_longer_applies.is_some(), kept, "said at {said}");
             // Gone again: recorded, with the word it had.
-            assert!(review.retake(&undone, 1, origin));
+            assert!(review.retake(case(session.document(), &undone), origin));
             assert_eq!(review.finding("F1"), Some(&with_word));
         }
-        assert!(review.retake(&there, 0, |_: &str| Origin::Base));
+        assert!(review.retake(case(session.document(), &there), |_: &str| Origin::File));
         assert_eq!(
             review.finding("F1").map(|finding| &finding.status),
             Some(&Status::Open)
@@ -816,7 +818,7 @@ fn cr7_a_node_not_the_counter_goal_with_its_id_records_it_no_longer() {
             .finding("F1")
             .cloned()
             .unwrap_or_else(|| panic!("F1"));
-        assert!(!review.retake(&undone, 1, made(record.revision)));
+        assert!(!review.retake(case(session.document(), &undone), made(record.revision)));
         assert_eq!(review.finding("F1"), Some(&resolved));
         assert_ne!(resolved.status, recorded.status, "setup");
     }
@@ -876,7 +878,7 @@ fn cr7_cr8_the_review_names_each_counter_goal_it_records_taken_or_not() {
         revision: record.revision + 9,
         restored: false,
     };
-    assert!(review.retake(&there, 1, other));
+    assert!(review.retake(case(session.document(), &there), other));
     assert_eq!(
         review.finding("F2").map(|finding| &finding.status),
         Some(&Status::Open)
@@ -1025,4 +1027,109 @@ fn issue_1024_su1_is_the_catalogues_in_the_profiles_a_challenge_reaches() {
     let profile = profile_of(&without, Role::Assumption).unwrap_or_else(|| panic!("assumption"));
     assert!(!profile.guideline_ids.iter().any(|id| id == "SU.1"));
     assert!(profile.review_passes.is_empty());
+}
+
+/// #1753: a counter goal Redo brings back stands for its challenge, opened
+/// again meanwhile; a node another change made with its id does not.
+#[test]
+fn issue_1753_only_its_own_counter_goal_stands_for_a_challenge_opened_again() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "G2",
+        challenge("It may not hold.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    let (added, record) = session
+        .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+        .unwrap_or_else(|error| panic!("{error}"));
+    review.recording("F1", [added.element.as_str()], record.revision);
+    ok(review.recorded(&before, "F1", &added.element, None, None, 2.0));
+    let there = view(session.document(), "en");
+    let stands = (
+        "AF-REVIEW-051",
+        vec!["F1".to_owned(), added.element.clone()],
+    );
+    assert_eq!(
+        code(review.reopen_in(case(session.document(), &there), "F1")),
+        stands
+    );
+    assert!(session.undo().is_some());
+    let undone = view(session.document(), "en");
+    ok(review.reopen_in(case(session.document(), &undone), "F1"));
+
+    let made = |revision: u32| {
+        move |_: &str| Origin::Made {
+            revision,
+            restored: false,
+        }
+    };
+    // Another change made a node with its id, or the file held it before it
+    // was recorded.
+    review.retake(case(session.document(), &there), made(record.revision + 5));
+    ok(review.recordable(&there, "F1"));
+    review.retake(case(session.document(), &there), |_: &str| Origin::File);
+    ok(review.recordable(&there, "F1"));
+    // Its own, by the change that made it.
+    review.retake(case(session.document(), &there), made(record.revision));
+    assert_eq!(code(review.recordable(&there, "F1")), stands);
+    review.retake(case(session.document(), &undone), made(record.revision));
+    ok(review.recordable(&undone, "F1"));
+
+    // Another review's finding with its id is another.
+    let mut other = Review::new();
+    ok(other.file(
+        case(session.document(), &undone),
+        "G1",
+        challenge("The brake may fade.", Some(Doubt::Rebutting)),
+        None,
+        9.0,
+    ));
+    review.replace(other, session.document());
+    review.retake(case(session.document(), &there), made(record.revision));
+    ok(review.recordable(&there, "F1"));
+}
+
+/// #1854: a finding removed comes back with its own counter goal, not with
+/// a node another change made, or the file held, with that id.
+#[test]
+fn issue_1854_only_its_own_counter_goal_brings_a_removed_finding_back() {
+    let mut session = Session::new(parse(), 1);
+    let mut review = Review::new();
+    let before = view(session.document(), "en");
+    ok(review.file(
+        case(session.document(), &before),
+        "G2",
+        challenge("It may not hold.", Some(Doubt::Rebutting)),
+        None,
+        1.0,
+    ));
+    let (added, record) = session
+        .challenge_stated(&before, Challenged::Node("G2"), "It may not hold.", "en")
+        .unwrap_or_else(|error| panic!("{error}"));
+    review.recording("F1", [added.element.as_str()], record.revision);
+    ok(review.recorded(&before, "F1", &added.element, None, None, 2.0));
+    let there = view(session.document(), "en");
+    let document = session.document().clone();
+    assert!(review.remove_in(&before, "F1").is_ok());
+
+    let made = |revision: u32| {
+        move |_: &str| Origin::Made {
+            revision,
+            restored: false,
+        }
+    };
+    assert!(!review.retake(case(&document, &there), made(record.revision + 5)));
+    assert!(!review.retake(case(&document, &there), |_: &str| Origin::File));
+    assert!(review.findings().is_empty());
+    assert!(review.retake(case(&document, &there), made(record.revision)));
+    assert_eq!(review.findings().len(), 1);
+    // Another review read in its place has none to give back.
+    assert!(review.remove_in(&before, "F1").is_ok());
+    review.replace(Review::new(), &document);
+    assert!(!review.retake(case(&document, &there), made(record.revision)));
+    assert!(review.findings().is_empty());
 }

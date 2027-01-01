@@ -54,6 +54,14 @@ impl AgentLink {
             ..Self::default()
         }
     }
+
+    /// Whether the link that listens now is the one of `instance`, and not
+    /// one stopped since.
+    fn listens_as(&self, instance: &str) -> bool {
+        self.server
+            .as_ref()
+            .is_some_and(|server| server.record().instance == instance)
+    }
 }
 
 impl Desktop {
@@ -68,7 +76,11 @@ impl Desktop {
         // So is a cited file's location given to af-mcp, or refused (#1025).
         let citing = security_log::reads_cited(&call).then(|| call.clone());
         let mut wrote = None;
-        let reply =
+        // Off, nothing is answered or asked, as in the browser (DL5): a
+        // call that waited for the application's lock as the user turned
+        // Agents (MCP) off, and perhaps on again. Its link has stopped, and
+        // closes on it (#1737).
+        let reply = if self.agents.listens_as(instance) {
             match self
                 .agents
                 .side
@@ -103,7 +115,13 @@ impl Desktop {
                     wrote = Some(written.clone());
                     self.agents.side.saved(&self.core, asked, written)
                 }
-            };
+            }
+        } else {
+            Reply::Refused {
+                code: af_agent::codes::LINK_CLOSED.to_owned(),
+                arguments: Vec::new(),
+            }
+        };
         if let Some(call) = filing {
             self.security.record(Entry::filing(&call, &reply));
         }
@@ -182,22 +200,12 @@ impl Desktop {
         answer: af_agent::grants::Answer,
         library: bool,
     ) -> Result<(), af_agent::Refusal> {
-        let asked = self.agents.side.waiting(id).cloned();
-        self.agents.side.answer_ask(id, answer, library)?;
-        for entry in asked
-            .map(|ask| Entry::grant(&ask, answer, library))
-            .unwrap_or_default()
-        {
-            self.security.record(entry);
+        for ask in self.agents.side.answer_ask(id, answer, library)? {
+            for entry in Entry::grant(&ask, answer, library) {
+                self.security.record(entry);
+            }
         }
         Ok(())
-    }
-
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// page keeps it per user with the Agents (MCP) dialog's setting (DL14):
-    /// held by the core that answers af-mcp.
-    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
-        self.core.set_agent_challenges(setting);
     }
 
     /// How many findings an agent files on the case before the
@@ -239,7 +247,9 @@ impl Desktop {
         always: Vec<String>,
         start: impl FnOnce() -> std::io::Result<af_link::Server>,
     ) {
-        self.agents.side.set_always(always);
+        for client in self.agents.side.set_always(always) {
+            self.security.record(Entry::always_withdrawn(&client));
+        }
         self.agents.on = on;
         if on {
             if self.agents.server.is_none() {
@@ -270,6 +280,16 @@ impl Desktop {
         self.agents.side.changed();
     }
 
+    /// af-mcp's session `session` ended, as the link of `instance` heard
+    /// (#1761): what it asked and the user has not answered is withdrawn, and
+    /// what was allowed it alone ends (#1815), unless that link was stopped since, as the session may have asked over
+    /// the one that listens now.
+    pub fn agent_session_ended(&mut self, instance: &str, session: &str) {
+        if self.agents.listens_as(instance) {
+            self.agents.side.session_ended(session);
+        }
+    }
+
     /// What the page is to be told, taken.
     pub fn take_agent_events(&mut self) -> Vec<AgentEvent> {
         self.agents.side.take_events()
@@ -286,6 +306,23 @@ pub fn handler(app: tauri::AppHandle) -> af_link::Handler {
         let (reply, events) = reply(&app.state::<Mutex<Desktop>>(), instance, call);
         emit(&app, events);
         reply
+    })
+}
+
+/// What hears that af-mcp's session ended, in the running application
+/// (#1761): its questions are withdrawn, and the page told. Once the lock
+/// is poisoned nothing is asked any more, and nothing is done.
+pub fn ended(app: tauri::AppHandle) -> af_link::Ended {
+    use tauri::Manager as _;
+    Arc::new(move |instance: &str, session: &str| {
+        let events = match app.state::<Mutex<Desktop>>().lock() {
+            Ok(mut desktop) => {
+                desktop.agent_session_ended(instance, session);
+                desktop.take_agent_events()
+            }
+            Err(_) => return,
+        };
+        emit(&app, events);
     })
 }
 

@@ -69,7 +69,7 @@ two rows and makes the others precise.
 | "Desktop application and native C++ components"; sanitizers; "fuzz testing of relevant C++ parsers" | `main` is Rust, and the C++ application is on the `cpp` branch only: nothing of it ships in 1.0. Memory safety on `main` has three parts, assessed apart. **First-party code**: `unsafe_code = "forbid"` in every crate of the workspace (`Cargo.toml`, workspace lints), held by the compiler. **Dependencies**: the lint does not reach them, and several use `unsafe` (libSACM's XML reader, the shaper, Tauri); they are checked by cargo-deny and osv-scanner, and their code runs under AddressSanitizer when the readers of untrusted input are fuzzed ([SD12](#decisions)), so sanitizers are not a C++ concern only. **The native boundary**: Tauri reaches native code through FFI, the system WebView (WebView2 on Windows, WebKitGTK through GTK 3 and `glib` on Linux, as #690 shows); it is a trust boundary of the threat model (SR3), covered by the dependency checks and the platform's updates, not by the lint |
 | "AI provider connections", "API keys, tokens and credential management", "protect credentials using operating-system security mechanisms"; #562 says "later a provider key may be" kept in IndexedDB | The application calls no provider and stores no key ([RA1](review-and-agents.md)). The one secret is af-link's 256-bit token, in the instance record in a folder of the user's own. Threats 2 and 6 of #712's list are read for that: what the user's agent sends to its model is the user's agent's (RA11), and the credential is the token |
 | The security gates are "required on `main`" | True for the Security workflow's gates. The repository ruleset `main-protection` (active, no bypass actors; read with `gh api repos/lasrod/assurance-forge/rulesets`) requires a pull request with its review threads resolved and 13 checks (14 since 25 December 2026, with Outside contribution accepted): Changed areas; Rust (fmt, clippy, test, wasm); Desktop (Windows build and smoke test); Docs (strict build); Capabilities (cited tests, JSON current); Interface (every shard of the browser tests, added on 8 December 2026 with #895); cargo-deny; osv-scanner; gitleaks; CodeQL for JavaScript/TypeScript and for Rust; Desktop configuration; SBOM. Not required: OpenSSF Scorecard, which runs only on `main` and reports, and the Rust tests on Linux and macOS (`rust-platforms`), which ran on `main` only until 23 December 2026. No approving review is required (0), and a branch need not be up to date before merging. The branch protection API answers "Branch not protected": the ruleset is what applies. #694's item "make the Security workflow's gates required checks on `main`" is therefore done |
-| "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), with version updates only: Dependabot alerts are off, and the interface's npm packages are updated by hand. osv-scanner covers both lockfiles |
+| "Dependabot updates Cargo, submodules and actions" | So it does (`.github/dependabot.yml`), with version updates only: Dependabot alerts are off, and the interface's npm packages were updated by hand until Dependabot was given them too (#1932). osv-scanner covers both lockfiles |
 | The real-agent and ZAP steps of the nightly run "are built but have not run yet" | They first ran on 11 December 2026, by hand, on `release/0.4.0-alpha.1` (`d03c1e94`): the agent's review passed and ZAP's baseline warned, with no failure; the night failed on ten browser tests, all passing on `main` (#1183). The first night on its own, on `main`, was 15 December 2026: the agent passed and ZAP warned (2 informational) ([SR1](#steps)) |
 
 ## The 1.0 list
@@ -115,18 +115,22 @@ the repository's code scanning alerts.
 | CodeQL alert 9, `js/incomplete-sanitization` (high), `ui/scripts/verify.mjs` line 46, open since 3 December 2026, no issue | A development script; not in what ships | Fixed (it escapes no backslash), or dismissed with its reason. Fixed in SR1: the backslashes before a quote, and before the closing quote, are doubled | SR1 |
 | Scorecard alerts: Branch-Protection, Code-Review, CII-Best-Practices, Fuzzing, Pinned-Dependencies (`pip install` in `ci.yml` and `docs-pages.yml`) | How the repository is run | Fuzzing is cleared by SR9 and Vulnerabilities by SR8; the rest are Priority 2 ("OpenSSF Scorecard improvements"), each recorded with why in SR1. Done in SR1, in `owasp.md`'s triage: Branch-Protection, Code-Review, CII-Best-Practices and the two `pip install` alerts in #897 (after 1.0); Pinned-Dependencies in `website-kit.yml` (alerts 31 to 35, since 7 December 2026) in #865 | SR1 |
 
-**Every exception lapses on 2027-03-31.** The three entries left in
-`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
-`deny.toml` has none. Of the nine there were, SR8 removed four (#823) and
+**Every exception in `osv-scanner.toml` lapses, most on 2027-03-31.** Three of the entries in
+`osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`, and
+`minimatch`'s, added on 30 December 2026, `2027-01-02` (#1910);
+`deny.toml` has one since 27 December 2026, the withdrawn `field-offset`
+0.3.6, until 3 January 2027 (#1859). Of the nine there were, SR8 removed four (#823) and
 SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
 `.gitleaksignore` holds one fingerprint, a made-up fixture on the `cpp`
-branch, with no date. What remains (#690's two, and `chrono` unless SD8's
-check replaces it) is read again at the release checkpoint and named in the
+branch, with no date. What remains (#690's two, `chrono` unless SD8's
+check replaces it, and #1859's and #1910's if they are still there) is read again at the release checkpoint and named in the
 release statement (SD7).
 
 | Exception | Where | Removed by |
 |---|---|---|
 | RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
+| `field-offset` 0.3.6, withdrawn | `deny.toml` | #1859: the update to 0.3.8, from 3 January 2027 |
+| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: the update to 11.0.25, from 2 January 2027 |
 | RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1: #896 and the check; the exception stays, its reason naming them |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |
@@ -144,7 +148,7 @@ release statement (SD7).
 | SD4 | **Where the requirement-level assessment goes** | decided | Decided by the user on 5 December 2026 (accepted as a set). A page of its own, `docs/security/asvs-5-l2.md`, one row per ASVS requirement at Level 1 or 2; `owasp.md` keeps its chapter table as the summary and links each chapter there. SSDF and the MCP Top 10 are sections of `owasp.md` | ASVS 5.0.0 has 253 requirements at Level 1 or 2: so many rows would bury `owasp.md`'s summary. #712 asks for no second document that conflicts: the summary is derived from the rows |
 | SD5 | **The threat model's form** | decided | Decided by the user on 5 December 2026 (accepted as a set). `docs/security/threat-model.md`: the security architecture first (components, data flows, trust boundaries, the inventories of item 1), then threats per trust boundary by STRIDE, then #712's ten threats each as a row pointing to the boundaries' rows. Markdown tables, no modelling tool. The MF and DL decisions stay in `ARCHITECTURE.md` and are cited, not copied. It is also #712's "Security Whitepaper": one page, not two | One maintainer keeps one page current; a tool's file is another format to keep. #712 §8: "avoid creating duplicate documents" |
 | SD6 | **What "critical or high" means, and who accepts** | decided | Decided by the user on 5 December 2026 (accepted as a set). The advisory's own severity (GHSA or CVSS), or CodeQL's `security-severity`; an "unmaintained" advisory with no known vulnerability is not high. The maintainer accepts in writing, in the release statement, each with its reach (as `osv-scanner.toml`'s reasons do), its issue and when it is looked at again | #712 asks for "documented release-risk acceptance"; ASVS V15.1.1 for documented time frames, which [SD22](#sd22-remediation-time-frames) sets |
-| SD7 | **The exceptions' dates** | decided | Decided by the user on 5 December 2026 (accepted as a set). Kept at 2027-03-31. The release checkpoint (SR15) reads every exception again whatever its date, and each still there is named in the release statement | The date is after 1.0, so the release, not the lapse, is when they are looked at anew; moving the dates earlier would fail CI on a date rather than on a decision |
+| SD7 | **The exceptions' dates** | decided | Decided by the user on 5 December 2026 (accepted as a set). Kept at 2027-03-31. The release checkpoint (SR15) reads every exception again whatever its date, and each still there is named in the release statement | Since then the maintainer agreed to two that end sooner: #1859's on 27 December and #1910's on 30 December 2026. The date is after 1.0, so the release, not the lapse, is when they are looked at anew; moving the dates earlier would fail CI on a date rather than on a decision |
 | SD8 | **`chrono` (RUSTSEC-2026-0543)** | decided | Decided by the user on 5 December 2026 (accepted as a set). An issue, as every other exception has, naming rmcp's optional `chrono` that af-mcp leaves out; and a step in the cargo-deny job that fails if `cargo tree -i chrono --target all -e all` prints anything. The exception's reason then names the check | `osv-scanner.toml`'s own rule: an exception names "the issue that removes it". The check turns "no crate enables it" from a statement into a gate |
 | SD9 | **#690 for 1.0** | decided | Decided by the user on 5 December 2026 (accepted as a set). The Linux desktop ships with #690 accepted in the release statement, after its reach is checked: whether Tauri, wry or tao call `VariantStrIter` | Upstream only: Tauri 2 builds on gtk-rs 0.18. Assurance Forge calls no `glib` API; `proc-macro-error` runs at build time only. The check is what turns "has not been checked" (#690) into a reason |
 | SD10 | **"Always allow filing" for a client named by its unauthenticated `clientInfo.name` (DL7)** | decided | Decided by the user on 5 December 2026 (accepted as a set). Kept, and recorded as a residual risk in the threat model: a process that names itself as an allowed client files under that name | Only a process of the same user holding the token reaches the link (owner-only pipe or a mode-700 folder). Such a process can already write the user's files, which SECURITY.md puts out of scope ("an already-compromised machine"). Filing does change something: a finding, a mark or a proposal is a change to the review at once, shown in the Review tab and kept in the review report when saved, with no Accept (DL8). What waits for the user is a change to the argument: a proposal is applied only when the user accepts it (DL9, RA5). So a forged name can misattribute and add review entries, which the user sees, judges and can remove, but cannot change the case. Binding the name to a binary's hash would break on every af-mcp update |
@@ -596,14 +600,27 @@ step ends with `owasp.md` brought up to date.
       generator changed and the file not made again. Undeveloped claims
       and challenges are no problem in the list: GSN v3 has them for what
       is not yet shown.
+      **Edited in Assurance Forge since 30 December 2026**, decided by the
+      user: the generator above is gone, and the saved file is the case. A
+      change is proposed there and accepted or rejected by a person
+      ([how](../testing/test-results.md#how-the-security-case-changes)). The
+      tests read the file.
       **Left, at the release checkpoint (SR15):** the evidence of
       `docs/assurance/baseline.json` looked at again and the baseline moved to
-      the release (#1503, [the pilot](../security/releases/0.5.0.md)), without
-      which the pin is refused; its evidence looked up at the release
-      (`--link <commit>`); the case made again with
-      `--pin <commit> <date>`, which gives each Solution an artifact whose
-      version is the release commit and whose date the release's (SD17),
-      and a person's review and acceptance (G1.8.5).
+      the release (#1503, [the pilot](../security/releases/0.5.0.md)); the
+      evidence moved to the release
+      (`cargo run -p af-api --example evidence_links -- <release commit>
+      --results <commit>`, the second the one that adds the release's page of
+      results, which is made after the release); each
+      Solution given an artifact whose version is the release commit and whose
+      date the release's (SD17), by a proposal in Assurance Forge, as the
+      generator's `--pin` did; no result cited of another commit than the
+      release's (`a_case_tied_to_a_release_is_tied_to_it_whole` fails on a
+      Solution left out); and a person's review and acceptance (G1.8.5).
+      Before that, the search for threats the threat model leaves out
+      (G1.1.5): for each trust boundary, a reviewer who has not read the
+      case tries to break its security goals in the code, and what was
+      tried and found is written down, for the case to open.
 - [ ] **SR15. The release checkpoint** (items 10 and 11): the
       [nightly run](../testing/nightly.md) green on the release candidate,
       ZAP among it, and `run.ps1 -BeforeRelease` with the agent passing; every
@@ -711,8 +728,8 @@ only the deployed sites; the development server's origins only in a debug
 build) and accepted WL5 as built, and accepted V4.4.1 and V12.3.3 (`ws://`
 on the loopback address, GP13) in writing (#1180). The same day af-mcp's
 log took the security event log's form with a UTC time, the pairing and
-each refusal among its events (SD13, changed). WL4, WL7 and WL10 are still
-proposed.
+each refusal among its events (SD13, changed). WL4, WL7 and WL10 were
+decided on 25 December, as built.
 
 How the web application is built and deployed was decided by the user on
 8 December 2026 (#562): **from this repository**, the deploy being the exact
@@ -778,7 +795,32 @@ removal on macOS and Linux (G1.6.14, narrowed out of G1.6.5);
 the system's webview on macOS and Linux (G1.1.3.4); connections by a dependency
 (G1.1.3.5); acceptance of SSDF's gaps (G1.5.6); a check that each Solution shows
 what its goal claims (G1.8.6); and three that wait for the release (G1.7.4,
-G1.8.4 and G1.8.5).
+G1.8.4 and G1.8.5). Later that day G1.10 was developed on the count of the ASVS
+assessment, which left eleven.
+
+On 30 and 31 December 2026 the maintainer accepted the proposals from a second
+review of the whole case. "Sufficiently" now sets a third condition: no
+vulnerability known in what ships is past its time to be fixed, unless accepted in
+writing (G1.7). Goals that said more than their evidence were narrowed, and what
+they left out was given undeveloped goals and challenges of its own.
+
+On 28 December 2026 the maintainer accepted five proposals made after four
+vulnerabilities were published on 26 and 27 December. The case had divided its
+argument by the threats already known, so what the threat model left out was
+missing from it too. Five claims were added, all undeveloped until a result
+supports them: no case file, and no link on the disk, makes the desktop application or
+af-mcp contact another computer by a lookup, but for one on the share or drive that the
+case itself or a folder the user allowed is on (G1.1.3.7); no value in a case file that is accepted stops it when the case is opened, edited, saved or exported (G1.2.16); no review
+report that is accepted causes later review work to be lost (G1.2.17); a malformed or hostile pattern or
+GSN Metamodel file does no harm (G1.2.18); and before the release each trust
+boundary is searched for threats the threat model leaves out (G1.1.5), by a reviewer
+who has not read the argument.
+
+On 29 December 2026 the maintainer added saving and exporting to G1.2.16, kept the
+words a review had changed in the contexts of G1.1.3.7 and G1.1.5, and had the top module's
+context on what is not yet established name all sixteen undeveloped claims. On
+30 December 2026 the maintainer removed that context, which repeated what the
+undeveloped marks say, and with it the test that held the two together.
 
 ### SD22. Remediation time frames
 

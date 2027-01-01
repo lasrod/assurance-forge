@@ -9,8 +9,8 @@
 //! leaves the document as it was.
 
 use af_gsn::commands::{
-    AddError, Line, Refusal, Repair, connect_child, connect_children, connect_node,
-    connect_node_as, connect_targets, remove, remove_line, repairs,
+    AddError, Line, Refusal, Repair, Target, connect_child, connect_children, connect_node,
+    connect_node_as, connect_targets, move_node, move_targets, remove, remove_line, repairs,
 };
 use af_gsn::view::{EdgeKind, View, view};
 use af_gsn::wellformed::{Rule, check};
@@ -984,4 +984,150 @@ fn w96_an_away_element_citing_what_one_under_the_parent_cites_is_refused_there()
         Refusal::AlreadyThere
     );
     assert_eq!(document, original);
+}
+
+/// Two modules. In `a`: `g`, supported by `branch`, supported by `away`, an
+/// away goal citing `h` of `b`; and `free`, an away goal citing `h`, joined
+/// to nothing. In `b`: `h`, supported by `under`; `other`, a goal of its
+/// own; and `back`, joined to `other`, an away goal citing `g`.
+fn through_modules() -> Document {
+    let away = |id: &str, cites: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" isCitation="true" citedElement="{cites}" assertionDeclaration="asCited"><name content=""/></argumentElement>"#
+        )
+    };
+    let a = [
+        element("Claim", "g", ""),
+        element("Claim", "branch", ""),
+        away("away", "h"),
+        away("free", "h"),
+        element("AssertedInference", "a1", r#" source="branch" target="g""#),
+        element(
+            "AssertedInference",
+            "a2",
+            r#" source="away" target="branch""#,
+        ),
+    ]
+    .concat();
+    let b = [
+        element("Claim", "h", ""),
+        element("Claim", "under", ""),
+        element("Claim", "other", ""),
+        away("back", "g"),
+        element("AssertedInference", "b1", r#" source="under" target="h""#),
+        element(
+            "AssertedInference",
+            "b2",
+            r#" source="back" target="other""#,
+        ),
+    ]
+    .concat();
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>{a}</argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/>{b}</argumentPackage>
+</sacm:AssuranceCasePackage>"#
+    );
+    strict(text.as_bytes()).document().clone()
+}
+
+/// Whether AF-GSN-025, a circle of support through another module, is
+/// reported.
+fn circles(document: &Document) -> bool {
+    check(document, &view(document, "en"))
+        .iter()
+        .any(|finding| finding.rule == Rule::CycleAcrossModules)
+}
+
+#[test]
+fn issue_1757_a_circle_through_another_module_is_refused_by_move_and_connect() {
+    // `other` rests on `g`, by `back`; `g` rests on `h`, by `away`, which is
+    // two below it. `other` put under `h`, or under `under`, would rest on
+    // itself: `h`, `other`, `g`, `branch`, `h`.
+    let original = through_modules();
+    assert!(!circles(&original), "setup");
+    let shown = view(&original, "en");
+    for to in ["h", "under"] {
+        let moves = move_targets(&original, &shown, "other").expect("movable");
+        let place = moves.nodes.iter().find(|place| place.node == to);
+        assert_eq!(
+            place.and_then(|place| place.refusal),
+            Some(Refusal::UnderItself),
+            "{to}"
+        );
+        let mut document = original.clone();
+        assert_eq!(
+            refused(move_node(&mut document, &shown, "other", Target::Node(to))),
+            Refusal::UnderItself,
+            "{to}"
+        );
+        let connects = connect_targets(&original, &shown, "other").expect("connectable");
+        assert_eq!(
+            target(&connects, to).refusal,
+            Some(Refusal::UnderItself),
+            "{to}"
+        );
+        assert_eq!(
+            refused(connect_node(&mut document, &shown, "other", to)),
+            Refusal::UnderItself,
+            "{to}"
+        );
+        // From the parent's side, the same.
+        let children = connect_children(&original, &shown, to).expect("takes children");
+        assert_eq!(
+            target(&children, "other").refusal,
+            Some(Refusal::UnderItself),
+            "{to}"
+        );
+        assert_eq!(
+            refused(connect_child(&mut document, &shown, to, "other", None)),
+            Refusal::UnderItself,
+            "{to}"
+        );
+        assert_eq!(document, original, "{to}");
+    }
+    // `back` itself, moved from `other` to `h`, would close it too.
+    let mut document = original.clone();
+    assert_eq!(
+        refused(move_node(
+            &mut document,
+            &shown,
+            "back",
+            Target::Node("under")
+        )),
+        Refusal::UnderItself
+    );
+    // The other way round is no circle: `h`, on which `g` rests, under
+    // `other`, which rests on `g`.
+    move_node(&mut document, &shown, "h", Target::Node("other")).expect("moved");
+    assert!(!circles(&document));
+    reads_back(&document);
+}
+
+#[test]
+fn issue_1757_a_move_does_not_choose_the_line_of_an_away_goal_joined_to_nothing() {
+    let original = through_modules();
+    let shown = view(&original, "en");
+    assert_eq!(
+        move_targets(&original, &shown, "free").err(),
+        Some(Refusal::JoinUnsaid)
+    );
+    let mut document = original.clone();
+    assert_eq!(
+        refused(move_node(&mut document, &shown, "free", Target::Node("g"))),
+        Refusal::JoinUnsaid
+    );
+    assert_eq!(document, original);
+    // Joined, its line says which, and a move keeps it.
+    connect_node_as(&mut document, &shown, "free", "g", Some(true)).expect("connected");
+    let shown = view(&document, "en");
+    move_node(&mut document, &shown, "free", Target::Node("branch")).expect("moved");
+    assert!(has_line(
+        &view(&document, "en"),
+        "branch",
+        "free",
+        EdgeKind::InContextOf
+    ));
 }

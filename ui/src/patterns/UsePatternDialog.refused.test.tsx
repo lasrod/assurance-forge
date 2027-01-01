@@ -58,3 +58,10 @@ it('is described by nothing, with no empty paragraph, while it has nothing to sa
   expect(dialog.hasAttribute('aria-describedby')).toBe(false);
   expect(dialog.querySelector('.datum-dialog-body > p')).toBeNull();
 });
+
+it('names the line it is refused for (#1770)', () => {
+  const ask = refused('pattern-use.sacm.xmi');
+  const dialog = shown({ ...ask, result: { kind: 'refused', code: 'AF-EDIT-145', line: 'G1 – S1, G2' } }, 'A line cannot be built.');
+  const said = document.getElementById(dialog.getAttribute('aria-describedby')!);
+  expect(said?.textContent).toBe('pattern-use.sacm.xmi cannot be used as a pattern. A line cannot be built. The line: G1 – S1, G2.');
+});

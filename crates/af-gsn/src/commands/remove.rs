@@ -21,7 +21,9 @@ use sacm::model::{
 };
 
 use super::named::unnamed;
-use super::{AddError, Refusal, package_of, placeholder, plain};
+use super::remove_acp::released;
+use super::{AddError, DrawnEnds, Refusal, joins_another_file, package_of, placeholder, plain};
+use crate::across::gaining_in;
 use crate::interfaces::{emptied_interfaces, interface_citations};
 use crate::view::{Code, EdgeKind, NodeKind, View, can_hold_placeholder};
 
@@ -48,6 +50,9 @@ pub struct Removal {
     /// description, which may still speak of what went (#929): said, so it
     /// is not kept unseen. In the order the removal finds them.
     pub described: Vec<String>,
+    /// The module references that stay and would stand for a goal more: one
+    /// made for an ACP that goes, which stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// What a removal made.
@@ -73,12 +78,41 @@ pub struct Removed {
 /// metadata names it (#799).
 pub fn removal(document: &Document, view: &View, id: &str) -> Result<Removal, Refusal> {
     Plan::of(document, view, id).map(|plan| Removal {
+        references: gaining_references(document, view, id, &plan),
         nodes: plan.nodes,
         acps: plan.acps,
         publications: plan.publications,
         interfaces: plan.interfaces,
         described: plan.described,
     })
+}
+
+/// The module references that `plan`, the removal of `id`, leaves standing
+/// for a goal more: one made for an ACP that goes, while the goal stays.
+fn gaining_references(document: &Document, view: &View, id: &str, plan: &Plan) -> Vec<String> {
+    let left: Vec<(String, String)> = plan
+        .acps
+        .iter()
+        .filter(|(_, claim)| !plan.nodes.contains(claim))
+        .cloned()
+        .collect();
+    if left.is_empty() {
+        return Vec::new();
+    }
+    // An interface that goes too changes which goals its module shares, so
+    // the removal is made on a copy.
+    if !plan.interfaces.is_empty() {
+        let mut made = document.clone();
+        if remove(&mut made, view, id).is_err() {
+            return Vec::new();
+        }
+        let after = crate::view::view(&made, "en");
+        let claims = left.iter().map(|(_, claim)| claim.as_str()).collect();
+        return gaining_in((document, view), (&made, &after), &claims);
+    }
+    let mut references = released(document, view, &left);
+    references.retain(|reference| !plan.nodes.contains(reference));
+    references
 }
 
 /// Removes the node `id` and what goes with it (W18 to W20), as
@@ -234,10 +268,13 @@ struct Spread<'v> {
 
 impl<'v> Spread<'v> {
     fn of(document: &Document, view: &'v View, id: &'v str) -> Self {
+        // A choice's inference holds a place as a Strategy's does (W20), so
+        // the last alternative leaves the choice and its bound, as removing
+        // its line does (W51; #1757).
         let strategies: HashSet<&str> = view
             .nodes
             .iter()
-            .filter(|node| node.kind == NodeKind::Strategy)
+            .filter(|node| matches!(node.kind, NodeKind::Strategy | NodeKind::Choice))
             .map(|node| node.id.as_str())
             .collect();
 
@@ -415,11 +452,28 @@ impl Plan {
             }
         }
         // W19: a relationship that goes takes its metaClaim links; one the
-        // diagram does not draw as an ACP would go unseen: refused.
+        // diagram does not draw as an ACP, as one that names a claim in
+        // another file, would go unseen: refused.
+        let drawn = DrawnEnds::of(view);
         for id in &relationships.deleted {
             let Some(relationship) = document.get(id.as_str()) else {
                 continue;
             };
+            // A relationship no line is drawn for, one between artifacts
+            // (E10) or with an end that cannot be placed (E7), is not
+            // listed by the removal either (#1757).
+            if !drawn.draws(id.as_str()) {
+                return Err(Refusal::Entangled);
+            }
+            if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
+                return Err(Refusal::Entangled);
+            }
+            // Nor is the source it has in another file, whose support the
+            // removal would end (#1830), nor an end in this file that none
+            // of its lines goes to.
+            if joins_another_file(relationship) || !drawn.whole(relationship) {
+                return Err(Refusal::Entangled);
+            }
             for claim in relationship.meta_claims() {
                 let drawn = view
                     .acps
@@ -522,6 +576,11 @@ impl Plan {
                 if end == ReferenceEnd::Source
                     && holder.kind().is_a(AbstractClass::AssertedRelationship)
                 {
+                    // One no line is drawn for would lose it unseen, as one
+                    // that goes would go (#1757).
+                    if !drawn.draws(holder.id().as_str()) {
+                        return Err(Refusal::Entangled);
+                    }
                     keeps_its_meaning(document, holder, &goes)?;
                     let id = holder.id().as_str().to_owned();
                     if holder.descriptions().next().is_some() && !keeping.contains(&id) {
@@ -549,6 +608,11 @@ impl Plan {
         let mut held: Vec<(ElementId, ElementId)> = Vec::new();
         for inference in &relationships.held {
             let element = document.get(inference.as_str()).ok_or(Refusal::Entangled)?;
+            // A premise in another file still supports it: it holds no
+            // place for a first one (#1830), as W37 answers its line.
+            if joins_another_file(element) || !drawn.whole(element) {
+                return Err(Refusal::Entangled);
+            }
             let package = package_of(element)?;
             held.push((element.id().clone(), package));
         }
@@ -597,7 +661,7 @@ impl Plan {
 ///
 /// [`Refusal::PremiseLineChallenged`] when a challenge that stays targets
 /// it (AF-EDIT-120), as W37 refuses a challenged line (AF-EDIT-038); [`Refusal::Entangled`] when anything else that
-/// stays refers to it, it has a `metaClaim`, or it is declared other than
+/// stays refers to it, it has a `metaClaim`, in this file or another, or it is declared other than
 /// asserted, abstract or cited (AF-EDIT-015).
 fn keeps_its_meaning(
     document: &Document,
@@ -615,7 +679,10 @@ fn keeps_its_meaning(
     {
         return Err(Refusal::PremiseLineChallenged);
     }
-    if !referrers.is_empty() || !relationship.meta_claims().is_empty() {
+    if !referrers.is_empty()
+        || !relationship.meta_claims().is_empty()
+        || !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty()
+    {
         return Err(Refusal::Entangled);
     }
     if !plain(relationship) {

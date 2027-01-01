@@ -7,7 +7,7 @@
 // web link's does (`AgentSide`): what the core answers or refuses is real.
 
 import type { AgentFiled, AgentNeed, AgentSaved, ReviewAsk } from '../../../crates/af-api/bindings/api';
-import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentsLink, AgentsPairing } from './Core';
+import type { AgentAnswer, AgentFile, Agents, AgentServer, AgentTool, AgentToolDone, AgentToolRefusal, AgentsLink, AgentsPairing } from './Core';
 import type { WorkerAgents } from './webAgents';
 
 /** What the core answered a scripted agent's call: its answer, or its refusal's code and arguments. */
@@ -63,6 +63,8 @@ declare global {
     __assuranceForgeAgentsDelays?: { set?: number; withdrawAlways?: number };
     /** Set before the page loads: af-mcp as the desktop has it, or null for none; a Windows install's when unset. */
     __assuranceForgeAgentsServer?: AgentServer | null;
+    /** The link takes no cap on an agent's findings while it is set (#1922). */
+    __assuranceForgeAgentsCapRefused?: boolean;
     /** The files the page asked the shell to open (DI11), in order. */
     __assuranceForgeAgentsOpened?: AgentFile[];
     /** The AI tools as the shell finds them (#1619), set before the page loads or changed by the test; three not connected when unset. */
@@ -71,8 +73,8 @@ declare global {
     __assuranceForgeAgentToolsAsked?: string[];
     /** The shell cannot say how the tools are set up. */
     __assuranceForgeAgentToolsUnread?: boolean;
-    /** The code the shell refuses the next change with. */
-    __assuranceForgeAgentToolsRefuse?: string;
+    /** What the shell refuses the next change with. */
+    __assuranceForgeAgentToolsRefuse?: AgentToolRefusal;
     /** Set before the page loads: the shell could not open a file. */
     __assuranceForgeAgentsOpenFails?: boolean;
   }
@@ -85,23 +87,36 @@ function fakeTools(): AgentTool[] {
   const desktop = String.raw`${home}\AppData\Roaming\Claude\claude_desktop_config.json`;
   const codex = String.raw`${home}\.codex\config.toml`;
   return [
-    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: null, more: [] },
-    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: null, more: [] },
-    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: null, more: [] },
+    { tool: 'claudeDesktop', state: 'notConnected', settings: desktop, copy: `${desktop}.before-assurance-forge-1`, runs, entry: 'none', more: [] },
+    { tool: 'claudeCode', state: 'notConnected', settings: String.raw`${home}\.claude.json`, copy: null, runs, entry: 'none', more: [] },
+    { tool: 'codex', state: 'notConnected', settings: codex, copy: `${codex}.before-assurance-forge-1`, runs, entry: 'none', more: [] },
   ];
 }
 
 /** `what` recorded, and `tool` changed as the shell would, unless the test has it refused. */
-function changeTool(what: string, tool: AgentTool['tool'], change: (found: AgentTool) => AgentTool) {
+function changeTool(what: string, tool: AgentTool['tool'], change: (found: AgentTool) => AgentTool): AgentToolDone {
+  const set = (to: typeof change) => {
+    window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? to(each) : each));
+  };
+  const copy = (window.__assuranceForgeAgentTools ?? fakeTools()).find((each) => each.tool === tool)?.copy ?? null;
   (window.__assuranceForgeAgentToolsAsked ??= []).push(what);
   const refuse = window.__assuranceForgeAgentToolsRefuse;
   if (refuse) {
     window.__assuranceForgeAgentToolsRefuse = undefined;
-    // As Tauri rejects: with the command's own text.
+    // The old entry is gone then, and the new one is not there.
+    if (refuse.code === 'agent-tool-lost') set(gone);
+    // As Tauri rejects: with what the command answered.
     throw refuse;
   }
-  window.__assuranceForgeAgentTools = (window.__assuranceForgeAgentTools ?? fakeTools()).map((each) => (each.tool === tool ? change(each) : each));
+  set(change);
+  return { copy };
 }
+
+/** `found` with no entry of ours: Claude Code's file is only read, and no entry of its goes at the next. */
+const gone = ({ tool, settings, runs }: AgentTool): AgentTool => {
+  const copy = settings && tool !== 'claudeCode' ? `${settings}.before-assurance-forge-2` : null;
+  return { tool, settings, copy, runs, entry: 'none', more: [], state: 'notConnected' };
+};
 
 /** The stand-in, answering a scripted agent's calls on `core`, the core's worker, when it is given. */
 export function fakeAgents(core?: WorkerAgents): AgentsLink {
@@ -126,7 +141,7 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
   const client = (name: string) => {
     let found = state.clients.find((each) => each.name === name);
     if (!found) {
-      found = { name, title: null, reads: false, files: false, library: false, requests: [] };
+      found = { name, title: null, reads: false, files: false, saves: false, citedFiles: false, library: false, requests: [] };
       state.clients.push(found);
     }
     found.title = titles.get(name) ?? null;
@@ -220,14 +235,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
         if (window.__assuranceForgeAgentToolsUnread) throw new Error('unread');
         return structuredClone((window.__assuranceForgeAgentTools ??= fakeTools()));
       },
-      connect: async (tool, seen) => {
+      connect: async (tool, seen) =>
         changeTool(`connect ${tool} ${seen ?? '-'}`, tool, (found) =>
-          found.state === 'package' ? { ...found, also: null, entry: null } : { tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
-        );
-      },
-      disconnect: async (tool, seen) => {
-        changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, (found) => ({ tool, settings: found.settings, copy: found.copy, runs: found.runs, entry: null, more: [], state: 'notConnected' }));
-      },
+          found.state === 'package' ? { ...found, also: null, entry: 'none' } : { tool, settings: found.settings, copy: null, runs: found.runs, entry: 'ours', more: [], state: 'connected', args: [] },
+        ),
+      disconnect: async (tool, seen) => changeTool(`disconnect ${tool} ${seen ?? '-'}`, tool, gone),
     },
     set: async (on, always) => {
       await slow('set');
@@ -250,9 +262,11 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     answer: async (id, answer, library) => {
       const ask = state.asks.find((each) => each.id === id);
       if (!ask) throw new Error('AF-MCP-011');
-      answers.set(id, answer);
       libraries.set(id, library);
-      state.asks = state.asks.filter((each) => each.id !== id);
+      // As the grants take it: any answer but for the session is for the client's others that wait too (#1735).
+      const answered = state.asks.filter((each) => each.id === id || (answer !== 'once' && each.client === ask.client && each.need === ask.need));
+      for (const each of answered) answers.set(each.id, answer);
+      state.asks = state.asks.filter((each) => !answered.includes(each));
       const asked = client(ask.client);
       if (answer !== 'notNow') {
         if (ask.need === 'read') {
@@ -260,6 +274,8 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
           // As the grants take it: only a reading allowed shares the library.
           if (library) asked.library = true;
         } else if (ask.need === 'file') asked.files = true;
+        else if (ask.need === 'save') asked.saves = true;
+        else if (ask.need === 'citedFiles') asked.citedFiles = true;
       }
       if (answer === 'always' && ask.need === 'file' && !state.always.includes(ask.client)) state.always.push(ask.client);
       return copy();
@@ -291,10 +307,8 @@ export function fakeAgents(core?: WorkerAgents): AgentsLink {
     tellPatterns: async (patterns) => {
       await core?.tellPatterns(patterns);
     },
-    setChallenges: async (setting) => {
-      await core?.setChallenges(setting);
-    },
     setFindingsCap: async (cap) => {
+      if (window.__assuranceForgeAgentsCapRefused) throw new Error('refused');
       findingsCap = cap;
       // As the core's grants: a question whose client filed fewer than the
       // raised cap is answered by it, and goes.

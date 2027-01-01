@@ -6,7 +6,7 @@ use af_api::Core;
 use af_api::contract::{
     AssessGuideline, EditResult, ElementKind, OpenResult, Overview, OverviewCounts,
     OverviewElement, OverviewGap, OverviewIncomplete, OverviewReview, ProblemSeverity,
-    ProblemSource, ReviewResult, TextField,
+    ProblemSource, ReviewOpened, ReviewResult, ReviewWrite, TextField,
 };
 use af_layout::Style;
 
@@ -62,6 +62,42 @@ fn passes(profile: &str) -> Vec<(String, String)> {
         .iter()
         .map(|pass| (pass.id.clone(), pass.guideline_ids[0].clone()))
         .collect()
+}
+
+/// Each guideline of `profile`, in its order.
+fn guidelines(profile: &str) -> Vec<String> {
+    let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+    catalogue
+        .review_profiles
+        .iter()
+        .find(|each| each.id == profile)
+        .unwrap_or_else(|| panic!("no {profile}"))
+        .guideline_ids
+        .clone()
+}
+
+fn assessed(guideline: &str, code: &str) -> AssessGuideline {
+    let stopped = code == "cannot_judge";
+    AssessGuideline {
+        guideline: guideline.to_owned(),
+        code: code.to_owned(),
+        package: stopped.then(|| "DIRECT_CONTEXT".to_owned()),
+        reason: stopped.then(|| "Missing context.".to_owned()),
+    }
+}
+
+/// Assesses `node` by each guideline of `profile` but `left`, finding nothing.
+fn assess_but(core: &mut Core, node: &str, profile: &str, left: &[&str]) {
+    let rest: Vec<_> = guidelines(profile)
+        .iter()
+        .filter(|id| !left.contains(&id.as_str()))
+        .map(|id| assessed(id, "no_finding"))
+        .collect();
+    done(core.assess(node, &rest, None, AT + 1.0));
+}
+
+fn standing(core: &mut Core, node: &str) -> Option<OverviewReview> {
+    element(core, node).review
 }
 
 #[test]
@@ -139,37 +175,154 @@ fn a_gap_nobody_decided_on_is_incomplete() {
 }
 
 #[test]
-fn an_element_is_reviewed_once_every_pass_has_filed_and_stays_so() {
+fn an_element_is_reviewed_once_every_guideline_is_assessed_until_it_changes() {
     let mut core = opened(EXAMPLE);
     let node = id(&core, "G3");
     let passes = passes("claim_review");
     assert!(passes.len() > 1, "setup");
-    done(core.file_finding(&node, &[passes[0].1.clone()], "Vague.", None, None, AT));
+    done(core.mark_nothing_found(&node, Some(&passes[0].0), None, AT));
     let part = element(&mut core, &node);
     assert_eq!(part.review, Some(OverviewReview::Partly));
-    assert_eq!(part.findings, 1);
     for (pass, _) in &passes[1..] {
         done(core.mark_nothing_found(&node, Some(pass), None, AT + 1.0));
     }
-    assert_eq!(
-        element(&mut core, &node).review,
-        Some(OverviewReview::Reviewed)
-    );
+    let whole = element(&mut core, &node);
+    assert_eq!(whole.review, Some(OverviewReview::Reviewed));
+    assert!(!whole.changed);
     let counts = overview(&mut core).counts;
     assert_eq!((counts.reviewed, counts.partly, counts.never), (1, 0, 53));
-    // The review's finding is a finding, not a warning too.
-    assert_eq!((counts.findings, counts.warnings), (1, 0));
 
-    // Resolved, it is still a review; changed, it is reviewed and changed.
-    done(core.resolve_finding("F1", None, None, AT + 2.0));
+    // Changed, what was assessed is of the element as it was (PK10).
     assert!(matches!(
         core.set_text(&node, TextField::Statement, "Another claim."),
         EditResult::Applied { .. }
     ));
     let after = element(&mut core, &node);
-    assert_eq!(after.review, Some(OverviewReview::Reviewed));
+    assert_eq!(after.review, Some(OverviewReview::Partly));
     assert!(after.changed);
-    assert_eq!(after.findings, 0);
+}
+
+/// #1942: the other guidelines of its pass are still to assess.
+#[test]
+fn a_finding_stands_for_its_own_guideline_not_for_its_pass() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let passes = passes("claim_review");
+    let (_, cited) = &passes[0];
+    done(core.file_finding(&node, std::slice::from_ref(cited), "Vague.", None, None, AT));
+    for (other, _) in &passes[1..] {
+        done(core.mark_nothing_found(&node, Some(other), None, AT + 1.0));
+    }
+    let part = element(&mut core, &node);
+    assert_eq!(
+        (part.review, part.findings),
+        (Some(OverviewReview::Partly), 1)
+    );
+    // The review's finding is a finding, not a warning too.
+    let counts = overview(&mut core).counts;
+    assert_eq!((counts.findings, counts.warnings), (1, 0));
+
+    // The rest of the pass assessed, it is whole.
+    assess_but(&mut core, &node, "claim_review", &[cited]);
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+}
+
+/// #1942: once resolved, a finding assesses nothing, its own guideline
+/// neither (PK10).
+#[test]
+fn a_resolved_finding_completes_no_pass() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let passes = passes("claim_review");
+    let (pass, cited) = &passes[0];
+    done(core.file_finding(&node, std::slice::from_ref(cited), "Vague.", None, None, AT));
+    done(core.resolve_finding("F1", None, None, Some("Reworded."), AT));
+    for (other, _) in &passes[1..] {
+        done(core.mark_nothing_found(&node, Some(other), None, AT + 1.0));
+    }
+    let part = element(&mut core, &node);
+    let partly = Some(OverviewReview::Partly);
+    assert_eq!((part.review, part.findings), (partly, 0));
+    assess_but(&mut core, &node, "claim_review", &[cited]);
+    assert_eq!(standing(&mut core, &node), partly);
+    done(core.mark_nothing_found(&node, Some(pass), None, AT + 2.0));
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+}
+
+/// #1942: what could not be judged is not judged by an edit.
+#[test]
+fn an_edit_never_makes_an_element_reviewed() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    let first = guidelines("claim_review")[0].clone();
+    assess_but(&mut core, &node, "claim_review", &[&first]);
+    done(core.assess(&node, &[assessed(&first, "cannot_judge")], None, AT));
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Partly));
+    assert!(matches!(
+        core.set_text(&node, TextField::Statement, "Another claim."),
+        EditResult::Applied { .. }
+    ));
+    let after = element(&mut core, &node);
+    assert_eq!(after.review, Some(OverviewReview::Partly));
+    assert!(after.changed);
+    // Nor by judging that one now: the others were judged of the old text.
+    done(core.assess(&node, &[assessed(&first, "no_finding")], None, AT + 1.0));
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Partly));
+}
+
+/// #1942: as marks are, guidelines judged one by one are of the text they were
+/// judged on, and judged again they make the element reviewed again.
+#[test]
+fn an_element_judged_guideline_by_guideline_is_partly_reviewed_once_changed() {
+    let mut core = opened(EXAMPLE);
+    let node = id(&core, "G3");
+    assess_but(&mut core, &node, "claim_review", &[]);
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+    assert!(matches!(
+        core.set_text(&node, TextField::Statement, "Another claim."),
+        EditResult::Applied { .. }
+    ));
+    let after = element(&mut core, &node);
+    assert_eq!(after.review, Some(OverviewReview::Partly));
+    assert!(after.changed);
+    assess_but(&mut core, &node, "claim_review", &[]);
+    assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+}
+
+/// A report from before SCCG 0.12: a finding citing guidelines of two passes
+/// stands for each it cites and no other, whichever pass it was saved in.
+#[test]
+fn an_older_finding_of_several_guidelines_stands_for_each_of_them() {
+    let first = passes("claim_review");
+    let [(pass, one), (other, two), ..] = first.as_slice() else {
+        panic!("setup: {first:?}");
+    };
+    let third = guidelines("claim_review")
+        .into_iter()
+        .find(|id| id != one && id != two)
+        .unwrap_or_else(|| panic!("setup"));
+    for saved in [pass, other] {
+        let mut core = opened(EXAMPLE);
+        let node = id(&core, "G3");
+        done(core.file_finding(&node, std::slice::from_ref(one), "Vague.", None, None, AT));
+        let written = core.write_review(EXAMPLE, AT);
+        let ReviewWrite::Written { json, .. } = written else {
+            panic!("setup: {written:?}");
+        };
+        let mut report: serde_json::Value =
+            serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+        let finding = &mut report["findings"][0];
+        assert_eq!(finding["pass"], serde_json::json!(pass), "setup");
+        finding["guidelines"] = serde_json::json!([one, two]);
+        finding["pass"] = serde_json::json!(saved);
+        let mut core = opened(EXAMPLE);
+        let read = core.open_review(report.to_string().as_bytes(), AT);
+        assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+        assess_but(&mut core, &node, "claim_review", &[one, two, &third]);
+        assert_eq!(standing(&mut core, &node), Some(OverviewReview::Partly));
+        done(core.assess(&node, &[assessed(&third, "no_finding")], None, AT + 2.0));
+        assert_eq!(standing(&mut core, &node), Some(OverviewReview::Reviewed));
+    }
 }
 
 #[test]
@@ -188,8 +341,7 @@ fn an_element_assessed_guideline_by_guideline_is_reviewed_unless_one_was_not_jud
         guideline: guideline.clone(),
         code: code.to_owned(),
         package: (code == "cannot_judge").then(|| "DIRECT_CONTEXT".to_owned()),
-        package_state: (code == "cannot_judge").then(|| "partial".to_owned()),
-        reason: None,
+        reason: (code == "cannot_judge").then(|| "Missing context.".to_owned()),
     };
     done(core.assess(&node, &[asked(&ids[0], "no_finding")], None, AT));
     let one = element(&mut core, &node);
@@ -248,7 +400,6 @@ fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assess
             guideline: id.clone(),
             code: "no_finding".to_owned(),
             package: None,
-            package_state: None,
             reason: None,
         })
         .collect();
@@ -257,6 +408,112 @@ fn an_open_challenge_assesses_its_guideline_where_the_rest_of_the_pass_is_assess
         element(&mut core, &node).review,
         Some(OverviewReview::Reviewed)
     );
+}
+
+/// An assumption with an open finding for SU.1, made a justification: the
+/// finding is open still, and stands for no guideline of what it is now
+/// (PK10).
+#[test]
+fn a_finding_of_another_role_assesses_nothing_and_is_counted_as_open() {
+    let path = format!(
+        "{}/../../testdata/sacm/contract.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(text.matches(r#""assumed""#).count(), 1, "setup");
+    let made = text.replace(r#""assumed""#, r#""axiomatic""#);
+    let open = |text: &str| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        core
+    };
+    for (now, profile, reviewed) in [
+        (&text, "assumption_review", OverviewReview::Reviewed),
+        (&made, "justification_review", OverviewReview::Partly),
+    ] {
+        let mut core = open(&text);
+        let su1 = ["SU.1".to_owned()];
+        done(core.file_finding("VA1", &su1, "Not when tired.", None, None, AT));
+        let written = core.write_review("contract.sacm.xmi", AT);
+        let ReviewWrite::Written { json, .. } = written else {
+            panic!("setup: {written:?}");
+        };
+        let mut core = open(now);
+        let read = core.open_review(json.as_bytes(), AT);
+        assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+        let catalogue = af_sccg::built_in().unwrap_or_else(|error| panic!("{error:?}"));
+        let profile = catalogue
+            .review_profiles
+            .iter()
+            .find(|each| each.id == profile)
+            .unwrap_or_else(|| panic!("no {profile}"));
+        assert!(profile.review_passes.is_empty(), "setup: one pass");
+        let (own, rest): (Vec<_>, Vec<_>) = (profile.guideline_ids.iter())
+            .map(|id| AssessGuideline {
+                guideline: id.clone(),
+                code: "no_finding".to_owned(),
+                package: None,
+                reason: None,
+            })
+            .partition(|each| each.guideline == "SU.1");
+        assert_eq!(own.len(), 1, "setup");
+        done(core.assess("VA1", &rest, None, AT + 1.0));
+        let after = element(&mut core, "VA1");
+        assert_eq!((after.review, after.findings), (Some(reviewed), 1));
+        if reviewed == OverviewReview::Partly {
+            done(core.assess("VA1", &own, None, AT + 2.0));
+            let after = element(&mut core, "VA1");
+            let whole = Some(OverviewReview::Reviewed);
+            assert_eq!((after.review, after.findings), (whole, 1));
+        }
+    }
+}
+
+/// #1942: a finding on what the node is now does not carry the one filed
+/// while it was an assumption: SU.1 is still to assess.
+#[test]
+fn a_new_finding_does_not_complete_the_pass_of_one_of_another_role() {
+    let path = format!(
+        "{}/../../testdata/sacm/contract.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    let open = |text: &str| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        core
+    };
+    let mut core = open(&text);
+    done(core.file_finding("VA1", &["SU.1".to_owned()], "Not so.", None, None, AT));
+    let written = core.write_review("contract.sacm.xmi", AT);
+    let ReviewWrite::Written { json, .. } = written else {
+        panic!("setup: {written:?}");
+    };
+    let mut core = open(&text.replace(r#""assumed""#, r#""axiomatic""#));
+    let read = core.open_review(json.as_bytes(), AT);
+    assert!(matches!(read, ReviewOpened::Opened { .. }), "{read:?}");
+    let other = guidelines("justification_review")
+        .into_iter()
+        .find(|id| id != "SU.1")
+        .unwrap_or_else(|| panic!("setup"));
+    done(core.file_finding(
+        "VA1",
+        std::slice::from_ref(&other),
+        "Vague.",
+        None,
+        None,
+        AT,
+    ));
+    assess_but(&mut core, "VA1", "justification_review", &["SU.1", &other]);
+    let part = element(&mut core, "VA1");
+    assert_eq!(
+        (part.review, part.findings),
+        (Some(OverviewReview::Partly), 2)
+    );
+    done(core.assess("VA1", &[assessed("SU.1", "no_finding")], None, AT + 2.0));
+    assert_eq!(standing(&mut core, "VA1"), Some(OverviewReview::Reviewed));
 }
 
 #[test]
@@ -391,6 +648,36 @@ fn an_answer_that_is_challenged_in_turn_answers_nothing() {
     assert_eq!(unanswered(&mut core), after);
 }
 
+/// Two that challenge each other answer neither, and one of them answers
+/// a third all the same.
+#[test]
+fn one_of_a_circle_answers_a_challenge_outside_it() {
+    let path = format!(
+        "{}/../../testdata/sacm/defeat.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{error}"));
+    let counter = |id: &str, from: &str, to: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{from}" target="{to}" isCounter="true"><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let circle = counter("Q1", "CG2", "CG3") + &counter("Q2", "CG3", "CG2");
+    let third = counter("Q3", "CG2", "CG1");
+    for (more, waits) in [(circle.clone(), true), (circle + &third, false)] {
+        let text = text
+            .replace(r#"source="CG1" target="G2""#, r#"source="CG1" target="G6""#)
+            .replace(
+                "<!-- A defeated challenge",
+                &format!("{more}<!-- A defeated challenge"),
+            );
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(text.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "{opened:?}");
+        assert_eq!(unanswered(&mut core).contains(&"CG1".to_owned()), waits);
+    }
+}
+
 #[test]
 fn a_challenge_of_a_line_marked_defeated_is_settled() {
     let mut core = opened("challenges.sacm.xmi");
@@ -467,5 +754,5 @@ fn an_acps_description_is_counted_with_the_nodes() {
     ));
     let described = element(&mut core, "ACP1");
     assert_eq!(described.findings, 1);
-    assert_ne!(described.review, Some(OverviewReview::Never));
+    assert_eq!(described.review, Some(OverviewReview::Partly));
 }

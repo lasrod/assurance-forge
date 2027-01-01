@@ -9,6 +9,7 @@
 // File a finding has no form: its first field searches the guidelines, where
 // Enter would file, and its problem is prose, where Enter begins a line.
 
+import { composing } from './composing';
 import type { ComponentPropsWithRef, RefObject } from 'react';
 
 type Props = Omit<ComponentPropsWithRef<'form'>, 'onSubmit' | 'noValidate' | 'action'> & {
@@ -35,7 +36,7 @@ export function DialogForm({ action, missing = false, onDone, children, ...rest 
       }}
       // From a field of several lines, where Enter begins a line.
       onKeyDown={(event) => {
-        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || event.nativeEvent.isComposing) return;
+        if (event.key !== 'Enter' || !(event.ctrlKey || event.metaKey) || composing(event.nativeEvent)) return;
         event.preventDefault();
         done();
       }}

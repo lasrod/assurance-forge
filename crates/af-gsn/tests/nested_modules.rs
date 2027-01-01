@@ -11,9 +11,10 @@
 use af_gsn::ElementKind;
 use af_gsn::commands::{
     AcpKind, AddError, Challenged, Line, Refusal, Target, TextSet, add, add_acp, add_away,
-    add_contract_module, add_in, add_module, add_module_inside, add_module_reference, away_choices,
-    challenge, choices, contract_participants, module_removal, move_challenge, remove_module,
-    rename_module,
+    add_away_linked, add_contract_module, add_in, add_module, add_module_inside,
+    add_module_reference, away_choices, away_choices_linked, challenge, choices, connect_children,
+    contract_participants, module_removal, move_challenge, public_plan, remove, remove_module,
+    rename_module, set_public_in,
 };
 use af_gsn::view::{
     self, has_argument_view, holds_argument, holds_modules, module_identifier, of_package, view,
@@ -147,6 +148,21 @@ fn away_elements_and_references_read_through_contained_modules() {
         module_identifier(&document, "pkg_system").as_deref(),
         Some("System")
     );
+}
+
+#[test]
+fn v16_a_reference_to_a_module_of_modules_stands_for_what_its_own_interface_publishes() {
+    // The system's interface promotes the braking goal alone (W107, GSN v3
+    // §1:4.6.5). The vehicle goal is published by the interface of the
+    // module inside, which is not the system's (V16: "the goals its
+    // interface publishes").
+    let document = sample(NESTED);
+    let whole = view(&document, "en");
+    assert!(node(&whole, "G1").public, "setup: published further in");
+    let stands_for = |module: &str| view::referenced_goals(&document, &whole, module);
+    assert_eq!(stands_for("pkg_system"), ["BG1"]);
+    assert_eq!(stands_for("pkg_vehicle"), ["G1"]);
+    assert_eq!(stands_for("pkg_braking"), ["BG1"]);
 }
 
 #[test]
@@ -472,13 +488,30 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
     let braking = listed("pkg_braking");
     assert_eq!(braking.elements, ["BG1"]);
     assert!(braking.interface);
-    assert_eq!(listed("pkg_vehicle").elements, ["G1"]);
+    // G1 is published by Vehicle's interface alone: the system's, which is
+    // what Operations sees, does not promote it (#1755).
+    let vehicle = listed("pkg_vehicle");
+    assert!(vehicle.elements.is_empty() && vehicle.interface);
+    // Promoted in the system (W107), it is offered, and Add Away takes it.
+    let mut promoted = document.clone();
+    set_public_in(&mut promoted, &shown, "G1", true, Some("pkg_system")).expect("promoted");
+    let after = view(&promoted, "en");
+    let choices = away_choices(&promoted, &after, "OG1");
+    let vehicle = choices
+        .modules
+        .iter()
+        .find(|module| module.package == "pkg_vehicle")
+        .expect("listed");
+    assert_eq!(vehicle.elements, ["G1"]);
+    add_away(&mut promoted, &after, "OG1", ElementKind::Goal, "G1", false).expect("cited");
+    assert!(withheld(&promoted).is_empty());
+    reads_back(&promoted);
     // The module of modules holds no element of its own; it is listed, for a
     // module reference may name it (R27).
     let system = listed("pkg_system");
     assert!(system.elements.is_empty());
     assert!(system.holds_modules);
-    assert!(system.referable);
+    assert!(system.reference.refusal.is_none());
     // From inside one of its modules it is one that holds the parent's, so
     // a module reference does not name it (AF-EDIT-076, §1:4.3.7).
     let inside = away_choices(&document, &shown, "G1");
@@ -487,7 +520,7 @@ fn the_away_dialog_lists_contained_modules_each_by_itself() {
         .iter()
         .find(|module| module.package == "pkg_system")
         .expect("listed");
-    assert!(!system.referable);
+    assert!(!system.reference.refusal.is_none());
     let mut document = document.clone();
     let before = document.clone();
     assert_eq!(
@@ -595,4 +628,306 @@ fn a_challenge_in_a_mixed_package_is_moved_but_none_is_added() {
         .collect();
     assert_eq!(targets, vec!["SG1".to_owned()]);
     reads_back(&document);
+}
+
+// ===== #1755: what only a module inside publishes =====
+
+/// The fixture with `more` in the operations module, and the system's
+/// module `Middle`, with no interface, around Vehicle when `middle`.
+fn nested_with(more: &str, middle: bool) -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/{NESTED}",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let mut text = std::fs::read_to_string(path).expect("setup: the sample");
+    let mut replace = |from: &str, to: &str| {
+        assert_eq!(text.matches(from).count(), 1, "setup: {from}");
+        text = text.replace(from, to);
+    };
+    let operations = r#"<argumentPackage xmi:id="pkg_operations">
+    <name content="Operations" />"#;
+    replace(operations, &format!("{operations}{more}"));
+    if middle {
+        let vehicle = r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_vehicle">"#;
+        replace(
+            vehicle,
+            &format!(
+                r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_middle"><name content="Middle"/>{vehicle}"#
+            ),
+        );
+        let braking = r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="pkg_braking">"#;
+        replace(braking, &format!("</argumentElement>{braking}"));
+    }
+    strict(text.as_bytes()).into_document()
+}
+
+fn citing(id: &str, cited: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" isCitation="true" citedElement="{cited}" assertionDeclaration="asCited"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="i_{id}" source="{id}" target="OG1"><name content="i_{id}"/></argumentElement>"#
+    )
+}
+
+/// The away elements AF-GSN-016 reports, each with the module it names.
+fn withheld(document: &Document) -> Vec<(String, Option<String>)> {
+    let whole = view(document, "en");
+    wellformed::check(document, &whole)
+        .into_iter()
+        .filter(|finding| finding.rule == wellformed::Rule::AwayNotPublished)
+        .map(|finding| {
+            (
+                finding.nodes[0].clone(),
+                wellformed::unpublished_module(document, &whole, &finding),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn v16_a_module_with_no_interface_stands_for_nothing_only_a_module_in_it_publishes() {
+    // Middle has no interface, and the system around it has one: what
+    // Middle's reference stands for is what the system's publishes of it.
+    // Vehicle's interface, inside it, is not Middle's.
+    let mut document = nested_with("", true);
+    let stands_for = |document: &Document, module: &str| -> Vec<String> {
+        view::referenced_goals(document, &view(document, "en"), module)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(stands_for(&document, "pkg_vehicle"), ["G1"]);
+    assert!(stands_for(&document, "pkg_middle").is_empty());
+    // Promoted as far as the system, it is one of its goals.
+    let whole = view(&document, "en");
+    set_public_in(&mut document, &whole, "G1", true, Some("pkg_system")).expect("promoted");
+    assert_eq!(stands_for(&document, "pkg_middle"), ["G1"]);
+    assert_eq!(stands_for(&document, "pkg_system"), ["G1", "BG1"]);
+}
+
+#[test]
+fn af_gsn_016_what_only_a_module_inside_publishes_is_not_cited_from_outside_the_outer_one() {
+    // Vehicle's interface publishes G1 and the system's, around it, does
+    // not promote it: from Operations only the system's is directly visible
+    // (GSN v3 §2:9.6.7). BG1 is promoted. In Braking, inside the system,
+    // Vehicle's own interface is what is seen.
+    let mut document = nested_with(
+        &[
+            citing("out_G1", "G1"),
+            citing("out_BG1", "BG1"),
+            citing("through", "api_G1"),
+        ]
+        .concat(),
+        false,
+    );
+    let whole = view(&document, "en");
+    assert_eq!(
+        withheld(&document),
+        [("out_G1".to_owned(), Some("System".to_owned()))]
+    );
+    assert_eq!(wellformed::unpublished(&document, &whole), ["out_G1"]);
+    // A file that cites it opens, is drawn and is written as it was: the
+    // warning is all there is.
+    reads_back(&document);
+    let away = node(&whole, "out_G1");
+    assert_eq!(away.kind, view::NodeKind::Goal);
+    assert_eq!(away.away.as_ref().expect("away").cites, "G1");
+    assert!(
+        !whole
+            .findings
+            .iter()
+            .any(|finding| finding.element == "out_G1" || finding.element == "i_out_G1")
+            && !whole.unplaced.iter().any(|item| item.id == "out_G1")
+    );
+    // W60: nor is one offered or added there.
+    let offered = |document: &Document, parent: &str| -> Vec<String> {
+        away_choices(document, &view(document, "en"), parent)
+            .modules
+            .into_iter()
+            .find(|module| module.package == "pkg_vehicle")
+            .map(|module| module.elements)
+            .unwrap_or_default()
+    };
+    assert!(offered(&document, "OG1").is_empty());
+    assert_eq!(
+        refused(add_away(
+            &mut document,
+            &whole,
+            "OG1",
+            ElementKind::Goal,
+            "G1",
+            false
+        )),
+        Refusal::AwayNotPublished
+    );
+    let children = connect_children(&document, &whole, "OG1").expect("takes children");
+    let connected = children
+        .nodes
+        .iter()
+        .find(|target| target.node == "G1")
+        .expect("listed");
+    assert_eq!(connected.refusal, Some(Refusal::AwayNotPublished));
+    // Promoted, it is cited there.
+    set_public_in(&mut document, &whole, "G1", true, Some("pkg_system")).expect("promoted");
+    assert!(withheld(&document).is_empty());
+    assert_eq!(offered(&document, "OG1"), ["G1"]);
+}
+
+#[test]
+fn mx16_a_promotion_names_what_the_outer_modules_first_interface_narrows() {
+    // Without the system's interface, Operations cites what Vehicle's
+    // publishes. Promoting BG1 gives the system one, which does not publish
+    // G1: the away goal citing it is named, as AF-GSN-016 then reports it.
+    let mut document = nested_with(&citing("out_G1", "G1"), false);
+    let whole = view(&document, "en");
+    remove(&mut document, &whole, "OG2").expect("removed");
+    let whole = view(&document, "en");
+    set_public_in(&mut document, &whole, "BG1", false, Some("pkg_system")).expect("cleared");
+    sacm::edit::apply(&mut document, sacm::edit::DeleteElement::new("api_system"))
+        .expect("setup: the interface taken out");
+    assert!(withheld(&document).is_empty(), "setup");
+    let whole = view(&document, "en");
+    let plan = public_plan(&document, &whole, "BG1", true, Some("pkg_system"))
+        .expect("allowed")
+        .expect("a change");
+    let narrowings = plan.narrowings(&document, &whole);
+    assert_eq!(narrowings.len(), 1);
+    assert_eq!(narrowings[0].package, "pkg_system");
+    assert_eq!(narrowings[0].affected, ["out_G1"]);
+    set_public_in(&mut document, &whole, "BG1", true, Some("pkg_system")).expect("promoted");
+    assert_eq!(withheld(&document).len(), 1);
+}
+
+#[test]
+fn w107_ending_a_promotion_names_what_then_cites_what_is_not_public() {
+    // R4: `out_BG1`, in a module outside the system, cites BG1 itself,
+    // which the system's interface promotes. Once it no longer does, or
+    // Braking publishes it no longer, AF-GSN-016 reports it.
+    for module in ["pkg_system", "pkg_braking"] {
+        // OG2, which cites through the system's interface, would refuse it.
+        let mut document = nested_with(&citing("out_BG1", "BG1"), false);
+        let whole = view(&document, "en");
+        remove(&mut document, &whole, "OG2").expect("removed");
+        let whole = view(&document, "en");
+        let mut said = public_plan(&document, &whole, "BG1", false, Some(module))
+            .expect("allowed")
+            .expect("a change")
+            .unpublishes(&document, &whole);
+        assert!(said.contains(&"out_BG1".to_owned()), "{module}: {said:?}");
+        let before = withheld(&document);
+        set_public_in(&mut document, &whole, "BG1", false, Some(module)).expect("cleared");
+        let mut new: Vec<String> = withheld(&document)
+            .into_iter()
+            .filter(|each| !before.contains(each))
+            .map(|(node, _)| node)
+            .collect();
+        new.sort();
+        said.sort();
+        assert_eq!(said, new, "{module}");
+    }
+}
+
+#[test]
+fn af_gsn_016_a_linked_files_outer_module_says_what_is_cited_of_it() {
+    // SF4: another file is outside every module of the linked one, so the
+    // system's interface says what is cited, not Vehicle's inside it.
+    let linked_file = sample(NESTED);
+    let linked_view = view(&linked_file, "en");
+    let mut linked = view::Linked::default();
+    linked.read(NESTED, &linked_file, &linked_view);
+    let away = |id: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:Claim" xmi:id="away_{id}" isCitation="true" assertionDeclaration="asCited"><name content=""/><citedElement href="{NESTED}#{id}"/></argumentElement>"#
+        )
+    };
+    let document = strict(
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p"><name content="P"/><argumentElement xmi:type="sacm:Claim" xmi:id="g"/>{}{}{}</argumentPackage></sacm:AssuranceCasePackage>"#,
+            away("G1"),
+            away("BG1"),
+            away("api_G1"),
+        )
+        .as_bytes(),
+    )
+    .into_document();
+    let drawn = view::view_linked(&document, "en", &linked);
+    let found: Vec<_> = wellformed::check(&document, &drawn)
+        .into_iter()
+        .filter(|finding| finding.rule == wellformed::Rule::AwayNotPublished)
+        .collect();
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].nodes, ["away_G1"]);
+    assert_eq!(
+        wellformed::unpublished_module(&document, &drawn, &found[0]).as_deref(),
+        Some("System")
+    );
+    // Nor is it offered to cite (AF-EDIT-073).
+    let offered = away_choices_linked(&document, &drawn, &linked, "g");
+    let vehicle = offered
+        .modules
+        .iter()
+        .find(|module| module.package == format!("{NESTED}#pkg_vehicle"))
+        .expect("listed");
+    assert!(vehicle.elements.is_empty());
+}
+
+#[test]
+fn w72_a_contract_cites_the_participant_chosen_when_two_publish_the_same_goal() {
+    // BG1 is published by Braking's interface and, promoted, by the
+    // system's (W107). A contract of the two cites the one chosen (#1771).
+    let mut document = sample(NESTED);
+    let contract = add_contract_module(&mut document, "Brakes", &["pkg_system", "pkg_braking"])
+        .expect("made")
+        .element;
+    let shown = view(&document, "en");
+    let offered = away_choices(&document, &shown, &contract).modules;
+    for module in ["pkg_system", "pkg_braking"] {
+        assert!(
+            offered
+                .iter()
+                .any(|each| each.package == module && each.elements.contains(&"BG1".to_owned())),
+            "{module}: {offered:?}"
+        );
+    }
+    let cited = |module: Option<&str>| {
+        let mut made = document.clone();
+        let added = add_away_linked(
+            &mut made,
+            &shown,
+            &view::Linked::default(),
+            &contract,
+            ElementKind::Goal,
+            "BG1",
+            false,
+            module,
+        )?;
+        reads_back(&made);
+        let citation = made
+            .get(&added.element)
+            .and_then(|away| away.cited_element());
+        Ok::<_, AddError>(citation.expect("cites").as_str().to_owned())
+    };
+    assert_eq!(cited(Some("pkg_system")).expect("added"), "api_system_BG1");
+    assert_eq!(cited(Some("pkg_braking")).expect("added"), "api_BG1");
+    // None named: the first that publishes it, as before.
+    assert_eq!(cited(None).expect("added"), "api_system_BG1");
+    // One that takes no part does not publish it there.
+    assert_eq!(
+        refused(cited(Some("pkg_vehicle"))),
+        Refusal::NotAParticipant
+    );
+    // Outside a contract module the element itself is cited, whatever is named.
+    let mut made = document.clone();
+    let added = add_away_linked(
+        &mut made,
+        &shown,
+        &view::Linked::default(),
+        "OG1",
+        ElementKind::Goal,
+        "BG1",
+        false,
+        Some("pkg_vehicle"),
+    )
+    .expect("promoted");
+    let away = made.get(&added.element).expect("held");
+    assert_eq!(away.cited_element().expect("cites").as_str(), "BG1");
 }

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button, Dialog, ExternalLink, Section } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { siteUpdate } from './useSiteUpdate';
@@ -106,6 +106,7 @@ export function WhatsNewDialog({
   onClose: () => void;
 }) {
   const [read, setRead] = useState<Read>({ kind: 'reading' });
+  const text = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open || read.kind === 'read') return;
     let current = true;
@@ -131,6 +132,7 @@ export function WhatsNewDialog({
       title={t('whatsNewTitle')}
       className="af-whats-new-dialog"
       open={open}
+      initialFocus={text}
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
@@ -142,7 +144,10 @@ export function WhatsNewDialog({
     >
       {/* Drawn only while open, so that it opens again as it first did. */}
       {open && (
-        <div className="af-whats-new" data-testid="whats-new">
+        // The focus starts in the text, which scrolls between the title and
+        // Close: a key scrolls it at once, and in Safari, where a press gives
+        // a button no focus, after a press in it too (#1848).
+        <div ref={text} className="af-whats-new" role="group" aria-label={t('whatsNewTitle')} tabIndex={-1} data-testid="whats-new">
           {/* One region for both, so a changelog that does not come is said. */}
           <div role="status">
             {read.kind === 'reading' && <p className="datum-meta">{t('whatsNewReading')}</p>}

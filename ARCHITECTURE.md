@@ -71,6 +71,9 @@ flowchart LR
     xwasm --> export
     api --> problems[af-problems<br/>the problem list]
     api --> gsn[af-gsn<br/>GSN view of SACM, well-formedness]
+    api --> find[af-find<br/>find in a case]
+    find --> gsn
+    find --> terms
     api --> terms[af-terms<br/>glossary, texts, term uses, term edits]
     api --> registers[af-registers<br/>evidence register, locations]
     api --> sccg[af-sccg<br/>SCCG catalogue, roles, pre-checks]
@@ -111,6 +114,7 @@ a shell too: the agent's, with no interface.
 | [`af-weblink`](docs/architecture/crates.md#af-weblink) | Web addresses in a case's text |
 | [`af-problems`](docs/architecture/crates.md#af-problems) | The problem list, from every check |
 | [`af-registers`](docs/architecture/crates.md#af-registers) | The registers: evidence, and the claims it supports |
+| [`af-find`](docs/architecture/crates.md#af-find) | Find in a case: what matches, in which order, and why |
 | [`af-changes`](docs/architecture/crates.md#af-changes) | What a change to the product affects: the change file, and the evidence to look at again |
 | [`af-sccg`](docs/architecture/crates.md#af-sccg) | The Safety Case Core Guidelines catalogue and its pre-checks |
 | [`af-review`](docs/architecture/crates.md#af-review) | Findings, proposals, review packets and reports |
@@ -123,7 +127,7 @@ a shell too: the agent's, with no interface.
 | [`af-wasm`](docs/architecture/crates.md#af-wasm) | The browser shell: `af-api` as WebAssembly |
 | [`af-export-wasm`](docs/architecture/crates.md#af-export-wasm) | The browser's export, loaded when first used |
 | [`af-mcp`](docs/architecture/crates.md#af-mcp) | The MCP server the user's agent launches |
-| [`af-files`](docs/architecture/crates.md#af-files) | A file written whole or not at all |
+| [`af-files`](docs/architecture/crates.md#af-files) | A file written whole or not at all, and where a path leads |
 | [`af-connect`](docs/architecture/crates.md#af-connect) | The user's AI tools set up to start af-mcp |
 | [`af-window`](docs/architecture/crates.md#af-window) | The window both desktop programs open, and what it may reach |
 | [`af-connect-app`](docs/architecture/crates.md#af-connect-app) | Assurance Forge Connect: the AI tools set up for a user of the web application |
@@ -181,6 +185,7 @@ The code cites a decision by its code, such as DL6.
 | [Review packets](docs/architecture/review-packets.md) | What a reviewer, or an agent, is given for one node | PK1 to PK9 |
 | [The Review tab as one list](docs/architecture/review-tab.md) | How the Review tab lists what is to be done | RT1 to RT10 |
 | [The menu bar](docs/architecture/menu-bar.md) | What each menu holds, and where the diagram's keys are listed | MB1 to MB9 |
+| [Find](docs/architecture/find.md) | What a search of a case finds, in which order, and what it says when it finds nothing | FN1 to FN16 |
 | [Review reports](docs/architecture/review-reports.md) | The file a review is saved in | RR1 to RR12 |
 | [Saving what an agent's work changed](docs/architecture/agent-save.md) | How an agent learns what is saved, and how it saves | SG1 to SG10 |
 | [Agents over MCP on a file](docs/architecture/agents-on-a-file.md) | af-mcp on a case file, in the folders allowed it | MF1 to MF27 |
@@ -200,7 +205,7 @@ The code cites a decision by its code, such as DL6.
 | Each part of the interface imports only what stands below it: DATUM through `ui/src/design/`, the core through `ui/src/core/`. | The lint rule `af/boundaries` ([the boundaries](docs/architecture/boundaries.md)) |
 | Layout decisions are made in `af-layout`. The interface draws the render model and does not place, size or route anything. | Review |
 | No `unsafe`. | `unsafe_code = "forbid"` in the workspace lints |
-| The desktop's webview never leaves the application's page. A navigation to another origin and every new window are refused (`af-desktop`'s `guard`); the page reaches the system's browser only through the shell's two commands, `open_address` for an address the open case holds and `open_product_address` for one on the product's fixed list or of the exact shape of the changelog's links (#1577) (CS9, CS11, CS12 of the [clickable solutions plan](docs/roadmap/clickable-solutions.md), #1081). | `guard`'s tests, `crates/af-desktop/tests/address.rs`, and the **Desktop configuration** job, which refuses a main window Tauri would make from the configuration (`create` not false); that `main_window` attaches the guard is held by review and was checked once in the running desktop over WebView2 CDP (#1081) |
+| The desktop's webview never leaves the application's page. A navigation to another origin and every new window are refused (`af-desktop`'s `guard`); the page reaches the system's browser only through the shell's two commands, `open_address` for an address the open case holds and `open_product_address` for one on the product's fixed list or among the links of the changelog built in (#1577, #1741) (CS9, CS11, CS12 of the [clickable solutions plan](docs/roadmap/clickable-solutions.md), #1081). | `guard`'s tests, `crates/af-desktop/tests/address.rs`, and the **Desktop configuration** job, which refuses a main window Tauri would make from the configuration (`create` not false); that `main_window` attaches the guard is held by review and was checked once in the running desktop over WebView2 CDP (#1081) |
 | The core sends codes and arguments, never sentences. The frontend translates. | Partly: `crates/af-agent/tests/meanings.rs` and the interface's word tests; the rest by review ([what a reviewer must check](docs/architecture/boundaries.md#what-a-reviewer-must-check)) |
 
 ## What is deliberately absent

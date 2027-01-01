@@ -78,7 +78,7 @@ impl Core {
         };
         let language = match language {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -115,10 +115,12 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        match open
-            .session
-            .declare_parameter(token, definition, new_package_name)
-        {
+        match open.session.declare_parameter(
+            token,
+            definition,
+            new_package_name,
+            Some(&self.language),
+        ) {
             Ok((declared, record)) => self.changed(&record, Some(declared.term)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
             Err(commands::AddError::Edit(error)) => not_made(&error),
@@ -128,12 +130,16 @@ impl Core {
     /// What Use pattern… asks of the pattern file whose text is `text`
     /// (W80, W81; TP11), its texts in the interface language: `Form`, or
     /// `Refused` with `AF-EDIT-094` for a text that is not a pattern file
-    /// read strictly, and `AF-EDIT-095` to `AF-EDIT-100` for a pattern no
-    /// use can be made of. Nothing need be open.
+    /// read strictly, and `AF-EDIT-095` to `AF-EDIT-100` or `AF-EDIT-145`
+    /// for a pattern no use can be made of. Nothing need be open.
     pub fn pattern_form(&self, text: &str) -> contract::PatternFormResult {
         let refused = |code: &str| contract::PatternFormResult::Refused {
             code: code.to_owned(),
+            line: None,
         };
+        if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+            return refused(commands::Refusal::PatternLines.code());
+        }
         let Ok(read) = xmi::read(
             text.as_bytes(),
             &ReadOptions::default().with_mode(Mode::Strict),
@@ -144,7 +150,10 @@ impl Core {
             Ok(form) => contract::PatternFormResult::Form {
                 form: Box::new(convert::pattern_form(form)),
             },
-            Err(refusal) => refused(refusal.code()),
+            Err(refusal) => contract::PatternFormResult::Refused {
+                code: refusal.code().to_owned(),
+                line: convert::unbuilt_line(read.document(), self.reads()),
+            },
         }
     }
 
@@ -157,6 +166,7 @@ impl Core {
     pub fn instantiate_form(&self, id: &str) -> contract::InstantiateFormResult {
         let refused = |code: &str| contract::InstantiateFormResult::Refused {
             code: code.to_owned(),
+            line: None,
         };
         let Some(open) = self.open.as_ref() else {
             return refused(NOTHING_OPEN);
@@ -175,7 +185,10 @@ impl Core {
                 goal,
                 form: Box::new(convert::pattern_form(form)),
             },
-            Err(refusal) => refused(refusal.code()),
+            Err(refusal) => contract::InstantiateFormResult::Refused {
+                code: refusal.code().to_owned(),
+                line: convert::unbuilt_line(&pattern, &open.reads),
+            },
         }
     }
 
@@ -184,12 +197,20 @@ impl Core {
     /// interface language, its problem list as it would be opened, why Use
     /// pattern… would refuse it, and a digest of its content as a copy
     /// compares it (TP14). `Refused` with `AF-EDIT-094` for a text that is
-    /// not a pattern file read strictly. Nothing need be open, and nothing
+    /// not a pattern file read strictly, and `AF-EDIT-146` for one of more
+    /// lines than a file is opened with. Nothing need be open, and nothing
     /// open changes.
     pub fn pattern_summary(&self, text: &str) -> contract::PatternSummaryResult {
+        use af_gsn::pattern::PatternTopic;
         let not_a_pattern = || contract::PatternSummaryResult::Refused {
             code: commands::Refusal::NotAPattern.code().to_owned(),
         };
+        let too_many = || contract::PatternSummaryResult::Refused {
+            code: commands::Refusal::PatternLines.code().to_owned(),
+        };
+        if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+            return too_many();
+        }
         let Ok(output) = xmi::read(
             text.as_bytes(),
             &ReadOptions::default().with_mode(Mode::Strict),
@@ -198,15 +219,18 @@ impl Core {
         };
         let read = output.diagnostics().to_vec();
         let document = output.into_document();
+        if af_gsn::lines::too_many(&document) {
+            return too_many();
+        }
         let Some(file) = af_gsn::pattern::pattern(&document, &self.language) else {
             return not_a_pattern();
         };
         let view = view::view(&document, &self.language);
         let listed = af_problems::problems(&read, &document, &view);
         let list = problem_list(listed, &document, &view, 0, &af_review::Review::new());
-        let intent = file
-            .text(af_gsn::pattern::PatternTopic::Intent)
-            .map(str::to_owned);
+        let intent = file.text(PatternTopic::Intent).map(str::to_owned);
+        let applicability = file.text(PatternTopic::Applicability).map(str::to_owned);
+        let consequences = file.text(PatternTopic::Consequences).map(str::to_owned);
         let language_of = |topic| af_gsn::pattern::topic_language(&document, topic, &self.language);
         contract::PatternSummaryResult::Summary {
             summary: Box::new(contract::PatternSummary {
@@ -214,8 +238,12 @@ impl Core {
                 identifier: file.identifier,
                 version: file.version,
                 intent,
-                name_language: language_of(af_gsn::pattern::PatternTopic::Name),
-                intent_language: language_of(af_gsn::pattern::PatternTopic::Intent),
+                applicability,
+                consequences,
+                name_language: language_of(PatternTopic::Name),
+                intent_language: language_of(PatternTopic::Intent),
+                applicability_language: language_of(PatternTopic::Applicability),
+                consequences_language: language_of(PatternTopic::Consequences),
                 problems: list.problems,
                 counts: list.counts,
                 unusable: commands::pattern_form(&document, &self.language)

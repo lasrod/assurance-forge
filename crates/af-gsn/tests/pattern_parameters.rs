@@ -142,7 +142,7 @@ fn of(document: &Document, rule: PatternRule) -> Vec<PatternFinding> {
 }
 
 fn declare(document: &mut Document, token: &str, definition: &str) -> String {
-    declare_parameter(document, token, definition, "Glossary")
+    declare_parameter(document, token, definition, "Glossary", None)
         .expect("declared")
         .term
 }
@@ -288,8 +288,14 @@ fn af_gsn_027_a_token_no_parameter_declares_is_repaired_by_declaring_it() {
         }]
     );
     // The repair: one batch, which makes the glossary and the term.
-    let made = declare_parameter(&mut document, "{item}", "An item of the list.", "Glossary")
-        .expect("declared");
+    let made = declare_parameter(
+        &mut document,
+        "{item}",
+        "An item of the list.",
+        "Glossary",
+        None,
+    )
+    .expect("declared");
     assert!(of(&document, PatternRule::UndeclaredToken).is_empty());
     assert_eq!(found(&document), []);
     let read = round_trip(&document);
@@ -708,7 +714,7 @@ fn a_case_is_not_checked_and_declares_nothing() {
         Some(Refusal::ParameterPatternOnly)
     );
     assert!(matches!(
-        declare_parameter(&mut document, "{system}", "", "Glossary"),
+        declare_parameter(&mut document, "{system}", "", "Glossary", None),
         Err(AddError::Refused(Refusal::ParameterPatternOnly))
     ));
     assert_eq!(written(&document), before);
@@ -724,6 +730,7 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         af_terms::edit::Place {
             package: None,
             new_package_name: "Glossary",
+            new_package_language: None,
         },
         "",
         "{plain}",
@@ -748,7 +755,7 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
         );
         assert!(
             matches!(
-                declare_parameter(&mut document, token, "", "Glossary"),
+                declare_parameter(&mut document, token, "", "Glossary", None),
                 Err(AddError::Refused(found)) if found == refusal
             ),
             "{token}"
@@ -778,4 +785,30 @@ fn w79_refuses_what_is_not_one_token_and_a_token_written_already() {
             refusal: Some(Refusal::TokenTaken)
         }]
     );
+}
+
+/// #1770: a token only a line's description uses is a text's: undeclared, it
+/// is said so, by the line's relationship; declared, it is used.
+#[test]
+fn issue_1770_a_token_in_a_lines_description_is_a_use() {
+    let mut document = sample("pattern-use.sacm.xmi");
+    let before = found(&document);
+    sacm::edit::apply(
+        &mut document,
+        sacm::edit::CreateDescription::new("I1", sacm::model::LangString::new("By {basis}.")),
+    )
+    .expect("set");
+    let undeclared = of(&document, PatternRule::UndeclaredToken);
+    assert_eq!(undeclared.len(), 1);
+    assert_eq!(undeclared[0].elements, ["I1"]);
+    assert_eq!(
+        undeclared[0].argument,
+        Some(("token", "{basis}".to_owned()))
+    );
+    declare(
+        &mut document,
+        "{basis}",
+        "How the list is known to be whole.",
+    );
+    assert_eq!(found(&document), before);
 }

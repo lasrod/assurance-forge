@@ -234,6 +234,8 @@ const call = (page: Page, tool: string, args: Record<string, unknown> = {}) =>
 
 /** What the agent suggests of the report named, from what `change_impact` gave it. */
 async function suggest(page: Page, name: string, verdict: string, reason: string) {
+  // Choosing a file starts an asynchronous read. The agent can ask once it is open.
+  await expect(group(page, 'What changed: Design baseline 4.3')).toBeAttached();
   const read = await call(page, 'change_impact');
   expect(read.code).toBeNull();
   const report = (read.answer as { reports: { report: string; name: string; question?: string }[] }).reports.find((each) => each.name.includes(name))!;
@@ -267,10 +269,16 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(suggestion).toContainText('Section 4 examines the supplies');
   for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: theme });
+    // Switching the system theme on an open overview starts CSS transitions.
+    // Check each theme's final colours, including the selected segment.
+    await page.getByTestId('overview').evaluate(async (overview) => {
+      const transitions = overview.getAnimations({ subtree: true }).filter((animation) => animation instanceof CSSTransition);
+      await Promise.allSettled(transitions.map((animation) => animation.finished));
+    });
     await page.addScriptTag({ path: AXE });
     const found = await page.evaluate(async () => {
-      const { axe } = window as unknown as { axe: { run: (on: string) => Promise<{ violations: { id: string }[] }> } };
-      return (await axe.run('[data-testid="overview"]')).violations.map((each) => each.id);
+      const axe = (window as unknown as { axe: { run: (on: string) => Promise<{ violations: { id: string; nodes: { html: string }[] }[] }> } }).axe;
+      return (await axe.run('[data-testid="overview"]')).violations.map((each) => `${each.id}: ${each.nodes.map((node) => node.html).join(' ')}`);
     });
     expect(found).toEqual([]);
   }
@@ -282,7 +290,7 @@ test('an agent suggests a decision, which decides nothing until the person accep
   await expect(report).toContainText('Still valid');
   await expect(suggestion).toHaveCount(0);
   await expect(again).toContainText('Suggested by Claude Code');
-  await expect(again).toContainText(/Accepted \d/);
+  await expect(again).toContainText(/Accepted by Rin, \d/);
   await expect(again).toContainText('13 goals rest on those not settled');
   // Taken back, it waits again.
   await again.getByRole('button', { name: 'Take Back Decision' }).click();
@@ -419,4 +427,20 @@ test('nor in a list shown whole, which scrolls by itself (#1552)', async ({ page
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   expect(await places()).toEqual(was);
   await expect(reason).toBeFocused();
+});
+
+test('an unnamed report is identified by its artifact and citing Solutions, including after a decision', async ({ page }) => {
+  const sample = fileURLToPath(new URL('../../testdata/sacm/assurance-forge-braking-example.sacm.xmi', import.meta.url));
+  const xml = readFileSync(sample, 'utf8').replace('<name lang="en" content="Fault injection test report FIT-07" />', '<name />');
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: 'unnamed.sacm', mimeType: 'application/xml', buffer: Buffer.from(xml) });
+  await expect.poll(async () => (await hook(page))?.revision).toBe(1);
+  await change(page);
+  const again = group(page, 'Evidence to look at again');
+  const report = again.getByRole('button', { name: /ART_FIT/ });
+  await expect(report).toContainText('Cited by Sn1, Sn4');
+  await report.click();
+  await again.getByRole('button', { name: 'Needs an update' }).click();
+  await expect(report).toContainText('Needs an update');
+  await expect(page.getByTestId('status')).toContainText('ART_FIT: Needs an update.');
 });

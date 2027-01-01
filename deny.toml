@@ -10,12 +10,20 @@ all-features = true
 # check. An unmaintained or unsound crate fails it when a crate of the
 # workspace depends on it directly ("workspace"); deeper in the tree,
 # osv-scanner reports them (osv-scanner.toml). An exception names its
-# advisory, why it does not reach Assurance Forge, and the issue that tracks it.
+# advisory or the version withdrawn, why it does not reach Assurance Forge, and
+# the issue that tracks it. One that is no longer needed fails the check.
 version = 2
 yanked = "deny"
 unmaintained = "workspace"
 unsound = "workspace"
-ignore = []
+unused-ignored-advisory = "deny"
+ignore = [
+    # Taken out with the update to 0.3.8, which is a week old (DE1) on
+    # 3 January 2027 at 20:13 UTC; sooner if an advisory names it.
+    # It silences the withdrawal alone: a vulnerability advisory still fails
+    # here, and one that says "unsound" fails osv-scanner.
+    { crate = "field-offset@0.3.6", reason = "yanked on 27 December 2026 for a use-after-free safe code could reach. Linux desktop only, through Tauri's GTK 3: gtk uses it only to bind a widget template's children, never through the faulty function, and no crate here that uses gtk does that. #1859" },
+]
 
 [licenses]
 version = 2

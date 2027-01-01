@@ -12,7 +12,7 @@ import type { ThemeChoice, Language, MessageKey } from '../i18n/messages';
 import { BUILD, buildLabel, type BuildName } from './build';
 import { MESSAGES } from '../i18n/messages';
 import { AgentIcon, ExternalLink, MenuBar as DatumMenuBar, MenuBarMenu, MenuItem, MenuSection, MenuSeparator, Popover, StatusBarButton, Submenu } from '../design';
-import { newCaseShortcut as newCaseKey, openShortcut, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
+import { findNextShortcut, findPreviousShortcut, findShortcut, newCaseShortcut as newCaseKey, openShortcut, type FindCommand, redoShortcut, saveAsShortcut, saveShortcut, undoShortcut } from './shortcuts';
 
 export interface PanelChoice {
   id: string;
@@ -65,6 +65,8 @@ interface MenuBarProps {
   history: { canUndo: boolean; canRedo: boolean } | null;
   onUndo: () => void;
   onRedo: () => void;
+  /** Edit ▸ Find…, Next Result, Previous Result and Back (#1918); null while nothing is open. */
+  find: { hasResults: boolean; hasPlace: boolean; onCommand: (command: FindCommand) => void; onBack: () => void } | null;
   /** Review ▸ Your name for reviews… (RT10, MB3): the name what the user files and decides is recorded under. */
   onReviewerName: () => void;
   /** What the views of the centre add to the menus (docs/roadmap/interface-views.md, IV6), such as Review ▸ Open Change File… (#1489); `reason` says why one cannot be chosen now. */
@@ -100,6 +102,8 @@ interface MenuBarProps {
   /** View ▸ Development mode (DL18): what is for developing the review, such as the review packet, is shown only while it is on. */
   development: boolean;
   onDevelopmentChange: (on: boolean) => void;
+  hideRecent: boolean;
+  onHideRecentChange: (on: boolean) => void;
   /** View ▸ Draw shared elements once (#996): a shared leaf drawn once, with a line from each node that uses it, rather than under each. */
   sharedOnce: boolean;
   onSharedOnceChange: (on: boolean) => void;
@@ -259,6 +263,7 @@ function Menus({
   history,
   onUndo,
   onRedo,
+  find,
   onReviewerName,
   onExample,
   onShortcuts,
@@ -273,6 +278,8 @@ function Menus({
   onAgents,
   development,
   onDevelopmentChange,
+  hideRecent,
+  onHideRecentChange,
   sharedOnce,
   onSharedOnceChange,
   centre,
@@ -322,7 +329,7 @@ function Menus({
             ))}
           </Submenu>
         ) : (
-          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t('noRecent')}>
+          <MenuItem mnemonic={mnemonic('openRecent')} id="recent" unavailable reason={t(hideRecent ? 'recentHidden' : 'noRecent')}>
             {t('openRecent')}
           </MenuItem>
         )}
@@ -412,6 +419,19 @@ function Menus({
           onAction={onRedo}
         >
           {t('redo')}
+        </MenuItem>
+        <MenuSeparator />
+        <MenuItem mnemonic={mnemonic('findMenu')} id="find" shortcut={findShortcut()} textValue={t('findMenu')} unavailable={!find} reason={find ? undefined : t('findNoCase')} onAction={() => find?.onCommand('find')}>
+          {t('findMenu')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findNext')} id="find-next" shortcut={findNextShortcut()} textValue={t('findNext')} unavailable={!find?.hasResults} reason={t(find ? 'findNoResults' : 'findNoCase')} onAction={() => find?.onCommand('next')}>
+          {t('findNext')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findPrevious')} id="find-previous" shortcut={findPreviousShortcut()} textValue={t('findPrevious')} unavailable={!find?.hasResults} reason={t(find ? 'findNoResults' : 'findNoCase')} onAction={() => find?.onCommand('previous')}>
+          {t('findPrevious')}
+        </MenuItem>
+        <MenuItem mnemonic={mnemonic('findBack')} id="find-back" unavailable={!find?.hasPlace} reason={t(find ? 'findBackNone' : 'findNoCase')} onAction={() => find?.onBack()}>
+          {t('findBack')}
         </MenuItem>
       </MenuBarMenu>
       <MenuBarMenu id="element" label={t('menuElement')} mnemonic={mnemonic('menuElement')} onOpenChange={element?.onOpenChange} onAction={element ? (id) => element.onAction(String(id)) : undefined}>
@@ -548,6 +568,14 @@ function Menus({
           onSelectionChange={(on) => onDevelopmentChange(on.includes('development'))}
         >
           <MenuItem mnemonic={mnemonic('developmentMode')} id="development">{t('developmentMode')}</MenuItem>
+        </MenuSection>
+        <MenuSection
+          label={t('hideRecent')}
+          selection="multiple"
+          selected={hideRecent ? ['hideRecent'] : []}
+          onSelectionChange={(on) => onHideRecentChange(on.includes('hideRecent'))}
+        >
+          <MenuItem mnemonic={mnemonic('hideRecent')} id="hideRecent">{t('hideRecent')}</MenuItem>
         </MenuSection>
         <Submenu id="appearance" label={t('appearance')} mnemonic={mnemonic('appearance')}>
           <Submenu id="theme" label={t('theme')} mnemonic={mnemonic('theme')}>

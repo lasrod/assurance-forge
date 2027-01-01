@@ -9,7 +9,7 @@
 //!   otherwise, by the pass's mark that it found nothing (PK7), which stays
 //!   the shorthand for `no_finding`.
 //! - `cannot_judge`: recorded with the data package that stopped it and
-//!   that package's availability state, so a person can tell missing data
+//!   a specific reason, so a person can tell missing data
 //!   from a clean result.
 //!
 //! A pass is completed when each of its guidelines is assessed, and clean
@@ -17,7 +17,7 @@
 //! assessment is stale when its node changes, as a mark is, and a stale one
 //! assesses nothing.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_gsn::view::Node;
 use af_sccg::{role, roles};
@@ -32,11 +32,11 @@ use crate::{
 /// `finding`, which is recorded by filing the finding. The code is the
 /// argument.
 pub const ASSESSMENT_CODE_UNKNOWN: &str = "AF-REVIEW-068";
-/// `cannot_judge` without the package that stopped it and its state, or a
-/// package or state given with another code. The guideline is the argument.
+/// `cannot_judge` without the package that stopped it and a reason, or a
+/// package or reason given with another code. The guideline is the argument.
 pub const CANNOT_JUDGE_PACKAGE: &str = "AF-REVIEW-069";
-/// A package the catalogue does not publish, or a state it does not name:
-/// the package and the state are the arguments.
+/// A package outside the profile’s supporting packages:
+/// the package is the argument.
 pub const PACKAGE_UNKNOWN: &str = "AF-REVIEW-070";
 /// The guideline has an open finding on the node, which is its assessment:
 /// the guideline and the finding's id are the arguments.
@@ -80,12 +80,13 @@ impl Code {
 }
 
 /// What stopped a `cannot_judge`: the data package, by the catalogue's id,
-/// its availability state, and, if the reviewer gave one, why.
+/// the reason and, only in legacy reports, a state.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CannotJudge {
     pub package: String,
-    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -114,6 +115,11 @@ pub struct Assessment {
     /// for a person's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The packet it was judged from (#1834): the number of one of the
+    /// review's snapshots; `None` for a person's, and for one filed before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// One guideline to assess, as asked: the code by SCCG's word, checked by
@@ -124,9 +130,7 @@ pub struct Assess {
     pub code: String,
     /// For `cannot_judge`: the package that stopped it.
     pub package: Option<String>,
-    /// For `cannot_judge`: that package's availability state.
-    pub state: Option<String>,
-    /// For `cannot_judge`, optional: why.
+    /// For `cannot_judge`, why.
     pub reason: Option<String>,
 }
 
@@ -164,6 +168,10 @@ pub struct PassCoverage {
     pub pass: Option<String>,
     /// In the pass's order.
     pub guidelines: Vec<Covered>,
+    /// The numbers of the packets its guidelines were judged from (#1834):
+    /// of the mark and the assessments that count, not of an open finding,
+    /// which stays from review to review.
+    pub packets: BTreeSet<u32>,
 }
 
 impl PassCoverage {
@@ -225,8 +233,8 @@ impl Review {
     /// refused with (unknown, retired, not in the node's profile),
     /// `AF-REVIEW-073` for one given twice, `AF-REVIEW-068` for a code an
     /// assessment does not record, `AF-REVIEW-069` for a `cannot_judge`
-    /// without its package and state or another code with them,
-    /// `AF-REVIEW-070` for a package or state the catalogue does not name,
+    /// without its package and reason or another code with them,
+    /// `AF-REVIEW-070` for a package outside the profile’s supporting data,
     /// and `AF-REVIEW-071` for a guideline an open finding of the node
     /// cites.
     pub fn assess_by(
@@ -250,6 +258,23 @@ impl Review {
         self.drop_superseded(case, node);
         self.revision += 1;
         Ok(())
+    }
+
+    /// Whether [`Review::assess_by`] would take `asked` on `node`, refused
+    /// with the same code if not, assessing nothing: for what is filed with
+    /// a node's findings, all or none (#1924).
+    ///
+    /// # Errors
+    ///
+    /// As [`Review::assess_by`].
+    pub fn may_assess_by(
+        &self,
+        case: Case<'_>,
+        node: &str,
+        asked: &[Assess],
+    ) -> Result<(), Refusal> {
+        self.assessed(case, node, asked, None, None, 0.0)
+            .map(|_| ())
     }
 
     /// Drops what was filed of `node` as it was, in each pass reviewed
@@ -288,6 +313,19 @@ impl Review {
                 || !again(each.pass.as_deref())
                 || assessment_state_now(case, &now, each) == State::Current
         });
+    }
+
+    /// The guidelines of `node` that an open finding is the assessment of
+    /// ([`Review::coverage`]): [`Review::assess_by`] refuses each.
+    pub fn found_of(&self, case: Case<'_>, node: &str) -> HashSet<String> {
+        let Some(at_node) = case.node(node) else {
+            return HashSet::new();
+        };
+        let now = NodeNow::of(case, at_node, role(case.view, at_node));
+        (self.findings.iter())
+            .filter(|finding| finding.node == node && finding.is_open_in(case.view))
+            .flat_map(|finding| judged_by(&now, finding).cloned())
+            .collect()
     }
 
     /// The passes assessed one guideline at a time that no mark is on, each
@@ -330,6 +368,7 @@ impl Review {
         if asked.is_empty() {
             return Err(Refusal::new(NOTHING_ASSESSED, Vec::new()));
         }
+        let now = NodeNow::of(case, at_node, role(case.view, at_node));
         let mut made: Vec<Assessment> = Vec::with_capacity(asked.len());
         for each in asked {
             let (_, pass) = checked(case, at_node, std::slice::from_ref(&each.guideline))?;
@@ -339,28 +378,19 @@ impl Review {
             let code = Code::read(each.code.trim())
                 .ok_or_else(|| Refusal::new(ASSESSMENT_CODE_UNKNOWN, vec![each.code.clone()]))?;
             let package = text(each.package.as_deref());
-            let state = text(each.state.as_deref());
-            let cannot_judge = match (code, package, state) {
-                (Code::CannotJudge, Some(package), Some(state)) => {
+            let reason = text(each.reason.as_deref());
+            let cannot_judge = match (code, package, reason) {
+                (Code::CannotJudge, Some(package), Some(reason)) => {
                     let package = package.trim().to_owned();
-                    let state = state.trim().to_owned();
-                    let known_package = case
-                        .catalogue
-                        .data_packages
-                        .iter()
-                        .any(|known| known.id == package);
-                    let known_state = case
-                        .catalogue
-                        .availability_states
-                        .iter()
-                        .any(|known| known.id == state);
-                    if !known_package || !known_state {
-                        return Err(Refusal::new(PACKAGE_UNKNOWN, vec![package, state]));
+                    let profile = af_sccg::role(case.view, at_node)
+                        .and_then(|role| af_sccg::profile_of(case.catalogue, role));
+                    if !profile.is_some_and(|profile| profile.supports(case.catalogue, &package)) {
+                        return Err(Refusal::new(PACKAGE_UNKNOWN, vec![package]));
                     }
                     Some(CannotJudge {
                         package,
-                        state,
-                        reason: text(each.reason.as_deref()).map(|reason| reason.trim().to_owned()),
+                        state: None,
+                        reason: Some(reason.trim().to_owned()),
                     })
                 }
                 (Code::CannotJudge, _, _) => {
@@ -369,7 +399,7 @@ impl Review {
                         vec![each.guideline.clone()],
                     ));
                 }
-                (_, None, None) if text(each.reason.as_deref()).is_none() => None,
+                (_, None, None) if each.reason.is_none() && each.package.is_none() => None,
                 _ => {
                     return Err(Refusal::new(
                         CANNOT_JUDGE_PACKAGE,
@@ -379,7 +409,7 @@ impl Review {
             };
             if let Some(open) = self.findings.iter().find(|finding| {
                 finding.node == node
-                    && finding.guidelines.contains(&each.guideline)
+                    && judged_by(&now, finding).any(|id| *id == each.guideline)
                     && finding.is_open_in(case.view)
             }) {
                 return Err(Refusal::new(
@@ -398,6 +428,7 @@ impl Review {
                 sccg_version: case.catalogue.sccg_version.clone(),
                 filed_against: filed_against.clone(),
                 client: client_of(client),
+                packet: None,
             });
         }
         Ok(made)
@@ -498,6 +529,76 @@ impl Review {
         if named.is_empty() {
             return Vec::new();
         }
+        let by_node = self.filed_by_node();
+        let none = Filed::default();
+        let roles = roles(case.view);
+        crate::all_reviewed(case.view)
+            .filter(|node| named.contains(node.id.as_str()))
+            .filter_map(|node| {
+                let filed = by_node.get(node.id.as_str()).unwrap_or(&none);
+                let now = NodeNow::of(case, node, roles.get(node.id.as_str()).copied());
+                let passes = coverage_now(case, &now, filed)?;
+                Some((node.id.clone(), now.profile?.id.clone(), passes))
+            })
+            .collect()
+    }
+
+    /// The guidelines of each of `nodes` still to assess in the review asked
+    /// about (#1924, MF29), in the order given; a node with no profile, or
+    /// none in the case, is left out. `counts` says what is of that review.
+    /// A guideline is looked at by:
+    ///
+    /// - its own assessment or its pass's mark, while the node is as it was
+    ///   judged: one judged before its statement or identifier changed is to
+    ///   be judged again. The application's progress on a request keeps such
+    ///   a node checked (RP2): it says what was done, this what is to do;
+    /// - a finding of its pass that is open, or of the node as it is now;
+    /// - a prior finding the reviewer said still applies or no longer does,
+    ///   while it is open or the node is as it was filed on.
+    ///
+    /// A finding looks at those of its guidelines that the node's profile
+    /// has, under the role it was filed under, whichever way it counts. A
+    /// finding withdrawn is none. An open one that does not count, but a
+    /// challenge, is itself still to judge, whatever it cites: another
+    /// finding of its guideline says nothing of it.
+    pub fn unassessed(
+        &self,
+        case: Case<'_>,
+        nodes: &[String],
+        counts: impl Fn(Looked<'_>) -> bool,
+    ) -> Vec<(String, Unassessed)> {
+        // One node is found without reading the whole case into maps.
+        if let [id] = nodes {
+            return case
+                .node(id)
+                .and_then(|node| {
+                    let now = NodeNow::of(case, node, role(case.view, node));
+                    let filed = Filed::of(self, |each| each == id);
+                    left_of(case, &now, &filed, &counts)
+                })
+                .map(|left| (id.clone(), left))
+                .into_iter()
+                .collect();
+        }
+        let by_node = self.filed_by_node();
+        let none = Filed::default();
+        let roles = roles(case.view);
+        let read: HashMap<&str, &Node> = crate::all_reviewed(case.view)
+            .map(|node| (node.id.as_str(), node))
+            .collect();
+        nodes
+            .iter()
+            .filter_map(|id| {
+                let node = *read.get(id.as_str())?;
+                let filed = by_node.get(id.as_str()).unwrap_or(&none);
+                let now = NodeNow::of(case, node, roles.get(id.as_str()).copied());
+                Some((id.clone(), left_of(case, &now, filed, &counts)?))
+            })
+            .collect()
+    }
+
+    /// What the review holds of each node it holds anything of.
+    fn filed_by_node(&self) -> HashMap<&str, Filed<'_>> {
         let mut by_node: HashMap<&str, Filed<'_>> = HashMap::new();
         for finding in &self.findings {
             by_node
@@ -520,18 +621,128 @@ impl Review {
                 .assessments
                 .push(each);
         }
-        let none = Filed::default();
-        let roles = roles(case.view);
-        crate::all_reviewed(case.view)
-            .filter(|node| named.contains(node.id.as_str()))
-            .filter_map(|node| {
-                let filed = by_node.get(node.id.as_str()).unwrap_or(&none);
-                let now = NodeNow::of(case, node, roles.get(node.id.as_str()).copied());
-                let passes = coverage_now(case, &now, filed)?;
-                Some((node.id.clone(), now.profile?.id.clone(), passes))
-            })
-            .collect()
+        by_node
     }
+}
+
+impl Mark {
+    /// Whether its pass, in its node's profile now, holds one of
+    /// `guidelines`: a finding citing it takes the mark away (PK7).
+    pub fn is_of_any(&self, case: Case<'_>, guidelines: &HashSet<String>) -> bool {
+        !guidelines.is_empty()
+            && (case.node(&self.node))
+                .and_then(|node| role(case.view, node))
+                .and_then(|role| af_sccg::profile_of(case.catalogue, role))
+                .and_then(|profile| guidelines_of(profile, self.pass.as_deref()))
+                .is_some_and(|ids| ids.iter().any(|id| guidelines.contains(id)))
+    }
+}
+
+/// Something filed that may have looked at a guideline: what
+/// [`Review::unassessed`] asks its caller about.
+#[derive(Clone, Copy)]
+pub enum Looked<'a> {
+    /// A finding, by when it was filed.
+    Finding(&'a Finding),
+    /// A prior finding, by an agent's last word on it, still applying or no
+    /// longer, said at this time.
+    Said(&'a Finding, f64),
+    Mark(&'a Mark),
+    Assessment(&'a Assessment),
+}
+
+impl Looked<'_> {
+    /// Whether it was filed or said at `since` or after: of a review request
+    /// asked then. An open challenge is of every request, as a guideline
+    /// with one is not assessed while it is open (RP2). What was filed in
+    /// the very millisecond of the request counts as after it.
+    pub fn since(self, view: &af_gsn::view::View, since: f64) -> bool {
+        match self {
+            Self::Finding(finding) => {
+                finding.filed_at >= since || finding.doubt.is_some() && finding.is_open_in(view)
+            }
+            Self::Said(_, at) => at >= since,
+            Self::Mark(mark) => mark.at >= since,
+            Self::Assessment(each) => each.at >= since,
+        }
+    }
+}
+
+/// What of a node is still to do in a review ([`Review::unassessed`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Unassessed {
+    /// The guidelines of its profile that nothing looked at.
+    pub guidelines: Vec<String>,
+    /// The ids of its open findings of before that nobody said still apply,
+    /// or no longer do.
+    pub findings: Vec<String>,
+}
+
+impl Unassessed {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.guidelines.is_empty() && self.findings.is_empty()
+    }
+}
+
+/// What nothing `filed` that `counts` looked at, of the guidelines of a
+/// node's profile and its open findings; `None` for a node with no profile.
+fn left_of(
+    case: Case<'_>,
+    now: &NodeNow<'_>,
+    filed: &Filed<'_>,
+    counts: &impl Fn(Looked<'_>) -> bool,
+) -> Option<Unassessed> {
+    let profile = now.profile?;
+    let mut looked: HashSet<&str> = HashSet::new();
+    let mut left = Unassessed::default();
+    for finding in &filed.findings {
+        let open = finding.is_open_in(case.view);
+        if matches!(finding.status, crate::Status::Withdrawn { .. })
+            || !(open || now.is_as(&finding.filed_against))
+        {
+            continue;
+        }
+        let said = (finding.still_applies.as_ref().map(|said| said.at))
+            .or_else(|| finding.no_longer_applies.as_ref().map(|said| said.at));
+        if counts(Looked::Finding(finding))
+            || said.is_some_and(|at| counts(Looked::Said(finding, at)))
+        {
+            looked.extend(judged_by(now, finding).map(String::as_str));
+        } else if open && finding.doubt.is_none() {
+            left.findings.push(finding.id.clone());
+        }
+    }
+    let assessments = filed.assessments.iter().filter(|each| {
+        counts(Looked::Assessment(each)) && assessment_state_now(case, now, each) == State::Current
+    });
+    let marks = filed.marks.iter().filter(|mark| {
+        let (version, then) = (&mark.sccg_version, &mark.filed_against);
+        counts(Looked::Mark(mark))
+            && pass_state_now(case, now, mark.pass.as_deref(), version, then) == State::Current
+    });
+    looked.extend(assessments.map(|each| each.guideline.as_str()));
+    looked.extend(
+        marks
+            .filter_map(|mark| guidelines_of(profile, mark.pass.as_deref()))
+            .flatten()
+            .map(String::as_str),
+    );
+    left.guidelines = (profile.guideline_ids.iter())
+        .filter(|each| !looked.contains(each.as_str()))
+        .cloned()
+        .collect();
+    Some(left)
+}
+
+/// The guidelines `finding` cites that it judges its node by now: those of
+/// the profile, each in the pass that carries it now (PK7), for a node with
+/// the role it was filed under.
+fn judged_by<'a>(now: &NodeNow<'_>, finding: &'a Finding) -> impl Iterator<Item = &'a String> {
+    let ids = (now.profile)
+        .filter(|_| now.has_role(&finding.filed_against))
+        .map_or(&[][..], |profile| &profile.guideline_ids);
+    (finding.guidelines.iter()).filter(|cited| ids.contains(cited))
 }
 
 /// What a review holds of one node.
@@ -572,11 +783,12 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
             .map(|pass| (Some(pass.id.as_str()), pass.guideline_ids.as_slice()))
             .collect()
     };
-    let open: Vec<&Finding> = filed
+    let open: HashSet<&str> = filed
         .findings
         .iter()
-        .copied()
         .filter(|finding| finding.is_open_in(case.view))
+        .flat_map(|finding| judged_by(now, finding))
+        .map(String::as_str)
         .collect();
     let current: Vec<&Assessment> = filed
         .assessments
@@ -588,7 +800,7 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
         passes
             .into_iter()
             .map(|(pass, ids)| {
-                let marked = filed.marks.iter().any(|mark| {
+                let mark = filed.marks.iter().copied().find(|mark| {
                     mark.pass.as_deref() == pass
                         && pass_state_now(case, now, pass, &mark.sccg_version, &mark.filed_against)
                             == State::Current
@@ -599,8 +811,12 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
                         .iter()
                         .map(|id| Covered {
                             guideline: id.clone(),
-                            assessed: stands(&open, &current, id, marked),
+                            assessed: stands(&open, &current, id, mark.is_some()),
                         })
+                        .collect(),
+                    packets: ids
+                        .iter()
+                        .filter_map(|id| judged_from(&open, &current, id, mark))
                         .collect(),
                 }
             })
@@ -608,19 +824,38 @@ fn coverage_now(case: Case<'_>, now: &NodeNow<'_>, filed: &Filed<'_>) -> Option<
     )
 }
 
-/// How guideline `id` stands among the node's `open` findings and its
-/// `current` assessments, its pass `marked` or not.
-fn stands(open: &[&Finding], current: &[&Assessment], id: &str, marked: bool) -> Option<Assessed> {
-    if open
-        .iter()
-        .any(|finding| finding.guidelines.iter().any(|cited| cited == id))
-    {
+/// How guideline `id` stands among the guidelines the node's `open` findings
+/// judge it by and its `current` assessments, its pass `marked` or not.
+fn stands(
+    open: &HashSet<&str>,
+    current: &[&Assessment],
+    id: &str,
+    marked: bool,
+) -> Option<Assessed> {
+    if open.contains(id) {
         return Some(Assessed::Finding);
     }
     if let Some(own) = current.iter().find(|each| each.guideline == id) {
         return Some(own.code.into());
     }
     marked.then_some(Assessed::NoFinding)
+}
+
+/// The packet guideline `id` was judged from, if one is recorded, by the
+/// same filing [`stands`] takes its assessment from.
+fn judged_from(
+    open: &HashSet<&str>,
+    current: &[&Assessment],
+    id: &str,
+    mark: Option<&Mark>,
+) -> Option<u32> {
+    if open.contains(id) {
+        return None;
+    }
+    match current.iter().find(|each| each.guideline == id) {
+        Some(own) => own.packet,
+        None => mark?.packet,
+    }
 }
 
 /// [`Review::assessment_state`] of a node read already.

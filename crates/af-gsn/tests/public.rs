@@ -12,9 +12,9 @@ use af_gsn::ElementKind;
 use af_gsn::commands::{
     AddError, Narrowing, Refusal, TextSet, add_away, add_contract_module, away_choices,
     is_public_in, public_change, public_citers, public_citers_in, public_modules, public_narrowing,
-    public_plan, public_widening, removal, remove, set_public, set_public_in,
+    public_plan, public_widening, removal, remove, set_all_public, set_public, set_public_in,
 };
-use af_gsn::view::{Code, View, module_identifier, view};
+use af_gsn::view::{Code, View, module_identifier, referenced_goals, view};
 use af_gsn::wellformed::{self, Finding, Rule};
 use sacm::model::{AssertionDeclaration, Document, ElementKind as SacmKind};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
@@ -694,6 +694,7 @@ fn mx16_the_first_public_mark_names_the_away_elements_its_interface_narrows() {
         Some(Narrowing {
             package: "pkg_steering".to_owned(),
             affected: vec!["away_steering".to_owned()],
+            references: Vec::new(),
         })
     );
     // SG1 itself: the away goal cites what is then published.
@@ -702,6 +703,7 @@ fn mx16_the_first_public_mark_names_the_away_elements_its_interface_narrows() {
         Some(Narrowing {
             package: "pkg_steering".to_owned(),
             affected: Vec::new(),
+            references: Vec::new(),
         })
     );
     // Braking has an interface, and BG1 is public already: nothing narrows.
@@ -754,6 +756,7 @@ fn mx16_it_names_only_what_the_new_interface_narrows() {
         Some(Narrowing {
             package: "braking".to_owned(),
             affected: vec!["away_a".to_owned(), "away_c".to_owned()],
+            references: Vec::new(),
         })
     );
     // With Braking's interface, Inner is narrowed already: making DEEP
@@ -771,6 +774,7 @@ fn mx16_it_names_only_what_the_new_interface_narrows() {
         Some(Narrowing {
             package: "inner".to_owned(),
             affected: Vec::new(),
+            references: Vec::new(),
         })
     );
 }
@@ -1190,11 +1194,13 @@ fn w107_promoting_a_goal_publishes_every_module_between_and_its_context() {
         [
             Narrowing {
                 package: "sensors".to_owned(),
-                affected: Vec::new()
+                affected: Vec::new(),
+                references: Vec::new(),
             },
             Narrowing {
                 package: "platform".to_owned(),
-                affected: vec!["away".to_owned()]
+                affected: vec!["away".to_owned()],
+                references: Vec::new(),
             },
         ]
     );
@@ -1413,4 +1419,178 @@ fn w107_what_is_promoted_is_cited_from_outside() {
         public_citers_in(&document, &shown, "sg", Some("platform")),
         [through.as_str()]
     );
+}
+
+/// Every node that can be made public, made so in one batch, is the case it
+/// is when each is marked in turn, read again before each: with an interface
+/// and without, in one module, several and nested ones.
+#[test]
+fn w67_all_made_public_at_once_are_as_each_made_in_turn() {
+    let mut marked = 0;
+    for name in [
+        "modular-public.sacm.xmi",
+        "modular.sacm.xmi",
+        "nested-modules.sacm.xmi",
+        "modules-numbered-per-module.sacm.xmi",
+        "assurance-forge-braking-example.sacm.xmi",
+    ] {
+        let document = sample(name);
+        let shown = view(&document, "en");
+        // A node public already is asked for too, and left as it is.
+        let ids: Vec<String> = shown
+            .nodes
+            .iter()
+            .filter(|node| public_plan(&document, &shown, &node.id, true, None).is_ok())
+            .map(|node| node.id.clone())
+            .collect();
+        let mut in_turn = document.clone();
+        for id in &ids {
+            let shown = view(&in_turn, "en");
+            set_public(&mut in_turn, &shown, id, true)
+                .unwrap_or_else(|error| panic!("{name} {id}: {error:?}"));
+        }
+        let mut at_once = document.clone();
+        set_all_public(&mut at_once, &shown, &ids)
+            .unwrap_or_else(|error| panic!("{name}: {error:?}"));
+        assert_eq!(bytes(&at_once), bytes(&in_turn), "{name}");
+        marked += ids.len();
+
+        // One that cannot be leaves the document as it was.
+        let mut refused = document.clone();
+        let last = ids.len();
+        let with_unknown = [ids, vec!["nowhere".to_owned()]].concat();
+        let error = set_all_public(&mut refused, &shown, &with_unknown);
+        assert!(
+            matches!(&error, Err((at, AddError::Refused(Refusal::NotANode))) if *at == last),
+            "{error:?}"
+        );
+        assert_eq!(bytes(&refused), bytes(&document), "{name}");
+    }
+    assert!(marked > 20, "setup: {marked} nodes marked");
+}
+
+// ===== #1771: the module references a first interface changes =====
+
+#[test]
+fn mx16_the_first_public_mark_names_the_module_references_it_changes() {
+    let reference = |id: &str, names: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedContext" xmi:id="x_{id}" source="{id}" target="g"><name content="x_{id}"/></argumentElement>"#
+        )
+    };
+    let vehicle = format!(
+        "{}{}{}{}",
+        claim("g"),
+        reference("m_braking", "braking"),
+        reference("m_inner", "inner"),
+        reference("m_steering", "steering")
+    );
+    // Braking's top goals: bg, and Inner's deep. bg2 supports bg.
+    let braking = format!(
+        r#"{}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i_bg" source="bg2" target="bg"><name content="i_bg"/></argumentElement><argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>{}</argumentElement>"#,
+        claim("bg"),
+        claim("bg2"),
+        claim("deep")
+    );
+    let steering = format!(
+        r#"<argumentPackage xmi:id="steering"><name content="Steering"/>{}</argumentPackage>"#,
+        claim("sg")
+    );
+    let document = case(&vehicle, &braking, &steering);
+    let shown = view(&document, "en");
+    let changed = |document: &Document| -> Vec<(String, Vec<String>)> {
+        let shown = view(document, "en");
+        ["m_braking", "m_inner", "m_steering"]
+            .iter()
+            .zip(["braking", "inner", "steering"])
+            .map(|(id, module)| {
+                let goals = referenced_goals(document, &shown, module);
+                (
+                    (*id).to_owned(),
+                    goals.into_iter().map(str::to_owned).collect(),
+                )
+            })
+            .collect()
+    };
+    let before = changed(&document);
+    for (node, named) in [
+        // Braking then stands for bg2, and Inner, in it, for nothing.
+        ("bg2", vec!["m_braking", "m_inner"]),
+        ("bg", vec!["m_braking", "m_inner"]),
+        // Steering's one top goal, public, is what its reference stood for.
+        ("sg", vec![]),
+        // Inner's own interface publishes its one goal: Inner's reference
+        // stands for the same, and Braking has none.
+        ("deep", vec![]),
+    ] {
+        let narrowing = public_narrowing(&document, &shown, node).expect("a first interface");
+        assert_eq!(narrowing.references, named, "{node}");
+        // What it names is what then changes.
+        let mut made = document.clone();
+        set_public(&mut made, &shown, node, true).expect("set");
+        let differ: Vec<String> = before
+            .iter()
+            .zip(changed(&made))
+            .filter(|(before, after)| **before != *after)
+            .map(|(before, _)| before.0.clone())
+            .collect();
+        assert_eq!(differ, narrowing.references, "{node}");
+    }
+}
+
+#[test]
+fn mx16_a_reference_to_a_module_between_an_interface_and_the_first_mark_is_not_changed() {
+    // Braking has an interface; Middle in it, and Leaf in Middle, have none.
+    // A reference to Middle stands for the goals of it that a module around
+    // it publishes. The first mark in Leaf publishes `deep` in Leaf alone,
+    // so it changes what Leaf's reference stands for and not Middle's.
+    // Changed with #1755: until the maintainer's decision of 27 December
+    // 2026 Middle's stood for `deep` too, and was named.
+    let package = |id: &str, body: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="{id}"><name content="{id}"/>{body}</argumentElement>"#
+        )
+    };
+    let leaf = package("leaf", &[claim("deep"), claim("deep2")].concat());
+    let braking = [
+        claim("bg"),
+        interface("api", "braking", &citation("api_bg", "bg")),
+        package("middle", &leaf),
+    ]
+    .concat();
+    let reference = |id: &str, names: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{names}"><name content=""/></argumentElement>"#
+        )
+    };
+    let vehicle = [
+        claim("g"),
+        reference("m_braking", "braking"),
+        reference("m_middle", "middle"),
+        reference("m_leaf", "leaf"),
+    ]
+    .concat();
+    let document = case(&vehicle, &braking, "");
+    let goals = |document: &Document| -> Vec<Vec<String>> {
+        let shown = view(document, "en");
+        ["braking", "middle", "leaf"]
+            .iter()
+            .map(|module| {
+                referenced_goals(document, &shown, module)
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            })
+            .collect()
+    };
+    let bg = vec!["bg".to_owned()];
+    assert_eq!(goals(&document), [bg.clone(), vec![], vec![]]);
+    let shown = view(&document, "en");
+    let narrowing = public_narrowing(&document, &shown, "deep").expect("a first interface");
+    let mut made = document.clone();
+    set_public(&mut made, &shown, "deep", true).expect("set");
+    let deep = vec!["deep".to_owned()];
+    assert_eq!(goals(&made), [bg, vec![], deep], "what changes");
+    assert_eq!(narrowing.package, "leaf");
+    assert_eq!(narrowing.references, ["m_leaf"]);
 }

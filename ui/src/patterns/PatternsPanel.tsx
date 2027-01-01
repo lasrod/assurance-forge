@@ -2,13 +2,14 @@
 // pattern library, by where each pattern comes from (shipped with the
 // application, each of the desktop's folders, the files picked in this
 // browser), each with its name and version, and the one selected with its
-// identifier, intent and what is wrong with it. From here a pattern is opened,
+// identifier, what is wrong with it, and what it is for, when it can be used
+// and what it leaves open. From here a pattern is opened,
 // as a file is, or used on the Goal selected in the case open (Use pattern…).
 // The layout is the Glossary's: the list beside the detail, one of them at a
 // time when the dock is narrow.
 
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Button, ChevronLeft, CircleX, FolderOpen, Plus, PropertyGrid, PropertyRow, Trash2, Tree, TriangleAlert, type TreeNode } from '../design';
+import { Button, ChevronLeft, CircleX, Folder, Plus, PropertyGrid, PropertyRow, Trash, Tree, TriangleExclamationPoint, type TreeNode } from '../design';
 import { caseText, langOf, quoting, slot, type Quoted } from '../shared/caseText';
 import type { Language, MessageKey } from '../i18n/messages';
 import { problemWords } from '../panels/problemWords';
@@ -35,7 +36,7 @@ export interface PatternsPanelProps {
   onAddFolder: () => void;
   /** The files the browser's file input chose: answers the names of those not kept. */
   onAddFiles: (files: File[]) => Promise<AddedFiles>;
-  onRemove: (id: string) => void;
+  onRemove: (id: string) => Promise<boolean>;
 }
 
 /** The last part of a folder's path: what its row says. */
@@ -109,6 +110,9 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const [refused, setRefused] = useState<AddedFiles>({ refused: [], unkept: [] });
+  const [notRemoved, setNotRemoved] = useState<string | null>(null);
+  const lastAdd = useRef(0);
+  const lastRemoval = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   const entries = useMemo(() => groups.flatMap((group) => group.entries), [groups]);
@@ -130,7 +134,7 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
         .map((each) => ({
           value: `g:${each.key}` as Row,
           label: groupName(each, t, groups),
-          icon: each.kind === 'folder' ? <FolderOpen aria-hidden="true" /> : undefined,
+          icon: each.kind === 'folder' ? <Folder aria-hidden="true" /> : undefined,
           meta: each.found ? undefined : t('patternsFolderGone'),
           children: each.entries.map((one) => ({
             value: `p:${one.key}` as Row,
@@ -152,10 +156,27 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
 
   const { removing, reason: removeReason } = removal(adds, group, entry);
 
-  const add = () => {
+  // An earlier answer must not replace the latest one of its kind. An add
+  // and a removal each say what failed, and take away their own news alone.
+  const beginAdd = () => {
     setRefused({ refused: [], unkept: [] });
-    if (adds === 'folders') onAddFolder();
-    else input.current?.click();
+    return ++lastAdd.current;
+  };
+  const beginRemoval = () => {
+    setNotRemoved(null);
+    return ++lastRemoval.current;
+  };
+  const remove = async () => {
+    if (!removing) return;
+    const mine = beginRemoval();
+    const removed = await onRemove(removing.id);
+    if (!removed && mine === lastRemoval.current) setNotRemoved(entry?.file.name ?? '');
+  };
+  const add = () => {
+    // A file chooser cancelled is no action: what is on its way is still said.
+    if (adds !== 'folders') return input.current?.click();
+    beginAdd();
+    onAddFolder();
   };
 
   return (
@@ -166,10 +187,10 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
             {t(adds === 'folders' ? 'patternsAddFolder' : 'patternsAddFiles')}
           </Button>
           <Button
-            icon={<Trash2 />}
+            icon={<Trash />}
             unavailable={removing === null}
             reason={removeReason && t(removeReason)}
-            onClick={() => removing && onRemove(removing.id)}
+            onClick={() => void remove()}
             data-testid="patterns-remove"
           >
             {t(removing?.label ?? (adds === 'folders' ? 'patternsRemoveFolder' : 'patternsRemoveFile'))}
@@ -190,12 +211,22 @@ export function PatternsPanel({ groups, reading, adds, t, language, whyNotUse, o
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = '';
-            if (files.length > 0) void onAddFiles(files).then(setRefused);
+            if (files.length === 0) return;
+            const mine = beginAdd();
+            void onAddFiles(files).then((answer) => {
+              if (mine === lastAdd.current) setRefused(answer);
+            });
           }}
         />
       </div>
       {/* Mounted from the start, so what is said in it is announced. */}
       <div className="af-patterns-refusal" role="alert" data-testid="patterns-refused">
+        {notRemoved !== null && (
+          <p className="af-glossary-refusal">
+            <CircleX aria-hidden="true" />
+            {adds === 'folders' ? t('patternsFolderNotRemoved') : t('patternsNotRemoved', { name: notRemoved })}
+          </p>
+        )}
         {refused.refused.length > 0 && (
           <p className="af-glossary-refusal">
             <CircleX aria-hidden="true" />
@@ -265,7 +296,7 @@ function Mark({ entry, t }: { entry: LibraryEntry; t: T }) {
   const label = markLabel(entry, t);
   return (
     <span className={error ? 'af-patterns-mark af-patterns-error' : 'af-patterns-mark'} role="img" aria-label={label} title={label}>
-      {error ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+      {error ? <CircleX aria-hidden="true" /> : <TriangleExclamationPoint aria-hidden="true" />}
     </span>
   );
 }
@@ -306,15 +337,9 @@ export function EntryDetail({
           {t('patternsOpen')}
         </Button>
       </div>
-      <PropertyGrid data-values="text" className="af-properties" data-testid="patterns-properties">
-        <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
-        <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
-        <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
-        <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
-        <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
-      </PropertyGrid>
+      {/* Before the description, which may be long: what is wrong is in sight. */}
       {entry.clashes.length > 0 && (
-        <Said icon={<TriangleAlert aria-hidden="true" />} testid="patterns-clash">
+        <Said icon={<TriangleExclamationPoint aria-hidden="true" />} testid="patterns-clash">
           {clashesShown(entry.clashes, groups, t)}
         </Said>
       )}
@@ -322,12 +347,21 @@ export function EntryDetail({
         <ul className="af-patterns-problems" aria-label={t('problems')} data-testid="patterns-problems">
           {wrong.map((problem, at) => (
             <li key={at} className={problem.severity === 'error' ? 'af-patterns-error' : undefined}>
-              {problem.severity === 'error' ? <CircleX aria-hidden="true" /> : <TriangleAlert aria-hidden="true" />}
+              {problem.severity === 'error' ? <CircleX aria-hidden="true" /> : <TriangleExclamationPoint aria-hidden="true" />}
               <span>{problemWords(problem, language)}</span>
             </li>
           ))}
         </ul>
       )}
+      <PropertyGrid data-values="text" className="af-properties" data-testid="patterns-properties">
+        <PropertyRow label={t('patternIdentifier')} value={summary.identifier ?? none} mono />
+        <PropertyRow label={t('patternVersion')} value={summary.version ?? none} />
+        <PropertyRow label={t('patternIntent')} value={summary.intent !== null ? caseText(summary.intent, summary.intentLanguage) : none} />
+        <PropertyRow label={t('patternApplicability')} value={summary.applicability !== null ? caseText(summary.applicability, summary.applicabilityLanguage) : none} />
+        <PropertyRow label={t('patternConsequences')} value={summary.consequences !== null ? caseText(summary.consequences, summary.consequencesLanguage) : none} />
+        <PropertyRow label={t('patternsFile')} value={entry.file.name} mono />
+        <PropertyRow label={t('patternsFrom')} value={group ? (group.location ?? groupName(group, t)) : none} />
+      </PropertyGrid>
     </div>
   );
 }

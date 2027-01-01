@@ -147,8 +147,7 @@ test('what opened it gone once it is done, the focus stays in its panel', async 
   const accept = page.getByTestId('review-proposal-accept');
   await accept.focus();
   await page.keyboard.press('Enter');
-  await dialog(page).getByTestId('proposal-accept-confirm').click();
-  await expect(dialog(page)).toBeHidden();
+  await expect(dialog(page)).toHaveCount(0);
   // Accepted, it has no Accept once the review is read again.
   await expect(accept).toHaveCount(0);
   await expect(page.getByTestId('review-panel').locator(':focus')).toHaveCount(1);
@@ -297,10 +296,10 @@ test('Repair keeps the focus while it works and once it is refused', async ({ pa
   await page.getByTestId('problem-counts').click();
   const problems = page.getByRole('listbox', { name: 'Problems' }).getByRole('option');
   const repair = page.getByTestId('problem-repair').getByRole('button');
-  for (let at = 0; at < (await problems.count()); at += 1) {
-    await problems.nth(at).click();
-    if (/context/i.test((await repair.allTextContents()).join())) break;
-  }
+  // The worker can answer after the next row is chosen. Select the
+  // diagnostic directly and wait for its own repair before testing focus.
+  await problems.filter({ hasText: 'AF-GSN-004' }).click();
+  await expect(repair).toHaveText('Join cl_assumption_1 as context');
   await repair.focus();
   await page.keyboard.press('Enter');
   await expect.poll(() => held(page)).toBe(1);

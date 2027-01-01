@@ -13,7 +13,6 @@ use std::collections::BTreeSet;
 use af_gsn::view::View;
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::ProposalStatus;
 use crate::{Case, Finding, NO_PROFILE, NODE_UNKNOWN, Refusal, Review, Status};
 
 /// The finding is resolved: the person acted on it, and it is theirs now.
@@ -21,8 +20,10 @@ use crate::{Case, Finding, NO_PROFILE, NODE_UNKNOWN, Refusal, Review, Status};
 pub const FINDING_RESOLVED: &str = "AF-REVIEW-055";
 /// The finding is withdrawn already. Its id is the argument.
 pub const FINDING_WITHDRAWN: &str = "AF-REVIEW-056";
-/// A proposal that answers the finding is accepted: the person acted on
-/// it. The finding's id and the proposal's are the arguments.
+/// The finding is resolved by the accept of a proposal that answers it: the
+/// person acted on it. The finding's id and the proposal's are the arguments.
+/// Not said of one the person left open when they accepted, which is as any
+/// open finding (#1929).
 pub const FINDING_ANSWERED: &str = "AF-REVIEW-057";
 /// Not a refusal: a finding's text names a node identifier that no node of
 /// the case has, of a kind the case's identifiers have (`Sn15` where the
@@ -67,20 +68,17 @@ impl Review {
         match &self.findings[index].status {
             Status::Open => {}
             Status::Resolved { .. } => {
-                return Err(Refusal::new(FINDING_RESOLVED, vec![id.to_owned()]));
+                return Err(match self.resolved_with.get(id) {
+                    Some(accepted) => Refusal::new(
+                        FINDING_ANSWERED,
+                        vec![id.to_owned(), accepted.proposal.clone()],
+                    ),
+                    None => Refusal::new(FINDING_RESOLVED, vec![id.to_owned()]),
+                });
             }
             Status::Withdrawn { .. } => {
                 return Err(Refusal::new(FINDING_WITHDRAWN, vec![id.to_owned()]));
             }
-        }
-        if let Some(proposal) = self.proposals.iter().find(|proposal| {
-            proposal.answers.as_deref() == Some(id)
-                && matches!(proposal.status, ProposalStatus::Accepted { .. })
-        }) {
-            return Err(Refusal::new(
-                FINDING_ANSWERED,
-                vec![id.to_owned(), proposal.id.clone()],
-            ));
         }
         Ok(())
     }
@@ -111,7 +109,7 @@ impl Review {
         // A finding cites one guideline (D1): one citing several, from
         // before SCCG 0.12, is amended to cite one (D2).
         crate::one(amend.guidelines.as_ref().unwrap_or(&finding.guidelines))?;
-        let (guidelines, pass, version) = match &amend.guidelines {
+        let (guidelines, pass, version, filed_as) = match &amend.guidelines {
             Some(asked)
                 if asked.iter().collect::<BTreeSet<_>>()
                     != finding.guidelines.iter().collect::<BTreeSet<_>>() =>
@@ -119,16 +117,23 @@ impl Review {
                 let at_node = case
                     .node(&finding.node)
                     .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
-                if af_sccg::role(case.view, at_node).is_none() {
+                let Some(role) = af_sccg::role(case.view, at_node) else {
                     return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
-                }
+                };
                 let (guidelines, pass) = crate::checked(case, at_node, asked)?;
-                (guidelines, pass, case.catalogue.sccg_version.clone())
+                // As an edit of a person is (#1853).
+                (
+                    guidelines,
+                    pass,
+                    case.catalogue.sccg_version.clone(),
+                    role.as_str().to_owned(),
+                )
             }
             _ => (
                 finding.guidelines.clone(),
                 finding.pass.clone(),
                 finding.sccg_version.clone(),
+                finding.filed_against.role.clone(),
             ),
         };
         let problem = match &amend.problem {
@@ -160,11 +165,12 @@ impl Review {
             finding.amended.remove(1);
         }
         finding.sccg_version = version;
+        finding.filed_against.role = filed_as;
         finding.edited_at = Some(at);
         finding.still_applies = None;
         finding.no_longer_applies = None;
         self.revision += 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 

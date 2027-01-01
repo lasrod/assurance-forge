@@ -22,7 +22,7 @@ It is the third step of milestone 2 (Edit) in the
 The C++ application had no recovery copy: it saved the file itself after
 every command. It is not a model here. Its lessons are the ones taken: a copy
 records which file and which content of it it was made from, and a copy that
-cannot be read is reported, never deleted.
+cannot be read is reported, and deleted only when the user chooses it (R7).
 
 ### Done when
 
@@ -55,35 +55,41 @@ working folder (drafts, review state).
 | R4 | The desktop keeps the copy in the working folder beside the file (Phase 0): `<file name>.af/recovery.json`, made with the first copy and removed when it is empty again. The browser keeps it in the page's IndexedDB, by the file's name, as it keeps recent files, in a database of its own | The working folder is where Phase 0 put working state. A folder that is removed when empty leaves nothing beside the file after ordinary use. The page knows a file only by its name |
 | R5 | Opening a file that has a copy asks first: Restore or Discard, saying when the copy was made. Restore is one undoable command (`Restore`); Escape restores. Discard removes the copy. While the question is open, no copy is written over the one found, and closing the file leaves it | Restore loses nothing, since undo takes it back: it is the safe answer. Discard is the only way a copy found is deleted |
 | R6 | When the file holds something other than the copy's base (another program saved it, or in the browser another file has the name), the question says so. Restoring then takes the copy all the same, and the desktop's File ▸ Save becomes Save As… until the case is saved. The copy's base stays the base of later copies until a save, so the warning holds after another crash. A copy that holds what the file holds restores nothing, and goes | The changes are the user's to take, but File ▸ Save must not write them over a newer file without asking (S5) |
-| R7 | A copy that cannot be read (not an envelope, a format this version does not know, or XMI a strict read refuses) is set aside, never offered and never deleted: renamed to `recovery.unreadable-<time>.json` on the desktop, kept under another key in the browser. The status says so. One that cannot be set aside stays where it is, and nothing writes over it or removes it while its file is open | A copy is the user's work. A copy of a newer format may be read by the version that made it |
+| R7 | A copy that cannot be read (not an envelope, a format this version does not know, or XMI a strict read refuses) is set aside and never restored: renamed to `recovery.unreadable-<time>.json` on the desktop, kept under another key in the browser. The status says so, once, and the user is asked whether to keep it or discard it: keeping is where the question starts and what Escape does, and only Discard deletes it, that copy alone (#1783, decided by the maintainer on 27 December 2026; until then the user had to delete it by hand). Not asked of what is no file that can be read at all (AF-RECOVER-008), or not read just now (AF-RECOVER-007); one that is no copy this version reads (AF-RECOVER-002) is, in the browser, asked about and said at each opening, for a later version to offer. One that cannot be set aside stays where it is, and nothing writes over it or removes it while its file is open | A copy is the user's work. A copy of a newer format may be read by the version that made it |
 | R8 | A copy that cannot be written (the folder is read-only, the browser's storage is full or blocked) is said once in the status; editing and saving go on. A copy is the checked write: about 8 ms for the largest sample in a native release build, once after each pause | The copy is a safety net, not a condition of editing |
 
 ## Known limits
 
 - The desktop keeps no copy of a file dropped on its window: it has no path,
   and Save is Save As… (S6).
-- Two windows or two copies of the application with one file open write one
-  copy: the last one written wins.
+- Two windows with one file open keep a copy each, and neither is offered the
+  other's while it is at work (#1828). Where the drive has no locks, or the
+  folder cannot be written, that cannot be told: a copy is offered then, and
+  one restored is offered again until it is discarded.
 - In the browser, leaving the page after `beforeunload` asked keeps the copy:
   the page cannot tell that the user chose to leave. Opening the file again
   offers it, and Discard removes it.
 - In the browser, Save downloads the case and removes the copy (S7): the page
   cannot tell whether the download was kept.
-- Copies set aside (R7) stay until the user deletes them.
+- A copy set aside (R7) and kept is asked about once, except in the browser one that a later version may read: after that it stays until the user deletes it by hand.
 
 ## Codes
 
 | Code | Meaning |
 |---|---|
-| AF-RECOVER-001 | Nothing is open to restore into |
+| AF-RECOVER-001 | Nothing is open to restore into; or no copy is offered, or, in the browser, the one that was is gone, as where another tab discarded it (#1828); on the desktop one that is gone is restored from what was read |
 | AF-RECOVER-002 | The copy is not a recovery copy this version reads (R7) |
 | AF-RECOVER-003 | The copy's SACM is refused by a strict read (R7). A copy that holds the review alone, no SACM, made of a GSN Metamodel file open read-only (GF-1), is not: found for an editable file of the same name, its review is offered and restored, the document left as it is (#1027) |
 | AF-RECOVER-004 | The copy could not be written (R8) |
 | AF-RECOVER-005 | The copy is larger than is read (128 MiB, `af_api::RECOVERY_BYTES_MAX`): one found is set aside unread, and one that large is not kept (SD14 of the security plan) |
 | AF-RECOVER-006 | The copy holds changes to a case, and the file open is a GSN Metamodel file, open read-only (GF-1): not restored, and kept; while that file is open no copy of it is written or removed (`RecoveryCopy::Refused`) |
-| AF-RECOVER-007 | A copy is there but could not be read now, and nothing proves it lasting: held by another program (Windows' sharing or lock violation, a busy file) or its access denied (also what a file being deleted gives). Said, and left where it is, offered again when the file is next opened. The file's own copy is held as found meanwhile: nothing that session writes over it or removes it. Desktop only (#1106, #1116) |
+| AF-RECOVER-007 | A copy is there but could not be read now, and nothing proves it lasting: held by another program (Windows' sharing or lock violation, a busy file) or its access denied (also what a file being deleted gives). Said, and left where it is, offered again when the file is next opened. The file's own copy is held as found meanwhile: nothing that session writes over it or removes it. Desktop only (#1106, #1116); the browser's is AF-RECOVER-010 |
 | AF-RECOVER-008 | A copy is there but no later read will read it either (a folder under its name, data that is not what it says): set aside as unreadable and said, as R7 has it. Desktop only (#1106) |
-| AF-RECOVER-009 | The file's own copy, found on open and not read (AF-RECOVER-007), is still held open at a keep: this session's copy is not written over it, and the keep is not made. Said once, as AF-RECOVER-004 is. Once it reads, it is set aside whole as an earlier copy and the session's copy is kept. Desktop only (#1116) |
+| AF-RECOVER-009 | Not given since 27 December 2026, when a window came to keep its copy beside one it could not read (#1828). It said that no copy was kept, as the file's own was held open (#1116) |
+| AF-RECOVER-010 | The browser's storage did not answer, twice, whether it holds a copy of the file opened. Said, unless that storage has never answered, and the copy's place held as AF-RECOVER-007 holds it: each keep reads it again, writes nothing while it cannot (AF-RECOVER-004), and is made beside one it finds, which is offered at the next open. Said too, once while the file is open, when the copies set aside could not be listed, or it could not be asked again of one whether it is what was read; and of the file's own where it was another at each of four looks (#1828). The interface's word there (#1747). On the desktop, that the folder of the copies could not be listed, so that some may be there that are not offered: said once, after those offered (#1828) |
+| AF-RECOVER-011 | Another window, or another tab of the browser, is at work on the file and keeps a copy of changes not saved. Said once as the file opens, after the copies offered; that copy is neither offered, restored, discarded nor written over (I3 of the agent save plan, #1828) |
+| AF-RECOVER-012 | Another window or tab has taken the copy asked about, or written over it, since the question was asked: it is not restored, and what is there now is said or offered when the file is next opened (#1828) |
+| AF-RECOVER-013 | The copies beside the file, or their folder, are behind a link to another computer, which is not followed: those are not used, said once as the file opens, and where it is the folder none is kept (R8). The desktop's word |
 
 ## The pieces
 

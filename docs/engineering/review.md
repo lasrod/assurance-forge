@@ -61,6 +61,7 @@ two of Claude's reviews had missed (#1725).
 ```bash
 python .github/scripts/codex_review.py --dry-run   # what would be sent
 python .github/scripts/codex_review.py             # the review, of what this branch has and main has not
+python .github/scripts/codex_review.py --read security crates/af-mcp/src   # files and folders of main as they are; or --read bugs
 ```
 
 - **When:** once the change is ready and pushed, before it merges. After repairs that
@@ -74,6 +75,12 @@ python .github/scripts/codex_review.py             # the review, of what this br
   computer.
   **Never the fix of a vulnerability that is not public yet**, nor anything of
   a user's.
+- **Parts of the code as they are**, with `--read`: the files named are sent whole,
+  from `main` on GitHub, and it stops when they are more than one review takes.
+  It is asked for security or for bugs. An exploitable vulnerability it finds in a
+  release is not a public issue ([SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md)).
+- **Which model:** the one the script names, `MODEL`. Each review ends with the
+  model that Codex says answered.
 - **Who pays:** the maintainer's ChatGPT subscription, **never a key for OpenAI's
   API**. The script stops unless Codex says it is logged in with ChatGPT, and
   tells Codex to take no other login.

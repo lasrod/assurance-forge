@@ -33,7 +33,8 @@ impl WasmCore {
     }
 
     /// Adds an away element of `kind` (an `ElementKind`, such as `goal`)
-    /// under `parent`, citing `cites` (W60 to W62), from the add menu of
+    /// under `parent`, citing `cites` (W60 to W62), in a contract module
+    /// through the interface of `module` (W72), from the add menu of
     /// `revision`.
     /// `EditResult` as JSON; its element is the away element.
     #[wasm_bindgen(js_name = addAway)]
@@ -43,6 +44,7 @@ impl WasmCore {
         kind: &str,
         cites: &str,
         as_context: bool,
+        module: Option<String>,
         revision: u32,
     ) -> Result<String, JsError> {
         let kind: ElementKind = serde_json::from_value(serde_json::Value::String(kind.to_owned()))
@@ -50,7 +52,7 @@ impl WasmCore {
         json(
             &self
                 .core
-                .add_away(parent, kind, cites, as_context, revision),
+                .add_away(parent, kind, cites, as_context, module.as_deref(), revision),
         )
     }
 

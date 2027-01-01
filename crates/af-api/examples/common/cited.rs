@@ -1,13 +1,13 @@
-//! Where the evidence of the security case is, for its generator, its
-//! example and its test.
+//! Where the evidence of the security case is, for the example that moves it
+//! to another commit and for the case's test.
 //!
-//! The generator names each piece as `path#name`, a file from the
-//! repository's root and what is in it. The case gives its address on GitHub
-//! at a fixed commit (SCCG EV.8), so that a reader opens it from the case
-//! wherever the case is shown: `docs/assurance/links.json` holds, by commit,
-//! the part of the page each name is at there, a line or a heading's anchor.
-//! It is made by `cargo run -p af-api --example security_case -- --link
-//! <commit>`, never by hand.
+//! The case gives each piece's address on GitHub at a fixed commit (SCCG
+//! EV.8), so that a reader opens it from the case wherever the case is shown.
+//! `docs/assurance/links.json` says what each address is of, as `path#name`,
+//! a file from the repository's root and what is in it: by commit, the part
+//! of the page each name is at there, a line or a heading's anchor. It is made
+//! by `cargo run -p af-api --example evidence_links -- <commit>`, never by
+//! hand.
 //!
 //! A check whose result is on a page of results (`cargo xtask results`) is
 //! cited there, in plain words, and not in its code (SD17).
@@ -18,8 +18,10 @@ use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 
+/// The security case's path from the repository's root.
+pub const CASE: &str = "docs/assurance/security-1-0.sacm";
+
 /// The path of the addresses' file from the repository's root.
-#[allow(dead_code)] // The example writes it; the test reads what is built in.
 pub const LINKS: &str = "docs/assurance/links.json";
 
 /// The repository's pages of its files.
@@ -54,29 +56,73 @@ pub struct Results {
 }
 
 impl Links {
-    /// The address of `location`, `path#name`: of its result, where it has
-    /// one, else of itself at `commit`.
+    /// Each address looked up, with the `path#name` it is of.
     ///
     /// # Errors
     ///
-    /// When it was not looked up there.
-    pub fn address(&self, commit: &str, location: &str) -> Result<String, String> {
-        if let Some(at) = self.results.at.get(location) {
-            return Ok(format!("{BLOB}/{}/{at}", self.results.commit));
+    /// When two are at one address: which a Solution cites could not be told.
+    pub fn addresses(&self) -> Result<BTreeMap<String, String>, String> {
+        let files = self.commits.iter().flat_map(|(commit, parts)| {
+            parts.iter().map(move |(location, part)| {
+                let path = location.split('#').next().unwrap_or_default();
+                (format!("{BLOB}/{commit}/{path}#{part}"), location.clone())
+            })
+        });
+        let results = self.results.at.iter().map(|(location, at)| {
+            let commit = &self.results.commit;
+            (format!("{BLOB}/{commit}/{at}"), location.clone())
+        });
+        let mut all = BTreeMap::new();
+        for (address, location) in files.chain(results) {
+            if let Some(other) = all.insert(address, location.clone()) {
+                return Err(format!("{other} and {location} are at one address"));
+            }
         }
-        let part = self
-            .commits
-            .get(commit)
-            .and_then(|parts| parts.get(location))
-            .ok_or_else(|| {
-                format!(
-                    "{location} is not in {LINKS} at {commit}: run `cargo run -p af-api \
-                     --example security_case -- --link <commit>`, with a commit that has it"
-                )
-            })?;
-        let path = location.split('#').next().unwrap_or_default();
-        Ok(format!("{BLOB}/{commit}/{path}#{part}"))
+        Ok(all)
     }
+}
+
+/// The addresses of the repository's files that `case`, its XMI, holds as a
+/// whole text.
+pub fn given(case: &str) -> impl Iterator<Item = &str> {
+    case.split('"').filter(|text| text.starts_with(BLOB))
+}
+
+/// `case` with each address it gives that `to` knows changed to what `to`
+/// says, and every other character as it was.
+pub fn moved<'a>(case: &'a str, to: impl Fn(&str) -> Option<&'a str>) -> String {
+    let texts: Vec<&str> = case
+        .split('"')
+        .map(|text| to(text).unwrap_or(text))
+        .collect();
+    texts.join("\"")
+}
+
+/// What of `docs/assurance/baseline.json` says which evidence is held to its
+/// release (#1503).
+#[derive(Deserialize)]
+pub struct Baseline {
+    pub release: String,
+    pub commit: String,
+    #[allow(dead_code)] // The test alone reads it.
+    pub date: String,
+    pub evidence: Vec<BaselineEvidence>,
+}
+
+/// A Solution, by its location.
+#[derive(Deserialize)]
+pub struct BaselineEvidence {
+    pub location: String,
+}
+
+/// `docs/assurance/baseline.json`, as built in.
+///
+/// # Errors
+///
+/// What in it cannot be read.
+pub fn baseline() -> Result<Baseline, String> {
+    serde_json::from_str(include_str!("../../../../docs/assurance/baseline.json"))
+        .map_err(|error| format!("docs/assurance/baseline.json: {error}"))
 }
 
 /// `docs/assurance/links.json`, as built in.

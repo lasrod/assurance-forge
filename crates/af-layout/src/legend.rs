@@ -572,6 +572,7 @@ impl Element {
             package: format!("legend-{id}-module"),
             file: None,
             differs: Vec::new(),
+            unpublished: None,
         });
         self
     }

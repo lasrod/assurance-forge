@@ -11,6 +11,41 @@ is ongoing", with "a way for the user to easily cancel an ongoing review".
 The design comes from DATUM's interaction designer, working to DATUM's design
 contract. It was read from the code; usability has not been studied.
 
+## Seeing the first call and long reads (#1858)
+
+In a scripted Chromium run with 57 nodes (the prechecks case with 45
+extra goals), the status bar initially said “waiting for your agent”.
+Relative to that observation, the agent called `review_request` at 14 ms,
+`argument_tree` at 968 ms and `review_packet` for G3 at 1,789 ms.
+After each call the bar said “0 of 57 checked”. This reproduces the
+ambiguous display. The original session's call times are unknown.
+
+In the repeat run, `review_request` at 55 ms showed “started” before
+`argument_tree` at 1,219 ms. The packet at 2,289 ms showed “Checking G3”.
+A reported read at 3,439 ms showed “Agent reports reading file for Sn1”.
+All four observations showed zero checked. These are scripted call times,
+including pauses to sample the bar, and do not measure app latency.
+
+For a review or challenge in the application, the agent takes the request
+before planning or reading. The bar says “started” at pickup, then names
+the node while work is under way. Its tooltip gives the last call time.
+After two minutes with no call and nothing filed, by an agent or a person,
+the bar gives the minutes since the last activity in a neutral tone.
+The last action can remain visible during a long read.
+
+- A desktop `cited_file` call for a requested node counts from any session.
+  “Reading file for Sn4” means the desktop handed off the location.
+  It cannot confirm what the agent read. Permission prompts and refusals
+  do not show a file read.
+- The browser cannot hand off local files. When an agent is independently
+  permitted to read a cited file with its own tools, it can say so in
+  either shell with `review_request` and the active `request` id and
+  `reading` node id. The bar attributes that report to the agent.
+  This gives no file access and passes no path or free text to the bar.
+  A later call for the request replaces that activity.
+- Neither kind of read completes a check. Only filings determine coverage
+  and completion. The activity lives with the active request.
+
 ## The problem
 
 1. **A review shows only in the Review tab, in a dock that is closed by
@@ -80,14 +115,14 @@ The interaction designer asked eight questions. The user accepted the recommende
 |---|---|
 | RP1 | **The state is said once in the window frame, in the status bar**, whatever panel is open. The Review tab keeps the detail and the controls. The status-bar item is a button that opens the Review tab at the request. |
 | RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. What counts is filed since the node was last asked for in a request, or since the review began if it never was (#850); a request the person cancelled does not count as asking, picked up or not: a cancel means stop, not start over. |
-| RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for quiet and disconnected. There is no animation: the count changing is the motion. |
+| RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for disconnection. There is no animation: the count changing is the motion. |
 | RP4 | **Cancel review** replaces Withdraw in the request strip. It shows in every state from waiting to disconnected; at done, Dismiss replaces it. It stays available while a proposal is open: an agent still files then (AU5), so the person must be able to stop it. It is not in the status bar (question 7). |
 | RP5 | **A confirmation appears only once something has been picked up.** It uses DATUM's ConsequencePopover in confirm mode, with focus on **Keep reviewing**. While the request is still waiting, Cancel review acts at once and the status line says so. |
 | RP6 | **Cancel is a real stop on the app's side.** After a cancel, the core refuses `review_packet`, `file_finding`, `mark_nothing_found` and `propose` on the cancelled request's nodes, from every af-mcp session, with a new AF-MCP code. The code's meaning tells the agent the user cancelled, to stop, and to say what it had filed. The refusal holds until the person starts a new request. Calling `review_request` does not lift it, so an agent told to review the selection cannot carry on with the same nodes. It covers sessions that never called `review_request`, such as a pass reviewer in a process of its own. Plain reads (`element`, `argument_tree`) are not refused. The server instructions and the pass reviewer each get one line: on that code, stop. |
 | RP7 | **Cancelling ends the review** (question 1). Nothing more is filed in it, so its findings count as earlier findings from then on. This amends MF17: a review ends when it is saved, when a new request starts, or when its request is cancelled. |
 | RP8 | **A replaced request's agent is refused too** (question 2). When the person asks again while R2 runs, a session that answered R2 with `review_request` is refused, with the same code naming the new request, until it calls `review_request` and takes the new one. A session that never called `review_request` cannot be told apart from one working on the new request, so it is not refused. |
 | RP9 | **What was filed before a cancel is kept**: findings, marks and proposals, exactly as filed. Each finding stands on its own node; the person may already have read, resolved or edited some; they were paid for; and discarding them would be a second, destructive change that "cancel" does not announce. A node with only some passes filed does not count as checked (RP2), so nothing claims the review was complete. |
-| RP10 | **"Finished" is inferred from the filings** (question 3): every reviewable node is checked (RP2), so each has at least one finding or mark. There is no new call from the agent. |
+| RP10 | **"Finished" is inferred from the filings** (question 3): every reviewable node is checked (RP2), so each has at least one finding or mark. No completion call is needed. An optional report of file reading on `review_request` affects only the activity display (#1858). |
 | RP11 | **One Notice replaces the per-filing ones.** During a run, the per-filing "View it now?" notices are held (question 6). They are let go as one Notice, with View, when the run finishes ("Review R2 finished…"), goes quiet, or is cancelled, so findings that arrived are never left unannounced. |
 | RP12 | **The stored word stays "withdrawn"** in review reports and the Markdown export, so the file format stays stable. The interface says "cancelled" (question 5). |
 | RP13 | **The Ask dialog gets a (?)** saying a review takes about 2–3 minutes a claim on the user's own subscription (question 8). |
@@ -114,7 +149,10 @@ Rejected, with reasons:
 |---|---|
 | Review {id}: waiting for your agent | レビュー {id}：エージェント待ち |
 | Review {id} / {checked} of {total} checked | レビュー {id} / {total} 件中 {checked} 件を確認済み |
-| agent quiet {minutes} min | エージェントから {minutes} 分間応答なし |
+| started | 開始 |
+| Reading file for {node} | {node} のファイルを確認中 |
+| Agent reports reading file for {node} | エージェントの報告：{node} のファイルを確認中 |
+| last activity {minutes} min ago | 最後の動きは {minutes} 分前 |
 | Review {id}: agents are off | レビュー {id}：エージェントがオフです |
 | Review {id}: agents can't connect | レビュー {id}：エージェントが接続できません |
 | Review {id}: pairing lost | レビュー {id}：ペアリングが切れました |
@@ -138,7 +176,7 @@ The status bar, in its right-hand group:
 ```
 waiting       | Review R2: waiting for your agent                 | Agent: … | Zoom 82% |
 in progress   | Review R2  [######....]  3 of 5 checked           | Agent: Claude Code | Zoom 82% |
-quiet         | ! Review R2: 3 of 5 checked, agent quiet 4 min    | Zoom 82% |
+quiet         | Review R2: 3 of 5 checked, last activity 4 min ago | Zoom 82% |
 disconnected  | ! Review R2: agents are off (or: agents can't connect, pairing lost) | Zoom 82% |
 done          | Review R2 finished: 5 of 5 checked                | Zoom 82% |
 ```

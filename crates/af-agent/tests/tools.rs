@@ -3,6 +3,7 @@
 //! tools that only read are marked so (RA12).
 
 use af_agent::{TOOLS, tool};
+use serde_json::{Value, json};
 
 #[test]
 fn the_tool_list_is_held() {
@@ -17,6 +18,7 @@ fn the_tool_list_is_held() {
             "element",
             "cited_file",
             "argument_tree",
+            "find",
             "problems",
             "patterns",
             "pattern",
@@ -25,6 +27,8 @@ fn the_tool_list_is_held() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
+            "record_reviews",
             "file_finding",
             "mark_nothing_found",
             "assess",
@@ -75,6 +79,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "element",
             "cited_file",
             "argument_tree",
+            "find",
             "problems",
             "patterns",
             "pattern",
@@ -83,6 +88,7 @@ fn the_read_tools_are_marked_read_only_and_the_rest_are_not() {
             "review_request",
             "guidelines",
             "review_packet",
+            "review_packets",
             "change_impact",
             "outcome"
         ]
@@ -349,21 +355,28 @@ fn propose_takes_the_editors_commands_as_their_types_describe_them() {
             .and_then(serde_json::Value::as_str)
         {
             Some("usePattern") => &["pattern", "copy"],
-            Some(
-                "setCategoryName"
-                | "setCaseName"
-                | "setEvidenceArtifact"
-                | "addGlossary"
-                | "addCategory"
-                | "setGlossaryName",
-            ) => &["language"],
+            Some("setCategoryName" | "setCaseName" | "addGlossary" | "setGlossaryName") => {
+                &["language"]
+            }
+            // The name of a package made is English when it does not say
+            // (#1772).
+            Some("setEvidenceArtifact" | "addCategory") => &["language", "newPackageLanguage"],
+            Some("declareParameter" | "setEvidenceLocation") => &["newPackageLanguage"],
             Some("setCovers") => &["name", "language", "version"],
             // The line, said only where the node takes either (#1324).
             Some("connect" | "connectChild") => &["asContext"],
             // The node's own module when none is named (W107, #1361).
             Some("setPublic") => &["module"],
+            // The first participant that publishes it (W72, #1771).
+            Some("addAway") => &["module"],
             // A term needs its text alone (#1586).
-            Some("addTerm") => &["name", "definition", "language", "categories"],
+            Some("addTerm") => &[
+                "name",
+                "definition",
+                "language",
+                "categories",
+                "newPackageLanguage",
+            ],
             _ => &[],
         };
         for field in left_out {
@@ -609,11 +622,10 @@ fn element_and_the_packet_say_they_leave_out_what_this_session_filed() {
 }
 
 /// The challenge round's arguments (G2): `file_finding`'s kind of doubt,
-/// one of three, `mark_nothing_found`'s `challenge`, and the setting's
-/// words; the method's prompts, each filled with its arguments only.
+/// one of three, `mark_nothing_found`'s `challenge`; the method's prompts, each filled with its arguments only.
 #[test]
-fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
-    use af_agent::{Call, ChallengeSetting, Doubt, Request, call};
+fn a_challenge_is_read_with_its_kind_of_doubt() {
+    use af_agent::{Call, Doubt, Request, call};
     use serde_json::json;
     let finding = |doubt: serde_json::Value| {
         call(
@@ -630,19 +642,6 @@ fn a_challenge_is_read_with_its_kind_of_doubt_and_the_setting_by_its_words() {
         call("mark_nothing_found", Some(&json!({ "packet": "p", "challenge": true }))),
         Ok(Call::Ask(Request::MarkNothingFound(asked))) if asked.challenge == Some(true)
     ));
-    for setting in [
-        ChallengeSetting::WhenAsked,
-        ChallengeSetting::WhileBuilding,
-        ChallengeSetting::Never,
-    ] {
-        assert_eq!(ChallengeSetting::from_word(setting.word()), Some(setting));
-        assert_eq!(
-            serde_json::to_value(setting).ok(),
-            Some(json!(setting.word()))
-        );
-    }
-    assert_eq!(ChallengeSetting::default(), ChallengeSetting::WhenAsked);
-    assert_eq!(ChallengeSetting::from_word("always"), None);
     let node: std::collections::BTreeMap<String, String> =
         [("node".to_owned(), "G3".to_owned())].into();
     let text =
@@ -741,7 +740,7 @@ fn a_cited_files_text_is_said_to_be_data() {
 /// #1024 and #1026: the challenge method gives an Assumption, a
 /// Justification and a Context the kinds of doubt the challenge plan gives
 /// them; says to read a packet gone stale again and redo the challenge once
-/// (AF-MCP-006); and, While it builds, to leave a node with a proposal
+/// (AF-MCP-006); and, while the case is built, to leave a node with a proposal
 /// waiting under it, which `argument_tree` names, for a later round.
 /// AF-REVIEW-048's meaning names what is challenged now.
 #[test]
@@ -756,7 +755,8 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
         "Doubt a Justification by rebutting (its rationale may be false) or by undercutting",
         "file with no pass",
         "AF-MCP-006 means the case changed since the packet: call review_packet again and redo the challenge, once",
-        "proposals_waiting is not challenged yet",
+        "In a round over a case still being built, it is not challenged yet",
+        "A node the user named by itself is challenged all the same",
     ] {
         assert!(text.contains(said), "{said}: {text}");
     }
@@ -776,11 +776,44 @@ fn issues_1024_1026_the_challenge_method_reaches_assumptions_and_waits_for_propo
     );
 }
 
+/// CR17 (#1919): what an agent reads says a challenge asked for in the
+/// conversation needs no request in the application, and that a counter goal
+/// is proposed when the user asks for one: the instructions, both challenge
+/// prompts and the build prompt.
+#[test]
+fn cr17_what_an_agent_reads_takes_a_challenge_asked_for_in_the_conversation() {
+    let node: std::collections::BTreeMap<String, String> =
+        [("node".to_owned(), "G3".to_owned())].into();
+    let none = std::collections::BTreeMap::new();
+    let prompt = |name: &str, arguments| {
+        af_agent::prompt(name, arguments).unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"))
+    };
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    for (text, said) in [
+        (&instructions, "no request is needed"),
+        (&instructions, "unless the user asks for one"),
+        (
+            &prompt("challenge_request", &none),
+            "comes first, whatever request is active",
+        ),
+        (
+            &prompt("challenge_node", &node),
+            "unless the user asks for one",
+        ),
+        (
+            &prompt("build_case", &none),
+            "Do not challenge what you build unless the user asks",
+        ),
+    ] {
+        assert!(text.contains(said), "{said}: {text}");
+    }
+}
+
 /// SCCG 0.12's `review_result` (G5 of the SCCG 0.12 plan, L6a and L6c):
 /// what an agent reads says to assess each guideline with the packet's
 /// codes, to cite one guideline per finding (D1), and to record every
 /// other guideline with `assess`, a `cannot_judge` with its package and
-/// state (D3); nothing says a pass is left unmarked.
+/// reason (#1788); nothing says a pass is left unmarked.
 #[test]
 fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_recorded() {
     let description = |name: &str| tool(name).unwrap_or_else(|| panic!("{name}")).description;
@@ -824,7 +857,7 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         "as the packet's review_result says",
         "citing one guideline of that pass",
         "record the pass's other guidelines with assess",
-        "cannot_judge with the package of the packet that stopped it and its state there",
+        "cannot_judge with the supporting package that stopped it and a non-blank reason",
         "every guideline of the pass is no_finding, call mark_nothing_found",
         "The pass is completed when each of its guidelines is assessed",
     ] {
@@ -849,11 +882,11 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
     );
     assert!(
         description("assess").contains("cannot_judge with package")
-            && description("assess").contains("stops nothing")
+            && description("assess").contains("even when available")
             && description("assess").contains("All are recorded, or none is")
     );
     // assess takes a list of guidelines, each with its code, and package
-    // and state for cannot_judge.
+    // and reason for cannot_judge.
     let input = serde_json::to_value((tool("assess").unwrap_or_else(|| panic!("assess")).input)())
         .unwrap_or_default();
     let item = serde_json::to_string(&input).unwrap_or_default();
@@ -863,11 +896,14 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
         "\"guideline\"",
         "\"code\"",
         "\"package\"",
-        "\"state\"",
         "\"reason\"",
     ] {
         assert!(item.contains(field), "assess: {field} in {item}");
     }
+    assert!(
+        !item.contains("\"state\""),
+        "assess must not request a state"
+    );
     // The field an agent fills is one guideline, a string, in file_finding's
     // schema and amend_finding's (D1 of the SCCG 0.12 plan): no list to give
     // several in.
@@ -888,5 +924,78 @@ fn g5_what_an_agent_reads_says_one_guideline_per_finding_and_how_each_code_is_re
             input["properties"]["guidelines"].is_null(),
             "{name}: {input}"
         );
+    }
+}
+
+#[test]
+fn review_proposals_follow_the_passes_and_are_never_part_of_a_challenge() {
+    let node = [("node".to_owned(), "G3".to_owned())].into();
+    let review = af_agent::prompt("review_node", &node).expect("review_node");
+    let case = af_agent::prompt("review_case", &Default::default()).expect("review_case");
+    for text in [af_agent::INSTRUCTIONS, &review, &case] {
+        for rule in [
+            "After merging a node's passes",
+            "each assessed in full",
+            "each current open finding of that node",
+            "call propose",
+            "answers",
+            "why",
+            "after",
+            "findings only",
+            "On a file",
+            "missing",
+        ] {
+            assert!(text.contains(rule), "missing review rule: {rule}");
+        }
+    }
+    let shown: String = af_agent::INSTRUCTIONS.chars().take(4096).collect();
+    assert!(shown.contains("Only the user accepts changes"));
+    for challenge in [
+        af_agent::prompt("challenge_node", &node).expect("challenge_node"),
+        af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request"),
+    ] {
+        assert!(!challenge.contains("call propose"));
+    }
+    // Every node of a large request, listed the first time it is asked for.
+    let request =
+        af_agent::prompt("challenge_request", &Default::default()).expect("challenge_request");
+    assert!(request.contains("call review_request with all_nodes true and without request"));
+}
+
+#[test]
+fn review_and_challenge_pickup_precedes_planning_and_external_reads_are_reported() {
+    let instructions = af_agent::INSTRUCTIONS;
+    assert!(instructions.contains("call review_request first, before planning or reading"));
+    assert!(
+        // Within what Claude Code shows of the instructions.
+        instructions
+            .chars()
+            .take(4096)
+            .collect::<String>()
+            .contains("call review_request with its request id and reading set to the node id")
+    );
+    let request = tool("review_request").unwrap_or_else(|| panic!("review_request"));
+    assert!(request.description.contains("before planning or reading"));
+    assert!(request.description.contains("with request and reading"));
+}
+
+/// #1924: what one `record_reviews` takes is bounded, so its answer is.
+#[test]
+fn a_record_of_too_much_is_refused_whole() {
+    let reviews = |nodes: usize, findings: usize| {
+        let found = json!({ "guideline": "CL.1", "problem": "Vague." });
+        let each = json!({ "packet": "{}", "findings": vec![found; findings] });
+        json!({ "reviews": vec![each; nodes] })
+    };
+    let refused = |given: Value| af_agent::call("record_reviews", Some(&given)).err();
+    assert_eq!(refused(reviews(50, 10)), None);
+    for (given, argument, count) in [
+        (reviews(51, 0), "reviews", "51"),
+        (reviews(0, 0), "reviews", "0"),
+        (reviews(3, 167), "findings", "501"),
+    ] {
+        let refusal = refused(given).unwrap_or_else(|| panic!("{argument} {count}"));
+        assert_eq!(refusal.code, "AF-MCP-011");
+        assert_eq!(refusal.arguments, [argument, count]);
     }
 }

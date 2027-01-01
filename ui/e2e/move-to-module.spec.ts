@@ -206,7 +206,7 @@ test('the item is unavailable, checking, until the core answers, then offered in
           this,
           listener &&
             ((event: MessageEvent) => {
-              let text = '';
+              let text: string;
               try {
                 text = JSON.stringify(event.data);
               } catch {
@@ -281,4 +281,33 @@ test('a module that draws another module’s goal offers a goal of its own, once
   await corner();
   await expect(menu(page).getByRole('menuitem', { name: 'New Module…' })).toBeVisible();
   await expect(addGoal).toHaveCount(0);
+});
+
+test('a move that leaves away elements citing what is not public names them and asks first (#1771)', async ({ page }) => {
+  await opened(page);
+  await (await menuOf(page, 'SG1')).getByRole('menuitem', { name: 'Move to Module…' }).click();
+  await expect(dialog(page)).toBeVisible();
+  await moduleField(page).click();
+  await options(page).filter({ hasText: 'Braking' }).click();
+  await confirm(page).click();
+  // Beside the button, by its sentence; the focus starts on what keeps things as they are.
+  const asked = page.getByRole('dialog', { name: /^Braking would not publish what these cite: \S+ \(Vehicle\)\.$/ });
+  await expect(asked).toBeVisible();
+  await expect(asked.getByRole('button', { name: 'Do not move' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(asked).toBeHidden();
+  await expect(confirm(page)).toBeFocused();
+  expect(await revision(page)).toBe(1);
+
+  // Escape keeps the dialog too; confirmed, it moves in one step.
+  await confirm(page).click();
+  await expect(asked).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(asked).toBeHidden();
+  await expect(confirm(page)).toBeFocused();
+  await confirm(page).click();
+  await asked.getByRole('button', { name: 'Move anyway' }).click();
+  await expect.poll(() => revision(page)).toBe(2);
+  await expect(dialog(page)).toHaveCount(0);
+  await expect(host(page)).toBeFocused();
 });

@@ -8,11 +8,12 @@ import { App } from './App';
 import { coverageOf, createFacesWait } from './core/facesOnDemand';
 import { StartError } from './core/start';
 import { createTauriCore, inDesktop } from './core/tauriCore';
-import { japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
+import { IconLine, japaneseCoverage, japaneseFontSizes, japaneseFontUrls, measuredFontUrls } from './design';
 import { initialLanguage, type Language } from './i18n/messages';
 import { answerCause, errorOf, fileOf, startCause, type StartCause } from './core/startCause';
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
 import type { CoreDownload, Port } from './core/workerLink';
+import type { FurtherPatterns } from './patterns/shipped';
 import type { CentreView } from './shared/centreView';
 import './app.css';
 
@@ -66,7 +67,7 @@ function loadWasm(worker?: () => Port): Wasm {
  * The face `name`, its bytes told to `told` as they arrive. A start that
  * fails says why itself; a fetch after it fails its own progress.
  */
-async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array> {
+async function bytes(name: FaceName, told: StartProgress = progress): Promise<Uint8Array<ArrayBuffer>> {
   const url = FACE_URLS[name];
   const missing = (cause: StartCause) => {
     if (told !== progress) told.fail(cause);
@@ -106,7 +107,7 @@ async function addFaces(faces: Array<[string, FontFace]>): Promise<void> {
 }
 
 /** The two Japanese faces as FontFaces. */
-function japaneseFaces(regular: Uint8Array, semiBold: Uint8Array): Array<[string, FontFace]> {
+function japaneseFaces(regular: Uint8Array<ArrayBuffer>, semiBold: Uint8Array<ArrayBuffer>): Array<[string, FontFace]> {
   return [
     ['JapaneseRegular', new FontFace('DATUM Measured Sans JP', regular, { weight: '400', display: 'block' })],
     ['JapaneseSemiBold', new FontFace('DATUM Measured Sans JP', semiBold, { weight: '600', display: 'block' })],
@@ -159,6 +160,8 @@ async function start(language: Language, wasm: Wasm | null, worker?: () => Port)
 export interface ApplicationOptions {
   /** Its views of the centre, fixed while it runs. */
   views: readonly CentreView[];
+  /** The patterns it ships beside this code's, listed with them (docs/roadmap/pattern-templates.md, TP9). */
+  patterns?: FurtherPatterns;
   /**
    * Makes the worker of its core in a browser, each time one is started:
    * one that calls `serveCore` with a core of its own. Left out,
@@ -168,20 +171,23 @@ export interface ApplicationOptions {
 }
 
 /** Starts the application in the page's `#root`: once, as the page loads. */
-export function startApplication({ views, worker }: ApplicationOptions): void {
+export function startApplication({ views, patterns, worker }: ApplicationOptions): void {
   const wasm = desktop ? null : loadWasm(worker);
   const root = document.getElementById('root');
   if (!root) return;
   createRoot(root).render(
     <StrictMode>
-      <App
-        start={(language) => start(language, wasm, worker)}
-        initialLanguage={language}
-        views={views}
-        progress={progress}
-        japaneseProgress={japaneseProgress}
-        facesWait={facesWait}
-      />
+      <IconLine>
+        <App
+          start={(language) => start(language, wasm, worker)}
+          initialLanguage={language}
+          views={views}
+          patterns={patterns}
+          progress={progress}
+          japaneseProgress={japaneseProgress}
+          facesWait={facesWait}
+        />
+      </IconLine>
     </StrictMode>,
   );
 }

@@ -308,6 +308,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
         29 => Command::AddTerm {
             package: flag.then(|| names.kept(&[Sacm::TerminologyPackage], choices)),
             new_package_name: "Glossary".to_owned(),
+            new_package_language: None,
             name: ["Brake", "Fade", ""][choices.below(3)].to_owned(),
             text: "brake".to_owned(),
             definition: ["Slows the car.", ""][choices.below(2)].to_owned(),
@@ -328,6 +329,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             evidence: element,
             resource: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             text,
             language,
         },
@@ -335,6 +337,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             evidence: element,
             artifact: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             field: ArtifactField::Version,
             text,
             language: None,
@@ -363,6 +366,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
         40 | 41 => Command::AddCategory {
             package: None,
             new_package_name: "Glossary".to_owned(),
+            new_package_language: None,
             name: ["Parts", "Roads"][choices.below(2)].to_owned(),
             language: None,
         },
@@ -411,6 +415,7 @@ fn command(names: &Names, choices: &mut Choices) -> Command {
             kind,
             cites: other,
             as_context: flag,
+            module: None,
         },
         54 => Command::AddModuleReference {
             parent: element,

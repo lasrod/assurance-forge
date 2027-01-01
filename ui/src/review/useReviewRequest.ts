@@ -9,6 +9,7 @@ import type { MessageKey } from '../i18n/messages';
 import { activityOf, checkingNode, pickedUp, requestNodes, requestProgress, requestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 import { reviewRefusal } from './FindingDialog';
+import { namedFor, type Recording } from './useReviewer';
 import type { CaseDocument } from '../document/useDocument';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -26,7 +27,7 @@ export function useReviewRequest(
     fileName,
     agents,
     now,
-    named,
+    recording,
     nodeName,
     t,
     doc,
@@ -37,11 +38,11 @@ export function useReviewRequest(
     selected: string | null;
     agents: Agents | null;
     now: number;
-    /** The user's name for reviews; null for none. */
-    named: string | null;
+    /** Who it is recorded as, asked for while no name is set (#1925). */
+    recording: Recording;
     nodeName: (id: string) => string;
     t: T;
-    doc: Pick<CaseDocument, 'say' | 'changeReview'>;
+    doc: Pick<CaseDocument, 'say' | 'changeReview' | 'sameFile'>;
     onAsked: () => void;
   },
 ) {
@@ -90,10 +91,13 @@ export function useReviewRequest(
   const ask = async (scope: ReviewScope) => {
     if (!about) return;
     const asked = askingKind;
+    // Not given: nothing is asked for, and the dialog stays.
+    const by = recording.now() ?? (await namedFor(recording, doc.sameFile()));
+    if (by === null) return;
     setAsking(null);
     const nodes = requestNodes(outline, descriptions, about.node, scope);
     const at = Date.now();
-    const result = await doc.changeReview((on) => (asked === 'challenge' ? on.askChallenge(scope, nodes, named, at) : on.askReview(scope, nodes, named, at)));
+    const result = await doc.changeReview((on) => (asked === 'challenge' ? on.askChallenge(scope, nodes, by, at) : on.askReview(scope, nodes, by, at)));
     if (result.result === 'refused') {
       doc.say({ kind: 'reviewRequestRefused', text: reviewRefusal(result.code, result.arguments, t) });
       return;
@@ -133,8 +137,12 @@ export function useReviewRequest(
           now,
         )
       : null;
+  const current = checkingNode(state, progress, activity?.node);
+  const checking = current === null ? null : (outline.find((row) => row.id === current && !row.reference)?.identifier ?? nodeName(current));
+  const reading = activity?.reading ?? null;
+  const shown = request && state && progress ? { id: request.id, kind, state, checked: progress.checked.size, total: progress.nodes.length, node: checking, reading, last: activity?.last } : null;
   // What the status bar's review button says, said for a screen reader as
-  // the state changes (WCAG 4.1.3): not each count or minute, and not
+  // the state changes (WCAG 4.1.3): not each count, minute or file read, and not
   // finished, which the Notice says. A cancel is the status line's.
   const [announced, setAnnounced] = useState('');
   const stateSaid = useRef<string | null>(null);
@@ -142,8 +150,8 @@ export function useReviewRequest(
   useEffect(() => {
     if (stateKey === stateSaid.current) return;
     stateSaid.current = stateKey;
-    if (!request || !progress || !state || state.state === 'done') return;
-    setAnnounced(reviewStatusText({ id: request.id, kind, state, checked: progress.checked.size, total: progress.nodes.length }, t));
+    if (!shown || shown.state.state === 'done') return;
+    setAnnounced(reviewStatusText(shown, t));
     // Once per state of a request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateKey]);
@@ -151,9 +159,6 @@ export function useReviewRequest(
     () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: progress.being } : null),
     [progress],
   );
-  // "Checking G5" in the strip (step 2): the node an agent last read a
-  // packet of or filed on, while it is not checked yet.
-  const checking = checkingNode(state, progress, activity?.node);
   /**
    * Cancel review (RP4 to RP7): the request ends, and with it its review;
    * the core refuses agents its nodes until the user asks again. What was
@@ -221,6 +226,7 @@ export function useReviewRequest(
     kind,
     progress,
     state,
+    shown,
     announced,
     marks,
     checking,

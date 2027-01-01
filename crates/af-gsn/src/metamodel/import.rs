@@ -217,7 +217,7 @@ pub fn refusals(document: &Document) -> Vec<Refused> {
 
 /// What a Context, choice or away context holds that the import does not
 /// carry: an attribute not its class's, one not a boolean, or a child other
-/// than its `name` and its `description`s.
+/// than its one `name` and its `description`s.
 fn kept_refusals(element: &PreservedElement<'_>, class: &str, found: &mut Vec<Refused>) {
     let id = element.id().unwrap_or_default();
     for attribute in element.attributes() {
@@ -230,10 +230,15 @@ fn kept_refusals(element: &PreservedElement<'_>, class: &str, found: &mut Vec<Re
             found.push(refused(ATTRIBUTE_NOT_MAPPED, id, Some(name)));
         }
     }
+    let mut named = false;
     for child in element.children() {
         match child {
+            // One name (SACM 2.3 §8.6, `name [1]`): a second would go unseen.
             PreservedChild::Element(child)
-                if child.local_name() == "name" && name_of(&child).is_some() => {}
+                if child.local_name() == "name" && !named && name_of(&child).is_some() =>
+            {
+                named = true;
+            }
             PreservedChild::Element(child)
                 if child.local_name() == "description" && values_of(&child).is_some() => {}
             PreservedChild::Element(child) => {
@@ -257,8 +262,12 @@ fn plain_attributes<'a>(element: &PreservedElement<'a>) -> Vec<PreservedAttribut
 }
 
 /// A `<name content=".." lang=".."/>` as a LangString; `None` for any other
-/// form.
+/// form, and for an element of a namespace: SACM's XMI qualifies no
+/// property, so it is another tool's.
 fn name_of(name: &PreservedElement<'_>) -> Option<LangString> {
+    if name.namespace().is_some() {
+        return None;
+    }
     let mut content = None;
     let mut lang = None;
     for attribute in name.attributes() {
@@ -283,8 +292,11 @@ fn blank(child: &PreservedChild<'_>) -> bool {
 }
 
 /// A `<description><content><value lang=".." content=".."/>…</content></description>`
-/// as its values; `None` for any other form.
+/// as its values; `None` for any other form, as [`name_of`].
 fn values_of(description: &PreservedElement<'_>) -> Option<Vec<LangString>> {
+    if description.namespace().is_some() {
+        return None;
+    }
     if description
         .attributes()
         .any(|attribute| !identifying(&attribute))
@@ -299,7 +311,10 @@ fn values_of(description: &PreservedElement<'_>) -> Option<Vec<LangString>> {
             }
             return None;
         };
-        if content.local_name() != "content" || content.attributes().next().is_some() {
+        if content.namespace().is_some()
+            || content.local_name() != "content"
+            || content.attributes().next().is_some()
+        {
             return None;
         }
         for value in content.children() {
@@ -325,7 +340,8 @@ struct Captured {
     class: Foreign,
     holder: ElementId,
     name: LangString,
-    descriptions: Vec<Vec<LangString>>,
+    /// Each with its `xmi:id`, when it has one.
+    descriptions: Vec<(Option<String>, Vec<LangString>)>,
     public: bool,
     uninstantiated: bool,
     cited: Option<String>,
@@ -413,17 +429,18 @@ pub fn import(document: &Document, language: &str) -> Result<Document, Vec<Refus
         let Some(line) = document.get(id.as_str()) else {
             continue;
         };
-        let Some(ball) = ball_of(line) else {
-            continue;
-        };
         if lines.iter().any(|captured| captured.id == id.as_str()) {
             continue;
         }
         // Turned round as read, its source is its premise; a line left in
-        // GSN's direction that is none of those is not carried.
+        // GSN's direction that is none of those is not carried: the case
+        // would say it the other way round, and no diagram draws it.
         if in_gsn_direction(document, line) {
             return Err(vec![refused(NOT_CARRIED, id.as_str(), None)]);
         }
+        let Some(ball) = ball_of(line) else {
+            continue;
+        };
         let [lower] = line.sources() else {
             return Err(vec![refused(NOT_CARRIED, id.as_str(), None)]);
         };
@@ -441,11 +458,9 @@ pub fn import(document: &Document, language: &str) -> Result<Document, Vec<Refus
                 .map(|kept| kept.id.clone()),
         )
         .collect();
-    for id in public {
-        let shown = view::view(&imported, language);
-        commands::set_public(&mut imported, &shown, &id, true)
-            .map_err(|error| vec![refused(NOT_CARRIED, &id, Some(&add_code(error)))])?;
-    }
+    let shown = view::view(&imported, language);
+    commands::set_all_public(&mut imported, &shown, &public)
+        .map_err(|(at, error)| vec![refused(NOT_CARRIED, &public[at], Some(&add_code(error)))])?;
     // Each Strategy folded into the inference above it (W39). One view
     // serves every fold: W39 reads only what kind each node is and where it
     // is held, which no fold changes, the rest from the document.
@@ -531,7 +546,9 @@ fn capture(document: &Document) -> Vec<Captured> {
                 };
                 match child.local_name() {
                     "name" => name = name_of(&child),
-                    "description" => descriptions.extend(values_of(&child)),
+                    "description" => descriptions.extend(
+                        values_of(&child).map(|values| (child.id().map(str::to_owned), values)),
+                    ),
                     _ => {}
                 }
             }
@@ -553,11 +570,48 @@ fn capture(document: &Document) -> Vec<Captured> {
         .collect()
 }
 
+/// Whether the relationship `line` holds nothing but its ends, its name and
+/// v2.2's `asserted`, so that one made in its place says all it says: no
+/// description or tag, no other declaration, no reasoning or flag, no
+/// `metaClaim`, which is its assurance claim point (E11), no `gid`, and no
+/// end or child in another file.
+fn holds_its_name_alone(line: SacmElement<'_>) -> bool {
+    line.children().next().is_none()
+        && line.proxies().is_empty()
+        && line
+            .assertion_declaration()
+            .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
+        && !line.is_counter()
+        && !line.is_abstract()
+        && !line.is_citation()
+        && line.gid().is_none()
+        && line.uuid().is_none()
+        && line.label().is_none()
+        && line.name_id().is_none()
+        && [
+            ReferenceEnd::Reasoning,
+            ReferenceEnd::MetaClaim,
+            ReferenceEnd::CitedElement,
+            ReferenceEnd::AbstractForm,
+        ]
+        .into_iter()
+        .all(|end| line.references(end).is_empty())
+        && [
+            ReferenceEnd::Source,
+            ReferenceEnd::Target,
+            ReferenceEnd::Reasoning,
+            ReferenceEnd::MetaClaim,
+            ReferenceEnd::CitedElement,
+            ReferenceEnd::AbstractForm,
+        ]
+        .into_iter()
+        .all(|end| line.hrefs(end).is_empty())
+}
+
 /// Each line that names a Context, choice or away context: one left as
 /// read, which goes with its holder's preserved content and is made again.
-/// Refused when it holds anything that would go with it unseen: a
-/// description, a tag, a declaration other than v2.2's `asserted`, a
-/// reasoning, or a flag.
+/// Refused when it holds anything that would go with it unseen
+/// ([`holds_its_name_alone`]).
 fn lines_to(document: &Document, kept: &HashSet<&str>) -> Result<Vec<Line>, Refused> {
     let mut lines = Vec::new();
     for element in document.elements() {
@@ -573,16 +627,7 @@ fn lines_to(document: &Document, kept: &HashSet<&str>) -> Result<Vec<Line>, Refu
             continue;
         }
         let id = element.id().as_str();
-        let plain = element.children().next().is_none()
-            && element
-                .assertion_declaration()
-                .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
-            && element.reasoning().is_none()
-            && !element.is_counter()
-            && !element.is_abstract()
-            && !element.is_citation()
-            && element.hrefs(ReferenceEnd::Source).is_empty()
-            && element.hrefs(ReferenceEnd::Target).is_empty();
+        let plain = holds_its_name_alone(element);
         let Some(holder) = commands::argument_package(element) else {
             return Err(refused(NOT_CARRIED, id, None));
         };
@@ -740,17 +785,7 @@ fn evidence(
             continue;
         }
         let not_carried = || vec![refused(NOT_CARRIED, id.as_str(), None)];
-        let plain = sources.iter().all(artifact)
-            && line.children().next().is_none()
-            && line
-                .assertion_declaration()
-                .is_none_or(|declaration| declaration == AssertionDeclaration::Asserted)
-            && line.reasoning().is_none()
-            && !line.is_counter()
-            && !line.is_abstract()
-            && !line.is_citation()
-            && line.hrefs(ReferenceEnd::Source).is_empty()
-            && line.hrefs(ReferenceEnd::Target).is_empty();
+        let plain = sources.iter().all(artifact) && holds_its_name_alone(line);
         let (true, Some(target), Some(holder)) =
             (plain, line.target(), commands::argument_package(line))
         else {
@@ -925,7 +960,11 @@ fn carry(
                 CreateTaggedValue::new(id, LangString::new(ROLE_KEY), LangString::new(CHOICE_ROLE)),
             )?;
             describe(document, kept)?;
-            let label = kept.descriptions.first().into_iter().flatten();
+            let label = kept
+                .descriptions
+                .first()
+                .into_iter()
+                .flat_map(|(_, values)| values);
             if let Some(bound) = view::choice_label_bound(label.filter_map(|value| value.content()))
             {
                 apply(
@@ -971,16 +1010,16 @@ fn carry(
     Ok(())
 }
 
-/// The descriptions of `kept`, each with all its values, on the element
-/// made for it.
+/// The descriptions of `kept`, each with its id and all its values, on the
+/// element made for it.
 fn describe(document: &mut Document, kept: &Captured) -> Result<(), Vec<Refused>> {
-    for values in &kept.descriptions {
+    for (id, values) in &kept.descriptions {
         let content: MultiLangString = values.iter().cloned().collect();
-        apply(
-            document,
-            &kept.id,
-            CreateDescription::new(kept.id.as_str(), content),
-        )?;
+        let mut made = CreateDescription::new(kept.id.as_str(), content);
+        if let Some(id) = id {
+            made = made.with_id(id.as_str());
+        }
+        apply(document, &kept.id, made)?;
     }
     Ok(())
 }
@@ -1025,9 +1064,11 @@ fn drawn(node: &view::Node, kind: Option<NodeKind>) -> Drawn<'_> {
 
 /// The ids of what `after` draws otherwise than `before`: each node whose
 /// kind (the one decided, for a Context, choice or away context), marks or
-/// texts differ, or that one of them lacks; and each end of a line one of
-/// them draws and the other does not, compared by its ends, kind and ball,
-/// whatever relationship draws it.
+/// texts differ, or that one of them lacks; each end of a line one of them
+/// draws and the other does not, compared by its ends, kind, ball and
+/// defeat, whatever relationship draws it; and each relationship with an
+/// assurance claim point one of them draws and the other does not, compared
+/// by the relationship, its line's ends and its claim.
 fn compare(
     before: &View,
     after: &View,
@@ -1037,6 +1078,11 @@ fn compare(
     let classes: HashMap<&str, Foreign> = captured
         .iter()
         .map(|kept| (kept.id.as_str(), kept.class))
+        .collect();
+    let cited: HashMap<&str, &str> = captured
+        .iter()
+        .filter(|kept| kept.class == Foreign::AwayContext)
+        .filter_map(|kept| Some((kept.id.as_str(), kept.cited.as_deref()?)))
         .collect();
     let mut changed: Vec<String> = Vec::new();
     let mut noted: HashSet<String> = HashSet::new();
@@ -1069,7 +1115,7 @@ fn compare(
                 was.uninstantiated = true;
             }
             if classes.get(node.id.as_str()) == Some(&Foreign::AwayContext) {
-                was.away = now.away;
+                was.away = cited.get(node.id.as_str()).copied();
                 was.identifier = now.identifier;
                 was.name = now.name;
                 was.statement = now.statement;
@@ -1087,12 +1133,15 @@ fn compare(
             note(&made.id);
         }
     }
-    let key = |edge: &view::Edge| -> (String, String, view::EdgeKind, Option<MultiplicityKind>) {
+    let key = |edge: &view::Edge| {
         (
             edge.from.clone(),
             edge.to.clone(),
             edge.kind,
-            edge.multiplicity.as_ref().map(|ball| ball.kind),
+            edge.multiplicity
+                .as_ref()
+                .map(|ball| (ball.kind, ball.label.clone())),
+            edge.defeated,
         )
     };
     let mut left: HashMap<_, usize> = HashMap::new();
@@ -1111,9 +1160,129 @@ fn compare(
         .map(|(key, _)| key)
         .collect();
     extra.sort_by(|a, b| (&a.0, &a.1).cmp(&(&b.0, &b.1)));
-    for (from, to, _, _) in extra {
+    for (from, to, ..) in extra {
         note(&from);
         note(&to);
     }
+    // Exactly: a line made again, or folded, holds no metaClaim, so a
+    // relationship with one keeps its id, and a claim on another is moved.
+    let point = |acp: &view::Acp| {
+        [&acp.relationship, &acp.from, &acp.to, &acp.claim].map(|part| part.clone())
+    };
+    let mut points: Vec<_> = after.acps.iter().map(point).collect();
+    for acp in &before.acps {
+        match points.iter().position(|made| *made == point(acp)) {
+            Some(at) => {
+                points.swap_remove(at);
+            }
+            None => note(&acp.relationship),
+        }
+    }
+    points.sort_unstable();
+    for [relationship, ..] in &points {
+        note(relationship);
+    }
     changed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A view of `top`, supported by `sub` and that by `low`, each line's
+    /// confidence claimed by `conf`.
+    fn view_of_lines() -> View {
+        let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="top"><name content="top"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="sub"><name content="sub"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="low"><name content="low"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="conf"><name content="conf"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="sub" target="top" metaClaim="conf"><name content="i1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i2" source="low" target="sub"><name content="i2"/></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+        let document = sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default())
+            .unwrap_or_else(|error| panic!("setup: {error:?}"))
+            .into_document();
+        view::view(&document, "en")
+    }
+
+    fn changed(before: &View, after: &View) -> Vec<String> {
+        compare(before, after, &[], &HashSet::new())
+    }
+
+    #[test]
+    fn a_line_that_is_defeated_in_one_view_alone_is_a_change() {
+        let after = view_of_lines();
+        assert!(changed(&after, &after).is_empty(), "setup");
+        let mut before = view_of_lines();
+        before.edges[0].defeated = true;
+        assert!(!changed(&before, &after).is_empty());
+    }
+
+    #[test]
+    fn an_assurance_claim_point_that_goes_is_a_change() {
+        let before = view_of_lines();
+        assert_eq!(before.acps.len(), 1, "setup");
+        let mut after = view_of_lines();
+        after.acps.clear();
+        assert_eq!(changed(&before, &after), ["i1"]);
+    }
+
+    #[test]
+    fn an_assurance_claim_point_that_comes_is_a_change() {
+        let after = view_of_lines();
+        let mut before = view_of_lines();
+        before.acps.clear();
+        assert_eq!(changed(&before, &after), ["i1"]);
+        // And one there twice where it was once.
+        let mut after = view_of_lines();
+        after.acps.push(after.acps[0].clone());
+        assert_eq!(changed(&view_of_lines(), &after), ["i1"]);
+    }
+
+    #[test]
+    fn an_assurance_claim_point_on_another_relationship_is_a_change() {
+        // Two relationships draw the same line: the claim is of the first.
+        let two = || {
+            let mut view = view_of_lines();
+            let mut second = view.edges[0].clone();
+            second.relationship = "i9".to_owned();
+            view.edges.push(second);
+            view
+        };
+        let before = two();
+        let mut after = two();
+        after.acps[0].relationship = "i9".to_owned();
+        assert_eq!(changed(&before, &after), ["i1", "i9"]);
+        // Nor is it the claim of the first when the first is gone: made
+        // again, a relationship holds no claim.
+        after.edges.remove(0);
+        after.edges.push(after.edges[1].clone());
+        assert_eq!(changed(&before, &after), ["i1", "i9"]);
+    }
+
+    #[test]
+    fn each_assurance_claim_point_is_its_own_relationships_in_any_order() {
+        // `i1` and `i9` at the same ends with the same claim, then `i1`'s
+        // gone and one of `i2`'s come.
+        let mut before = view_of_lines();
+        let mut second = before.acps[0].clone();
+        second.relationship = "i9".to_owned();
+        before.acps.push(second);
+        let mut second = before.edges[0].clone();
+        second.relationship = "i9".to_owned();
+        before.edges.push(second);
+        let mut after = before.clone();
+        after.edges[0].relationship = "i2".to_owned();
+        after.acps[0].relationship = "i2".to_owned();
+        assert_eq!(changed(&before, &after), ["i1", "i2"]);
+        after.acps.reverse();
+        assert_eq!(changed(&before, &after), ["i1", "i2"]);
+        after.acps[1].relationship = "i1".to_owned();
+        assert!(changed(&before, &after).is_empty());
+    }
 }

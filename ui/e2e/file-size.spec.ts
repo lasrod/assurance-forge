@@ -88,3 +88,57 @@ test('a review report chosen over its cap is refused by its size, unread', async
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   expect(await largeReads(page)).toBe(0);
 });
+
+// #1681: a small file can ask for gigabytes, and ended the core in the page.
+// Each is made in the page, so that no such file is in the repository.
+const HEAD =
+  '<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/>';
+const END = '</argumentPackage></sacm:AssuranceCasePackage>';
+const HUNGRY: Record<string, { code: string; made: () => string }> = {
+  'more lines than the limit': {
+    code: 'AF-OPEN-008',
+    made: () => {
+      // 244,650 lines, over the limit of 200,000. Not more: the WebKit of
+      // Playwright 1.61 took 40 s to read 2,000 goals so linked, which that of
+      // 1.66 reads in 2 s (#1912).
+      const goals = 700;
+      let xml = `${HEAD}<argumentPackage xmi:id="arg"><name content="A"/>`;
+      for (let at = 0; at < goals; at += 1) xml += `<argumentElement xmi:type="sacm:Claim" xmi:id="c${at}"/>`;
+      const below = Array.from({ length: goals }, (_, at) => `c${at}`);
+      for (let at = 0; at < goals - 1; at += 1)
+        xml += `<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i${at}" source="${below.slice(at + 1).join(' ')}" target="c${at}"/>`;
+      return xml + END;
+    },
+  },
+  'a long id kept at each element': {
+    code: 'AF-OPEN-009',
+    made: () => {
+      let xml = `${HEAD}<argumentPackage xmi:id="${'p'.repeat(600_000)}"><name content="A"/>`;
+      for (let at = 0; at < 20_000; at += 1) xml += `<argumentElement xmi:type="sacm:Claim" xmi:id="c${at}"/>`;
+      return xml + END;
+    },
+  },
+};
+
+for (const [what, { code, made }] of Object.entries(HUNGRY)) {
+  test(`a small case that asks for too much is refused, and the next case opens: ${what}`, async ({ page }) => {
+    await page.goto('/');
+    const dropped = await page.evaluateHandle((text) => {
+      const data = new DataTransfer();
+      data.items.add(new File([text], 'hungry.sacm', { type: 'application/xml' }));
+      return data;
+    }, made());
+    await page.locator('.af-workspace').dispatchEvent('drop', { dataTransfer: dropped });
+    await expect(page.getByTestId('status')).toContainText(`[${code}]`);
+    await expect(page.getByTestId('welcome')).toBeVisible();
+    // The core goes on: an ordinary case opens in the same page.
+    const small = `${HEAD}<argumentPackage xmi:id="arg"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="c0"/>${END}`;
+    const next = await page.evaluateHandle((text) => {
+      const data = new DataTransfer();
+      data.items.add(new File([text], 'small.sacm', { type: 'application/xml' }));
+      return data;
+    }, small);
+    await page.locator('.af-workspace').dispatchEvent('drop', { dataTransfer: next });
+    await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 1, edges: 0 });
+  });
+}

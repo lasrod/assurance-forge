@@ -158,17 +158,21 @@ impl Session {
             kind,
             cites,
             as_context,
+            None,
         )
     }
 
     /// [`Session::add_away`], where `cites` may name an element of a linked
     /// file read, `linked`, qualified as `part#id`: the away element cites
     /// it by `href` (module files plan SF4), as one command undo takes back.
+    /// In a contract module it cites the element through the interface of
+    /// the participant `module`, when one is named (W72, #1771).
     ///
     /// # Errors
     ///
     /// What [`commands::add_away_linked`] refuses; the document and the
     /// revision are then unchanged.
+    #[allow(clippy::too_many_arguments)]
     pub fn add_away_linked(
         &mut self,
         view: &View,
@@ -177,8 +181,10 @@ impl Session {
         kind: ElementKind,
         cites: &str,
         as_context: bool,
+        module: Option<&str>,
     ) -> Result<(Added, ChangeRecord), AddError> {
         let before = self.document.clone();
+        let module = module.filter(|_| commands::adds_in_contract(&before, view, parent));
         let added = commands::add_away_linked(
             &mut self.document,
             view,
@@ -187,8 +193,9 @@ impl Session {
             kind,
             cites,
             as_context,
+            module,
         )?;
-        self.away_made(before, added, parent, kind, cites, as_context)
+        self.away_made(before, added, parent, kind, cites, as_context, module)
     }
 
     /// [`Session::add_away`] made again from its record: a qualified
@@ -206,13 +213,23 @@ impl Session {
         kind: ElementKind,
         cites: &str,
         as_context: bool,
+        module: Option<&str>,
     ) -> Result<(Added, ChangeRecord), AddError> {
         let before = self.document.clone();
-        let added =
-            commands::add_away_recorded(&mut self.document, view, parent, kind, cites, as_context)?;
-        self.away_made(before, added, parent, kind, cites, as_context)
+        let module = module.filter(|_| commands::adds_in_contract(&before, view, parent));
+        let added = commands::add_away_recorded(
+            &mut self.document,
+            view,
+            parent,
+            kind,
+            cites,
+            as_context,
+            module,
+        )?;
+        self.away_made(before, added, parent, kind, cites, as_context, module)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn away_made(
         &mut self,
         before: Document,
@@ -221,12 +238,14 @@ impl Session {
         kind: ElementKind,
         cites: &str,
         as_context: bool,
+        module: Option<&str>,
     ) -> Result<(Added, ChangeRecord), AddError> {
         let command = Command::AddAway {
             parent: parent.to_owned(),
             kind,
             cites: cites.to_owned(),
             as_context: as_context && kind == ElementKind::Goal,
+            module: module.map(str::to_owned),
         };
         let record = self.made(before, command, &added.mutation)?;
         Ok((added, record))

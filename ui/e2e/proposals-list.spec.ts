@@ -6,7 +6,7 @@
 // proposals; and a recovery copy restored with its proposals.
 
 import { expect, test, type Page } from '@playwright/test';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { showLanguage } from './language-switch';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -96,7 +96,7 @@ test('the Review tab lists a kept proposal with its changes in words, and opens 
   await expect(statement(page)).toHaveValue(PROPOSED);
   // What can be done to it is in the tab's bar, under its id.
   await expect(page.getByTestId('review-actions')).toContainText('P1:');
-  await expect(page.getByTestId('review-actions').getByRole('button')).toHaveText(['Accept…', 'Reject…', 'More']);
+  await expect(page.getByTestId('review-actions').getByRole('button')).toHaveText(['Accept', 'Reject…', 'More']);
   await page.getByTestId('proposal-close').click();
   await expect(statement(page)).toHaveValue(CASE_TEXT);
   await expect(detail(page)).toContainText('waiting');
@@ -198,7 +198,6 @@ test('a rejected proposal is removed after asking; an accepted one cannot be', a
   await page.getByTestId('proposal-close').click();
   await choose(page, 'P2');
   await page.getByTestId('review-proposal-accept').click();
-  await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toHaveText('Proposal P2 accepted.');
   await expect(statement(page)).toHaveValue(PROPOSED);
   await choose(page, 'P2');
@@ -247,7 +246,7 @@ test('a recovery copy is restored with its proposals', async ({ page, context })
   await keptProposal(page);
   // No change of the document: the copy is for the proposal.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
 
   const again = await context.newPage();
   await opened(again);
@@ -278,5 +277,5 @@ test('in Japanese', async ({ page }) => {
   await choose(page, 'P1');
   await expect(page.getByTestId('review-proposal-changes')).toContainText('G3 の記述を設定');
   await expect(banner(page)).toContainText('P1 をプレビュー中');
-  await expect(page.getByTestId('review-proposal-accept')).toHaveText('承認…');
+  await expect(page.getByTestId('review-proposal-accept')).toHaveText('承認');
 });

@@ -16,7 +16,7 @@ import type {
   ContractTableParticipant,
   ContractTableReference,
 } from '../core/Core';
-import { Section, Table, TriangleAlert, type TableColumn } from '../design';
+import { Section, Table, TriangleExclamationPoint, type TableColumn } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { caseText } from '../shared/caseText';
 import { kindName } from '../shared/nodeNames';
@@ -38,7 +38,7 @@ export function ElementCell({ element }: { element: ContractTableElement }) {
 function Attention({ children }: { children: string }) {
   return (
     <span className="af-contract-attention">
-      <TriangleAlert aria-hidden size="1em" />
+      <TriangleExclamationPoint aria-hidden size="1em" />
       {children}
     </span>
   );
@@ -100,7 +100,7 @@ export function ContractTableView({
     () => [
       { id: 'element', header: t('contractElement'), cell: (row) => <ElementCell element={row.element} />, share: 2, minWidth: '10rem', rowHeader: true },
       { id: 'kind', header: t('contractKind'), cell: (row) => kindName(row.element.kind, t), share: 1 },
-      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.module.identifier, share: 1 },
+      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.declared.identifier, share: 1 },
       { id: 'for', header: t('contractFor'), cell: (row) => row.of.map((goal) => goal.identifier).join(t('listSeparator')), share: 1, className: 'datum-mono' },
     ],
     [t],
@@ -108,7 +108,7 @@ export function ContractTableView({
   const references = useMemo<TableColumn<ContractTableReference>[]>(
     () => [
       { id: 'element', header: t('contractReferenced'), cell: (row) => <ElementCell element={row.element} />, share: 2, minWidth: '10rem', rowHeader: true },
-      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.module.identifier, share: 1 },
+      { id: 'declaredIn', header: t('contractDeclaredIn'), cell: (row) => row.element.declared.identifier, share: 1 },
       { id: 'from', header: t('contractReferencedFrom'), cell: (row) => row.referencedFrom.identifier, share: 1 },
       {
         id: 'resolved',
@@ -126,15 +126,17 @@ export function ContractTableView({
   return (
     <div className="af-contract-table" data-testid="contract-table" aria-label={t('contractTableOf', { contract: table.identifier })} role="region">
       <Section title={t('contractParticipants')} defaultOpen data-testid="contract-participants">
-        <Table
-          label={t('contractParticipants')}
-          columns={participants}
-          rows={table.participants}
-          getRowId={participantId}
-          selected={chosen}
-          onSelect={setChosen}
-          emptyLabel={none}
-        />
+        <div className="af-contract-part">
+          <Table
+            label={t('contractParticipants')}
+            columns={participants}
+            rows={table.participants}
+            getRowId={participantId}
+            selected={chosen}
+            onSelect={setChosen}
+            emptyLabel={none}
+          />
+        </div>
       </Section>
       <Section
         title={
@@ -150,37 +152,41 @@ export function ContractTableView({
         defaultOpen
         data-testid="contract-matched"
       >
-        <Table
-          label={t('contractMatched')}
-          columns={matched}
-          rows={table.matched}
-          getRowId={matchId}
-          selected={chosen}
-          onSelect={setChosen}
-          onAction={(id) => {
-            const row = table.matched.find((each) => matchId(each) === id);
-            const element = row && (row.addressed ?? row.required);
-            if (element) onShow(element.away, element.held);
-          }}
-          actionHint={hint}
-          emptyLabel={none}
-        />
+        <div className="af-contract-part">
+          <Table
+            label={t('contractMatched')}
+            columns={matched}
+            rows={table.matched}
+            getRowId={matchId}
+            selected={chosen}
+            onSelect={setChosen}
+            onAction={(id) => {
+              const row = table.matched.find((each) => matchId(each) === id);
+              const element = row && (row.addressed ?? row.required);
+              if (element) onShow(element.away, element.held);
+            }}
+            actionHint={hint}
+            emptyLabel={none}
+          />
+        </div>
       </Section>
       <Section title={t('contractConsistent')} defaultOpen data-testid="contract-consistent">
-        <Table
-          label={t('contractConsistent')}
-          columns={consistent}
-          rows={table.consistent}
-          getRowId={heldId}
-          selected={chosen}
-          onSelect={setChosen}
-          onAction={(id) => {
-            const row = table.consistent.find((each) => heldId(each) === id);
-            if (row) onShow(row.element.away, row.element.held);
-          }}
-          actionHint={hint}
-          emptyLabel={none}
-        />
+        <div className="af-contract-part">
+          <Table
+            label={t('contractConsistent')}
+            columns={consistent}
+            rows={table.consistent}
+            getRowId={heldId}
+            selected={chosen}
+            onSelect={setChosen}
+            onAction={(id) => {
+              const row = table.consistent.find((each) => heldId(each) === id);
+              if (row) onShow(row.element.away, row.element.held);
+            }}
+            actionHint={hint}
+            emptyLabel={none}
+          />
+        </div>
       </Section>
       <Section
         title={
@@ -196,20 +202,22 @@ export function ContractTableView({
         defaultOpen
         data-testid="contract-references"
       >
-        <Table
-          label={t('contractReferences')}
-          columns={references}
-          rows={table.references}
-          getRowId={referenceId}
-          selected={chosen}
-          onSelect={setChosen}
-          onAction={(id) => {
-            const row = table.references.find((each) => referenceId(each) === id);
-            if (row) onShow(row.element.away, row.element.held);
-          }}
-          actionHint={hint}
-          emptyLabel={none}
-        />
+        <div className="af-contract-part">
+          <Table
+            label={t('contractReferences')}
+            columns={references}
+            rows={table.references}
+            getRowId={referenceId}
+            selected={chosen}
+            onSelect={setChosen}
+            onAction={(id) => {
+              const row = table.references.find((each) => referenceId(each) === id);
+              if (row) onShow(row.element.away, row.element.held);
+            }}
+            actionHint={hint}
+            emptyLabel={none}
+          />
+        </div>
       </Section>
     </div>
   );

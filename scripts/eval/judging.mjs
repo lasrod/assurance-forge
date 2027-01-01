@@ -292,7 +292,7 @@ export function batchesOf(jobs) {
 // its frozen copy ({ xmi }); `records` [{ unit, record }]. Findings of a
 // case with no key are not items (tier T3 is judged when it is built).
 // Throws when a case cannot be read as a tree; the scorer refuses then.
-export function judgingItems({ records, keys, cases, titles = new Map() }) {
+export function judgingItems({ records, keys, cases, titles = new Map(), cleanOnly = false }) {
   const items = [];
   for (const { key } of keys) {
     const frozen = cases.get(key.case);
@@ -311,6 +311,9 @@ export function judgingItems({ records, keys, cases, titles = new Map() }) {
       if (unit.case !== key.case) continue;
       for (const pass of record.passes) {
         for (const finding of pass.findings) {
+          // Sample by the finding's target, never by its question: a node
+          // outside the key can also be asked only upheld or refuted.
+          if (cleanOnly && !clean.has(finding.node)) continue;
           if (!kinds.has(finding.node)) continue;
           const reached = clean.has(finding.node) ? [] : reach.filter((one) => one.nodes.has(finding.node)).map((one) => one.defect);
           const worded = reached.filter((defect) => wordsIn(defect.match, finding) >= 1);

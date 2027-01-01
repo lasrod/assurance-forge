@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { folderOf } from './Welcome';
+import { folderOf, openedOn } from './Welcome';
 
 // A desktop's recent file shows its folder under its name, not its whole
 // path, which would say the name twice (#1079).
@@ -23,5 +23,15 @@ describe('folderOf', () => {
     expect(folderOf('C:\\cases\\other.sacm', 'brakes.sacm')).toBe('C:\\cases\\other.sacm');
     expect(folderOf('brakes.sacm', 'brakes.sacm')).toBe('brakes.sacm');
     expect(folderOf('C:\\cases\\brakes.sacm', '')).toBe('C:\\cases\\brakes.sacm');
+  });
+});
+
+describe('openedOn', () => {
+  it('keeps the start page usable when a stored time is outside the calendar', () => {
+    for (const language of ['en', 'ja'] as const) {
+      expect(openedOn(Number.MAX_SAFE_INTEGER, language)).toBeNull();
+      expect(openedOn(Number.NaN, language)).toBeNull();
+      expect(openedOn(0, language)).toMatch(/1969|1970/);
+    }
   });
 });

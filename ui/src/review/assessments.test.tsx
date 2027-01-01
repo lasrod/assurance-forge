@@ -63,7 +63,7 @@ const review = (assessments: ReviewAssessment[], more: object = {}) =>
     requests: [],
     requestNodes: [{ id: 'n1', profile: 'claim_review', passes: ['wording'] }],
     assessments,
-    coverage: [{ node: 'n1', profile: 'claim_review', passes: [{ pass: 'wording', guidelines: ids.map((guideline) => ({ guideline, assessed: assessments.find((each) => each.guideline === guideline)?.code ?? null })), completed: false, clean: false }] }],
+    coverage: [{ node: 'n1', profile: 'claim_review', passes: [{ pass: 'wording', guidelines: ids.map((guideline) => ({ guideline, assessed: assessments.find((each) => each.guideline === guideline)?.code ?? null })), completed: false, clean: false }], differentData: false }],
     ...more,
   }) as unknown as Review;
 
@@ -118,6 +118,45 @@ describe('a node assessed one guideline at a time', () => {
     expect(text).toContain('  - Evidence item: incomplete\n  - Reason: Cut short.');
     expect(text).toContain('Nothing else found: wording');
     expect(text).not.toContain('Nothing found: wording');
+  });
+
+  describe('exported once the element changed (#1840)', () => {
+    const exported = (these: ReviewAssessment[], more: object = {}) =>
+      reviewMarkdown({
+        caseName: 'Case',
+        review: review(these, more),
+        order: ['n1'],
+        nodeText: () => null,
+        guidelineTitle: () => 'Title',
+        passName: (_: string | null, pass: string | null) => pass ?? 'all',
+        packages,
+        termName: () => null,
+        time: String,
+        t,
+      } as unknown as Parameters<typeof reviewMarkdown>[0]);
+
+    it('counts only what could not be judged of it as it is, and lists the rest as changed since', () => {
+      const was = assessed('CL.2', 'cannot_judge', { state: stale });
+      const text = exported([was]);
+      expect(text).not.toContain('Guidelines that could not be judged');
+      expect(text).toMatch(/\*\*Could not be judged\*\*: CL\.2 Title .*\(changed since\)/);
+      expect(exported([was, assessed('CL.1', 'cannot_judge')])).toContain('Guidelines that could not be judged: 1, on elements: 1');
+    });
+
+    it('counts none of it as assessed, with the coverage of its pass or without', () => {
+      const these = [assessed('CL.1', 'no_finding', { state: stale }), assessed('CL.2', 'no_finding')];
+      expect(exported(these, { coverage: [] })).toContain('Assessed 1 of 2: wording (changed since)');
+      const guidelines = ids.map((guideline) => ({ guideline, assessed: guideline === 'CL.2' ? 'no_finding' : null }));
+      const coverage = [{ node: 'n1', profile: 'claim_review', differentData: false, passes: [{ pass: 'wording', guidelines, completed: false, clean: false }] }];
+      expect(exported(these, { coverage })).toContain('Assessed 1 of 3: wording (changed since)');
+      expect(exported([these[1]], { coverage })).toMatch(/Assessed 1 of 3: wording$/m);
+    });
+
+    it('says nothing found of a pass marked now, whatever could not be judged of the element as it was', () => {
+      const was = [assessed('CL.2', 'cannot_judge', { state: stale })];
+      expect(exported(was, { marks: [mark()] })).toContain('Nothing found: wording');
+      expect(exported(was, { marks: [mark(stale)] })).toContain('Nothing else found: wording (changed since)');
+    });
   });
 });
 

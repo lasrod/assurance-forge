@@ -29,6 +29,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { inflateSync } from 'node:zlib';
 
 const ui = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const root = resolve(ui, '..');
@@ -71,13 +72,79 @@ export function ico(images) {
   return Buffer.concat([header, ...images.map(({ png }) => png)]);
 }
 
-/** An .icns holding each PNG under its type. */
+/** The pixels of a PNG as the Tauri CLI writes one: 8 bits each of red, green, blue and alpha, not interlaced. */
+export function pixels(png) {
+  const width = png.readUInt32BE(16);
+  const height = png.readUInt32BE(20);
+  const [depth, colour, , , interlaced] = png.subarray(24, 29);
+  if (depth !== 8 || colour !== 6 || interlaced !== 0) throw new Error(`a PNG of another kind: ${depth} bits, colour ${colour}, interlace ${interlaced}`);
+  const data = [];
+  for (let at = 8; at < png.length; at += 12 + png.readUInt32BE(at)) {
+    if (png.toString('ascii', at + 4, at + 8) === 'IDAT') data.push(png.subarray(at + 8, at + 8 + png.readUInt32BE(at)));
+  }
+  const lines = inflateSync(Buffer.concat(data));
+  const row = width * 4;
+  const out = Buffer.alloc(row * height);
+  for (let y = 0; y < height; y += 1) {
+    const filter = lines[y * (row + 1)];
+    for (let x = 0; x < row; x += 1) {
+      const left = x >= 4 ? out[y * row + x - 4] : 0;
+      const up = y > 0 ? out[(y - 1) * row + x] : 0;
+      const corner = x >= 4 && y > 0 ? out[(y - 1) * row + x - 4] : 0;
+      const guess = left + up - corner;
+      const [a, b, c] = [left, up, corner].map((near) => Math.abs(guess - near));
+      const paeth = a <= b && a <= c ? left : b <= c ? up : corner;
+      const add = [0, left, up, (left + up) >> 1, paeth][filter];
+      if (add === undefined) throw new Error(`a PNG line with filter ${filter}`);
+      out[y * row + x] = lines[y * (row + 1) + 1 + x] + add;
+    }
+  }
+  return out;
+}
+
+/** `bytes` packed as an .icns packs one channel: a run of 3 to 130 of one byte, or 1 to 128 bytes as they are. */
+function packed(bytes) {
+  const out = [];
+  let plain = [];
+  const flush = () => {
+    if (plain.length > 0) out.push(plain.length - 1, ...plain);
+    plain = [];
+  };
+  for (let at = 0; at < bytes.length; ) {
+    let run = 1;
+    while (run < 130 && bytes[at + run] === bytes[at]) run += 1;
+    if (run >= 3) {
+      flush();
+      out.push(run + 125, bytes[at]);
+      at += run;
+    } else {
+      plain.push(bytes[at]);
+      at += 1;
+      if (plain.length === 128) flush();
+    }
+  }
+  flush();
+  return Buffer.from(out);
+}
+
+/**
+ * A drawing as `ic04` (16 px) and `ic05` (32 px) hold one: its alpha, red, green
+ * and blue, each packed alone. As PNG under `icp4` and `icp5`, macOS 26 drew
+ * those two sizes as coloured noise in Finder (#1112).
+ */
+export function argb(png) {
+  const rgba = pixels(png);
+  const channel = (offset) => packed(Buffer.from(Array.from({ length: rgba.length / 4 }, (_, pixel) => rgba[pixel * 4 + offset])));
+  return Buffer.concat([Buffer.from('ARGB', 'ascii'), ...[3, 0, 1, 2].map(channel)]);
+}
+
+/** An .icns holding each drawing's bytes under its type. */
 export function icns(chunks) {
-  const parts = chunks.map(({ type, png }) => {
+  const parts = chunks.map(({ type, bytes }) => {
     const head = Buffer.alloc(8);
     head.write(type, 0, 'ascii');
-    head.writeUInt32BE(png.length + 8, 4);
-    return Buffer.concat([head, png]);
+    head.writeUInt32BE(bytes.length + 8, 4);
+    return Buffer.concat([head, bytes]);
   });
   const head = Buffer.alloc(8);
   head.write('icns', 0, 'ascii');
@@ -119,17 +186,17 @@ export function make(scratch) {
     [
       'assets/icon.icns',
       icns([
-        { type: 'icp4', png: flat.get(16) },
-        { type: 'icp5', png: full.get(32) },
-        { type: 'icp6', png: full.get(64) },
-        { type: 'ic07', png: full.get(128) },
-        { type: 'ic08', png: full.get(256) },
-        { type: 'ic09', png: full.get(512) },
-        { type: 'ic10', png: full.get(1024) },
-        { type: 'ic11', png: full.get(32) },
-        { type: 'ic12', png: full.get(64) },
-        { type: 'ic13', png: full.get(256) },
-        { type: 'ic14', png: full.get(512) },
+        { type: 'ic04', bytes: argb(flat.get(16)) },
+        { type: 'ic05', bytes: argb(full.get(32)) },
+        { type: 'icp6', bytes: full.get(64) },
+        { type: 'ic07', bytes: full.get(128) },
+        { type: 'ic08', bytes: full.get(256) },
+        { type: 'ic09', bytes: full.get(512) },
+        { type: 'ic10', bytes: full.get(1024) },
+        { type: 'ic11', bytes: full.get(32) },
+        { type: 'ic12', bytes: full.get(64) },
+        { type: 'ic13', bytes: full.get(256) },
+        { type: 'ic14', bytes: full.get(512) },
       ]),
     ],
     ['ui/public/favicon.svg', readFileSync(join(brand, 'shield-flat.svg'))],

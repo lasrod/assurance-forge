@@ -61,7 +61,7 @@ fn pk6_the_packet_as_shown_and_as_json() {
         ("claim", "GSN Goal")
     );
     assert_eq!(g3.profile, "claim_review");
-    assert_eq!(g3.sccg_version, "0.12.2");
+    assert_eq!(g3.sccg_version, "0.17.0");
     assert_eq!(g3.passes.len(), 4);
     let strategy = g3
         .packages
@@ -245,7 +245,9 @@ fn pk7_the_result_names_the_marks_a_finding_took_away() {
         }]
     );
     // A change that takes none away names none.
-    let ReviewResult::Done { unmarked, .. } = core.resolve_finding("F1", None, None, AT) else {
+    let ReviewResult::Done { unmarked, .. } =
+        core.resolve_finding("F1", None, None, Some("Reworded."), AT)
+    else {
         panic!("refused");
     };
     assert!(unmarked.is_empty());

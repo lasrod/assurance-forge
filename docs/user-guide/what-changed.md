@@ -46,7 +46,10 @@ The Overview now shows:
 
 ## Decide on each report
 
-Open a report in the list. Choose one:
+Open a report in the list. If it has no name, look for the report’s SACM
+ID and the identifiers of the evidence items that cite it.
+
+Choose one:
 
 - **Still valid**, with your reason. Its marks go away.
 - **Needs an update**. Its marks stay. Say in the reason what is to be updated:

@@ -7,6 +7,7 @@ import { createRoot } from 'react-dom/client';
 import { getVersion } from '@tauri-apps/api/app';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { AgentServer, AgentTool } from '../core/Core';
+import { IconLine } from '../design';
 import { initialLanguage } from '../i18n/messages';
 import { ConnectApp } from './ConnectApp';
 import type { ConnectShell } from './shell';
@@ -39,7 +40,9 @@ if (root) {
   void shellHere().then((here) =>
     createRoot(root).render(
       <StrictMode>
-        <ConnectApp shell={here} language={language} />
+        <IconLine>
+          <ConnectApp shell={here} language={language} />
+        </IconLine>
       </StrictMode>,
     ),
   );

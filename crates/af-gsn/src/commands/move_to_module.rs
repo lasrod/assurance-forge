@@ -28,11 +28,12 @@ use sacm::edit::{self, BatchError, BatchMutation, MoveElement};
 use sacm::model::{AbstractClass, Document, ElementId, ElementKind as SacmKind, ReferenceEnd};
 
 use super::{AddError, Refusal};
+use crate::interfaces::Interfaced;
 use crate::view::{
-    ACP_GOAL, ACP_KEY, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
+    ACP_GOAL, ACP_KEY, AcpsOwn, Code, EdgeKind, ModuleNames, Node, NodeKind, View, holds_modules,
     in_hidden_holder, is_contract_module, referenced_goals, tagged_value,
 };
-use crate::wellformed::{refers_back, within};
+use crate::wellformed::{refers_back, through_interface, within};
 
 /// One module of the case, and whether it can take the node.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +51,13 @@ pub struct ModuleTarget {
     /// reference that would stand for other goals, for the reason to name
     /// it.
     pub reference: Option<String>,
+    /// The away elements the move leaves citing what is not public
+    /// (AF-GSN-016), in the order the view draws them: a node that moves is
+    /// not published by the module it goes to, which has an interface or is
+    /// in one that has, or an away element that moves goes where what it
+    /// cites is not seen. Empty when refused. The user is asked before the
+    /// move is made (W105; #1771).
+    pub unpublished: Vec<String>,
 }
 
 /// Where a node may be moved.
@@ -97,11 +105,17 @@ pub fn module_targets(
     let plan = Plan::of(document, view, id)?;
     let fit = Fit::of(document, &plan, view);
     let names = ModuleNames::new(document);
+    let citing = Citing::of(document, &plan, view);
     let modules = modules(document)
         .into_iter()
         .map(|package| {
             let refusal = plan.takes(document, view, &fit, &package).err();
             ModuleTarget {
+                unpublished: if refusal.is_none() {
+                    citing.unpublished(document, &package)
+                } else {
+                    Vec::new()
+                },
                 identifier: document
                     .get(&package)
                     .map_or_else(|| package.clone(), |module| names.identifier(module)),
@@ -449,6 +463,69 @@ impl Plan {
     }
 }
 
+/// The away elements a move may leave citing what is not public, read from
+/// the view once for every module (AF-GSN-016; W105, #1771).
+struct Citing<'v> {
+    interfaced: Interfaced,
+    /// Each that may cite what it cites as the case is, with what that is,
+    /// in the view's order.
+    away: Vec<(&'v str, Cited<'v>)>,
+}
+
+/// What an away element of [`Citing`] cites, by what of the two moves.
+enum Cited<'v> {
+    /// A node that moves, which is public nowhere: a public one does not
+    /// move (AF-EDIT-141).
+    Moves,
+    /// This element, which stays: the away element moves.
+    Stays(&'v str),
+}
+
+impl<'v> Citing<'v> {
+    fn of(document: &Document, plan: &Plan, view: &'v View) -> Self {
+        let moving: HashSet<&str> = plan.nodes.iter().map(String::as_str).collect();
+        let interfaced = Interfaced::of(document);
+        let away = view
+            .nodes
+            .iter()
+            // One of a contract module is AF-GSN-024's (CA6).
+            .filter(|node| node.contract.is_none())
+            .filter_map(|node| {
+                let away = node.away.as_ref().filter(|away| away.file.is_none())?;
+                let cites = away.cites.as_str();
+                let cited = if moving.contains(cites) {
+                    Cited::Moves
+                } else if moving.contains(node.id.as_str()) {
+                    Cited::Stays(cites)
+                } else {
+                    return None;
+                };
+                let free = !through_interface(document, away)
+                    && interfaced
+                        .withholds(document, cites, node.module.as_deref())
+                        .is_none();
+                free.then_some((node.id.as_str(), cited))
+            })
+            .collect();
+        Citing { interfaced, away }
+    }
+
+    /// Those it leaves so, were the plan's nodes moved into `module`.
+    fn unpublished(&self, document: &Document, module: &str) -> Vec<String> {
+        self.away
+            .iter()
+            .filter(|(_, cited)| match cited {
+                Cited::Moves => self.interfaced.covers(document, module),
+                Cited::Stays(cites) => self
+                    .interfaced
+                    .withholds(document, cites, Some(module))
+                    .is_some(),
+            })
+            .map(|(id, _)| (*id).to_owned())
+            .collect()
+    }
+}
+
 /// What decides whether a module may take a plan's nodes, read from the
 /// view once for every module.
 struct Fit {
@@ -490,7 +567,7 @@ impl Fit {
             moving_references: Vec::new(),
             referenced: Vec::new(),
         };
-        let interfaced = crate::interfaces::Interfaced::of(document);
+        let interfaced = Interfaced::of(document);
         for node in &view.nodes {
             let moves = moving.contains(node.id.as_str());
             if counted(node) {
@@ -560,24 +637,40 @@ impl Fit {
             let before: HashSet<&str> = referenced_goals(document, view, named)
                 .into_iter()
                 .collect();
-            let after = top_goals_after(document, view, named, &moving, module);
+            let after = top_goals_after(document, view, named, plan, &moving, module);
             (before != after).then(|| identifier.clone())
         })
     }
 }
 
 /// The top goals of the module `named`, with no interface, as
-/// [`referenced_goals`] reads them, were the nodes `moving` held in
-/// `module`: the goals held in it at any depth, not counter goals nor a
+/// [`referenced_goals`] reads them, were the nodes `moving` of `plan`, and
+/// its relationships, held in `module`: the goals held in it at any depth, not counter goals nor a
 /// contract module's, that no `SupportedBy` line from another node held in
-/// it reaches.
+/// it reaches, but for an ACP's own.
 fn top_goals_after<'v>(
     document: &Document,
     view: &'v View,
     named: &str,
+    plan: &Plan,
     moving: &HashSet<&str>,
-    module: &str,
+    module: &'v str,
 ) -> HashSet<&'v str> {
+    let package = |node: &'v Node| {
+        if moving.contains(node.id.as_str()) {
+            Some(module)
+        } else {
+            node.module.as_deref()
+        }
+    };
+    let line_package = |line: &str| {
+        if plan.relationships.contains(line) {
+            Some(module.to_owned())
+        } else {
+            crate::view::argument_package_of(document, line)
+        }
+    };
+    let acps = AcpsOwn::of(view, &HashSet::new());
     let goes_in = module == named || within(document, module, named);
     let held = |id: &str| {
         if moving.contains(id) {
@@ -609,6 +702,7 @@ fn top_goals_after<'v>(
                     .is_none_or(|contract| contract == named)
                 && held(&node.id)
                 && !supported.contains(node.id.as_str())
+                && !acps.excludes(document, node, package(node), named, line_package)
         })
         .map(|node| node.id.as_str())
         .collect()
@@ -622,8 +716,10 @@ fn in_module(document: &Document, id: &str, module: &str) -> bool {
 /// Adds to `moved` the relationships of the module `from` that move now
 /// that `id`, a node or a relationship, does, and answers them: one whose
 /// reasoning, a Strategy, moves; one with no reasoning whose every source
-/// moves or is a placeholder (W20), at least one moving; and, as each is
-/// added, one whose sources are such relationships, such as a challenge of
+/// moves or is a placeholder (W20), at least one moving; one with no
+/// reasoning that joins, once they move, nothing of the module: each of its
+/// ends goes now, went before, or is another module's or another file's
+/// (#1771); and, as each is added, one whose sources are such relationships, such as a challenge of
 /// a line that moves. A relationship can only start to move when one of
 /// its ends does, so looking at what refers to each that starts to move,
 /// once, finds them all.
@@ -655,18 +751,20 @@ fn grow_relationships(
                 Some(reasoning) => goes(reasoning),
                 None => {
                     let sources = relationship.sources();
-                    // A line of the module from a node of another module
-                    // to one that moves goes with what it supports, or it
-                    // would join two modules it is in neither of.
-                    let from_elsewhere = relationship.target().is_some_and(goes)
-                        && sources
-                            .iter()
-                            .all(|source| !in_module(document, source.as_str(), from));
-                    from_elsewhere
+                    let placeholder = |end: &ElementId| placeholders.contains(end.as_str());
+                    // The ends it would have left in the module: one in
+                    // another file is no `ElementId` here, and so none. With
+                    // no other, the module would hold a line between modules
+                    // it is neither of.
+                    let mut ends = sources.iter().chain(relationship.target());
+                    let mut left = ends.clone().filter(|end| {
+                        in_module(document, end.as_str(), from) && !goes(end) && !placeholder(end)
+                    });
+                    (ends.any(goes) && left.next().is_none())
                         || (sources.iter().any(goes)
-                            && sources.iter().all(|source| {
-                                goes(source) || placeholders.contains(source.as_str())
-                            }))
+                            && sources
+                                .iter()
+                                .all(|source| goes(source) || placeholder(source)))
                 }
             };
             if takes {

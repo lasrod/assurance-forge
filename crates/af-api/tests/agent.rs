@@ -4,6 +4,8 @@
 //! own review not read back by its pass reviewers until it ends, and every
 //! refusal made to fire.
 
+mod shown;
+
 use af_agent::{
     Answer, FileFinding, GuidelinesRequest, MarkRequest, PacketRequest, ProblemsRequest, Refusal,
     Request, ReviewRequest, TreeRequest,
@@ -866,7 +868,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
     assert_eq!(g3_prior(&mut core, "s1"), Vec::<String>::new());
     // Resolved by a person: prior at once, and still when opened again.
     assert!(matches!(
-        core.resolve_finding("F1", Some("Ada"), Some("Fixed."), AT),
+        core.resolve_finding("F1", None, Some("Ada"), Some("Fixed."), AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(g3_prior(&mut core, "s1"), ["F1"]);
@@ -887,7 +889,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
         })
         .unwrap_or_else(|| panic!("F2"));
     assert!(matches!(
-        core.edit_finding("F2", &cited, "Second, reworded.", None, AT),
+        core.edit_finding("F2", None, &cited, "Second, reworded.", None, AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(g3_prior(&mut core, "s1"), ["F1", "F2"]);
@@ -905,7 +907,7 @@ fn a_finding_a_person_resolved_or_edited_is_prior_at_once() {
     let Ok(Answer::Proposed(proposed)) = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: Some("F3".to_owned()),
+            answers: vec!["F3".to_owned()],
             state,
             preview: Some(false),
             reviewer: None,
@@ -1030,7 +1032,7 @@ fn mf18_a_later_review_cites_an_open_prior_finding_that_still_applies() {
     );
     // A resolved finding is not cited: its problem, back, is filed again.
     assert!(matches!(
-        core.resolve_finding("F2", Some("Ada"), None, AT),
+        core.resolve_finding("F2", None, Some("Ada"), Some("Reworded."), AT),
         af_api::contract::ReviewResult::Done { .. }
     ));
     assert_eq!(
@@ -1327,13 +1329,23 @@ fn a_description_keeps_the_finding_filed_when_it_was_drawn_as_a_node() {
         af_api::contract::ReviewResult::Refused { code, arguments } => (code, arguments),
         other => panic!("{other:?}"),
     };
-    let (code, arguments) = refused(core.confirm_finding(&id));
+    let (code, arguments) = {
+        let shown = shown::shown(&core, &id).unwrap_or_else(|| panic!("no {id}"));
+        refused(core.confirm_finding(&id, &shown))
+    };
     assert_eq!(code, "AF-REVIEW-005");
     assert_eq!(
         arguments.last().map(String::as_str),
         Some("justification_review")
     );
-    let edited = core.edit_finding(&id, &["AR.9".to_owned()], "Of another line.", None, AT);
+    let edited = core.edit_finding(
+        &id,
+        None,
+        &["AR.9".to_owned()],
+        "Of another line.",
+        None,
+        AT,
+    );
     assert!(
         matches!(edited, af_api::contract::ReviewResult::Done { .. }),
         "{edited:?}"
@@ -1443,7 +1455,7 @@ fn an_acps_description_is_reviewed_as_a_justification() {
         .and_then(|review| review.findings.last().map(|finding| finding.id.clone()))
         .unwrap_or_default();
     let revision = core.revision();
-    let recorded = core.record_challenge(&doubt, None, None, AT, revision);
+    let recorded = core.record_challenge(&doubt, None, None, None, AT, revision);
     assert!(
         matches!(recorded, af_api::contract::RecordResult::Refused { .. }),
         "{recorded:?}"
@@ -1775,7 +1787,9 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
         prechecks_kept += related_len(&one.packet);
         let one_size = size(Answer::Packet(one));
         eprintln!("#807   pass {}: {one_size} bytes", pass.id);
-        assert!(one_size * 2 < whole_size, "{} {one_size}", pass.id);
+        // SCCG 0.17.0's sufficiency pass holds 11 of the 36 guidelines, and
+        // every pass all the data.
+        assert!(one_size * 3 < whole_size * 2, "{} {one_size}", pass.id);
         sizes += one_size;
     }
     // Each pass drops the pre-checks of the others.
@@ -1819,6 +1833,22 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
             "sccg_version",
             "schema_version"
         ]
+    );
+    assert!(passes.packet["profile"].get("data_rationale").is_none());
+    // #1788: a claim's packet says why it sends only what a reviewer must
+    // know to use it, in SCCG's words.
+    let said = |list: &[af_sccg::catalogue::Rationale], id: &str| {
+        let found: Vec<_> = list.iter().filter(|each| each.id == id).collect();
+        assert_eq!(found.len(), 1, "setup: {id}");
+        serde_json::json!(found)
+    };
+    let rationale = &profile.data_rationale;
+    assert_eq!(
+        whole.packet["profile"]["data_rationale"],
+        serde_json::json!({
+            "required": said(&rationale.required, "PARENT"),
+            "optional": said(&rationale.optional, "SIBLING_CLAIMS"),
+        })
     );
     assert_eq!(passes.packet["passes"], whole.packet["passes"]);
     assert_eq!(
@@ -1872,12 +1902,63 @@ fn samples() -> Vec<(String, Core)> {
         .collect()
 }
 
-/// The most an answer that an agent cannot page may be, about 16,000
-/// tokens: Claude Code would not show a packet of 102 KB, and other clients
-/// show less. A packet's evidence path is the case's and grows with it (11
-/// KB for the top goal of the largest sample), so this is not a bound on
-/// every case.
-const AN_ANSWER: usize = 64_000;
+/// The most an answer that an agent cannot page may be. A packet's evidence
+/// path is the case's and grows with it (11 KB for the top goal of the
+/// largest sample), so a case of a user's may hold a larger one: it is
+/// refused whole and read a pass at a time.
+const AN_ANSWER: usize = af_agent::PACKET_BYTES_MAX;
+
+/// #1788: a whole packet too large for an answer is refused with its passes,
+/// and each of those answers, with the reference to file from. A profile
+/// without passes has nothing smaller to ask for, so its packet is sent.
+#[test]
+fn a_packet_too_large_is_refused_whole_and_read_a_pass_at_a_time() {
+    let mut core = opened();
+    let asked = |node: &str, pass: Option<&str>, passes_only: Option<bool>| {
+        Request::ReviewPacket(PacketRequest {
+            node: node.to_owned(),
+            intent: Some("Look at the evidence. ".repeat(3_000)),
+            pass: pass.map(str::to_owned),
+            passes_only,
+        })
+    };
+    let refused = refusal(&mut core, asked("G3", None, None));
+    assert_eq!(refused.code, "AF-MCP-052");
+    let (size, passes) = refused.arguments.split_first().expect("arguments");
+    assert!(size.parse::<usize>().expect("a size") > AN_ANSWER);
+    let Answer::Packet(alone) = answer(&mut core, asked("G3", None, Some(true))) else {
+        panic!("the passes alone");
+    };
+    // They hold nothing to review on, so nothing is filed from them.
+    assert_eq!(alone.packet_ref, "");
+    assert!(serde_json::to_value(&alone).is_ok_and(|sent| sent.get("packet_ref").is_none()));
+    let named: Vec<&str> = alone.packet["passes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pass| pass["id"].as_str())
+        .collect();
+    assert_eq!(passes, named);
+    assert_eq!(passes.len(), 4);
+    let mut references = Vec::new();
+    for pass in passes {
+        let Answer::Packet(one) = answer(&mut core, asked("G3", Some(pass), None)) else {
+            panic!("{pass}");
+        };
+        assert!(one.packet["data_packages"].is_array(), "{pass}");
+        references.push(one.packet_ref);
+    }
+    assert!(!references[0].is_empty());
+    assert!(references.iter().all(|each| *each == references[0]));
+    let Answer::Packet(evidence) = answer(&mut core, asked("Sn1", None, None)) else {
+        panic!("a profile without passes");
+    };
+    assert!(size_of_packet(evidence) > AN_ANSWER);
+}
+
+fn size_of_packet(packet: af_agent::Packet) -> usize {
+    Answer::Packet(packet).to_value().to_string().len()
+}
 
 #[test]
 fn every_packet_of_every_sample_fits_an_agents_answer() {
@@ -1931,6 +2012,61 @@ fn every_packet_of_every_sample_fits_an_agents_answer() {
     }
     assert!(packets > 50, "{packets}");
     assert!(largest.0 < AN_ANSWER, "{largest:?}");
+}
+
+/// What SCCG says of a guideline reaches the agent as published: each field a
+/// packet gives is the catalogue's, and SCCG 0.17.0's word that a missing
+/// strategy alone is no finding is in the structure pass of a goal supported
+/// directly by a goal (prechecks.sacm.xmi's G2).
+#[test]
+fn a_packet_gives_the_guidelines_as_the_catalogue_words_them() {
+    let (_, mut core) = samples()
+        .into_iter()
+        .find(|(name, _)| name.contains("prechecks"))
+        .expect("the prechecks sample");
+    let asked = Request::ReviewPacket(PacketRequest {
+        node: "G2".to_owned(),
+        intent: None,
+        pass: Some("structure".to_owned()),
+        passes_only: None,
+    });
+    let Answer::Packet(packet) = answer(&mut core, asked) else {
+        panic!("packet");
+    };
+    let given = packet.packet["guidelines"].as_array().expect("guidelines");
+    let ids: Vec<String> = given
+        .iter()
+        .map(|one| one["id"].as_str().expect("id").to_owned())
+        .collect();
+    for id in ["AR.2", "EV.1"] {
+        assert!(ids.iter().any(|one| one == id), "{ids:?}");
+    }
+    let published: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../external/safety-case-core-guidelines/dist/sccg.full.json"
+        ))
+        .expect("the catalogue"),
+    )
+    .expect("json");
+    let published = published["guidelines"].as_array().expect("guidelines");
+    for one in given {
+        let whole = published
+            .iter()
+            .find(|each| each["id"] == one["id"])
+            .expect("published");
+        for field in af_agent::PACKET_GUIDELINE_FIELDS {
+            // A guideline told apart from none has no such field.
+            assert_eq!(one.get(field), whole.get(field), "{} {field}", one["id"]);
+        }
+    }
+    let ar2 = given.iter().find(|one| one["id"] == "AR.2").expect("AR.2");
+    assert!(
+        ar2["review_prompts"][0]
+            .as_str()
+            .is_some_and(|prompt| prompt.contains("A missing strategy alone is not a finding.")),
+        "{ar2}"
+    );
 }
 
 #[test]
@@ -2312,7 +2448,7 @@ fn propose(
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: state.to_owned(),
             preview: Some(preview),
             reviewer: None,
@@ -2583,7 +2719,7 @@ fn a_proposal_is_refused_whole_naming_what_is_wrong() {
                 .cloned()
                 .unwrap_or_default(),
         )],
-        answers: Some("F9".to_owned()),
+        answers: vec!["F9".to_owned()],
         state: state.clone(),
         preview: None,
         reviewer: None,
@@ -2847,6 +2983,8 @@ fn a_review_request_named_is_answered_only_while_it_is_active() {
     };
     let named = |id: &str| af_agent::WhichRequest {
         request: Some(id.to_owned()),
+        reading: None,
+        all_nodes: None,
     };
     let replaced = refusal(
         &mut core,
@@ -3522,6 +3660,59 @@ fn a_proposal_giving_a_module_its_first_interface_names_the_away_elements_it_nar
     assert_eq!(narrowed(&mut core, "SSn1"), ["away_steering"]);
     // Braking has an interface already: nothing is narrowed.
     assert!(narrowed(&mut core, "BG2").is_empty());
+}
+
+#[test]
+fn a_proposed_move_names_the_away_elements_it_leaves_citing_what_is_not_public() {
+    // #1771: the application asks the user before such a move; an agent is
+    // told in its answer.
+    let mut core = opened_sample("modular-public.sacm.xmi");
+    let state = state(&mut core);
+    let moved = |core: &mut Core, element: &str, module: &str| match propose(
+        core,
+        serde_json::json!([{ "command": "moveToModule", "element": element, "module": module }]),
+        true,
+        &state,
+    ) {
+        Ok(Answer::Proposed(proposed)) => proposed.unpublished,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(moved(&mut core, "SG1", "pkg_braking"), ["away_steering"]);
+    // BG2 was not published where it is: nothing new is left so.
+    assert!(moved(&mut core, "BG2", "pkg_steering").is_empty());
+}
+
+#[test]
+fn a_proposal_cites_the_contract_participant_it_names_and_keeps_it_when_accepted() {
+    // W72, #1771: BG1 is published by Braking's interface and, promoted, by
+    // the system's; made again when it is accepted, it cites the one named.
+    for (module, citation) in [("pkg_system", "api_system_BG1"), ("pkg_braking", "api_BG1")] {
+        let mut core = opened_sample("nested-modules.sacm.xmi");
+        let now = state(&mut core);
+        let commands = serde_json::json!([
+            { "command": "addContractModule", "name": "Brakes",
+              "participants": ["pkg_system", "pkg_braking"], "as": "k" },
+            { "command": "addAway", "parent": "$k", "kind": "Goal", "cites": "BG1",
+              "asContext": false, "module": module },
+        ]);
+        let answer = propose(&mut core, commands, false, &now);
+        let Ok(Answer::Proposed(made)) = answer else {
+            panic!("{module}: {answer:?}");
+        };
+        let id = made.proposal.clone().expect("filed");
+        let result = core.accept_proposal(&id, None, None, 1_764_000_000_001.0);
+        assert!(matches!(result, EditResult::Applied { .. }), "{result:?}");
+        let af_api::contract::WriteResult::Written { xmi: saved, .. } = core.write() else {
+            panic!("written");
+        };
+        let away = made.created[1].first().expect("made");
+        let at = saved.find(&format!("xmi:id=\"{away}\"")).expect("held");
+        let tag = &saved[at..at + saved[at..].find('>').expect("a tag")];
+        assert!(
+            tag.contains(&format!("citedElement=\"{citation}\"")),
+            "{module}: {tag}"
+        );
+    }
 }
 
 // ===== Module and contract references (modular plan MX17, M8) =====
@@ -4285,6 +4476,30 @@ fn the_proposal_open_says_which_relationships_keep_a_description_as_the_agent_is
 }
 
 #[test]
+fn an_agent_is_told_which_hidden_reasoning_refuses_a_removal() {
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p"><argumentElement xmi:type="sacm:Claim" xmi:id="G1"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"/><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"/><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1" reasoning="S1"/></argumentPackage></sacm:AssuranceCasePackage>"#;
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(case.as_bytes()), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let state = state(&mut core);
+    for command in [
+        serde_json::json!([{ "command": "remove", "element": "C1" }]),
+        serde_json::json!([{ "command": "removeLine", "relationship": "X1", "from": "G1", "to": "C1" }]),
+    ] {
+        let refused = propose(&mut core, command, true, &state)
+            .err()
+            .unwrap_or_else(|| panic!("proposed"));
+        assert_eq!(refused.code, "AF-REVIEW-028");
+        assert_eq!(
+            refused.arguments,
+            ["1", "AF-EDIT-015", "X1", "reasoning", "S1"]
+        );
+    }
+}
+
+#[test]
 fn an_agent_reads_a_lines_declaration_is_told_which_line_refuses_and_proposes_clearing_it() {
     // #940: G4's line to G5 and G6 (I2) is declared assumed. element says
     // so of the line; a removal of G6 is refused naming I2 and what it
@@ -4364,7 +4579,7 @@ fn propose_why(core: &mut Core, set: &serde_json::Value, state: &str, why: Optio
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state: state.to_owned(),
             preview: None,
             reviewer: None,
@@ -4581,4 +4796,24 @@ fn an_agent_reads_an_away_element_of_a_linked_file_as_shown_with_a_proposal_open
     let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
     assert_eq!(proposing.changed, ["G1"], "{proposing:?}");
     assert!(proposing.added.is_empty() && proposing.removed.is_empty());
+}
+
+/// An agent's proposal that gives a node the largest number an identifier
+/// can end in, then adds a node of its kind, is filed and leaves the core
+/// answering: it is run before the user has accepted anything.
+#[test]
+fn a_proposal_that_numbers_past_the_largest_identifier_is_filed() {
+    let mut core = opened();
+    let state = state(&mut core);
+    let commands = serde_json::json!([
+        { "command": "setText", "element": "G3", "field": "Identifier",
+          "text": format!("G{}", u64::MAX), "language": "en" },
+        { "command": "add", "parent": "G3", "kind": "Goal", "package": null },
+    ]);
+    for preview in [true, false] {
+        match propose(&mut core, commands.clone(), preview, &state) {
+            Ok(Answer::Proposed(made)) => assert_eq!(made.added.len(), 2, "a goal and its line"),
+            other => panic!("preview {preview}: {other:?}"),
+        }
+    }
 }

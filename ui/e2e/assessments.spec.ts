@@ -21,7 +21,7 @@ async function sample(page: Page, language: 'en' | 'ja', width: number) {
 }
 
 /** G3 selected, with CL.1 and CL.5 of its wording pass not judged and CL.2 nothing found, by an agent. */
-async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280) {
+async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280, change: (report: any) => void = () => {}) { // eslint-disable-line @typescript-eslint/no-explicit-any
   await sample(page, 'en', 1280);
   await wording(page).getByTestId('element-review-pass-mark').click();
   await expect(wording(page).getByTestId('element-review-pass-unmark')).toBeVisible();
@@ -31,12 +31,22 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280) {
   const report = JSON.parse(readFileSync(await (await download).path(), 'utf-8'));
   const [mark] = report.marks;
   report.marks = [];
+  report.snapshots = [{
+    node: mark.node, profile: 'claim_review', sccgVersion: mark.sccgVersion, digest: 'a'.repeat(64),
+    packageAvailability: {
+      SELECTED_CLAIM: { state: 'available' },
+      DIRECT_CONTEXT: { state: 'partial', omitted: { context_elements: 11 } },
+      ...Object.fromEntries(['PARENT', 'CHILDREN', 'STRATEGY', 'INHERITED_CONTEXT', 'EVIDENCE_PATH', 'CONFIDENCE_OF', 'SIBLING_CLAIMS',
+        'EVIDENCE_ITEM', 'EVIDENCE_BASIS', 'PROJECT_GLOSSARY', 'STANDARD_LINKS', 'CHANGE_HISTORY'].map((id) => [id, { state: 'empty' }])),
+    },
+  }];
   const assessed = (guideline: string, code: string, cannotJudge?: object) => ({ ...mark, guideline, code, client: 'claude-code', ...(cannotJudge && { cannotJudge }) });
   report.assessments = [
-    assessed('CL.1', 'cannot_judge', { package: 'DIRECT_CONTEXT', state: 'partial', reason: 'The packet lists 20 of the 31 contexts.' }),
+    assessed('CL.1', 'cannot_judge', { package: 'DIRECT_CONTEXT', reason: 'The packet lists 20 of the 31 contexts.' }),
     assessed('CL.2', 'no_finding'),
-    assessed('CL.5', 'cannot_judge', { package: 'DIRECT_CONTEXT', state: 'partial' }),
+    assessed('CL.5', 'cannot_judge', { package: 'DIRECT_CONTEXT', reason: 'The scope is unclear.' }),
   ];
+  change(report);
   await sample(page, language, width);
   await page.getByTestId('open-review-file').setInputFiles({ name: 'prechecks.review.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(report)) });
   await expect(wording(page).getByTestId('pass-not-judged')).toBeVisible();
@@ -48,7 +58,7 @@ test('a guideline that could not be judged is under its pass, and never reads as
   const items = wording(page).getByTestId('pass-not-judged').getByRole('listitem');
   await expect(items).toHaveCount(2);
   await expect(items.first()).toContainText('CL.1');
-  await expect(items.first().getByTestId('pass-stopped')).toHaveText(/: incomplete$/);
+  await expect(items.first().getByTestId('pass-stopped')).toHaveText('Direct context');
   await expect(items.first()).toContainText('The packet lists 20 of the 31 contexts.');
   await wording(page).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/pass-en.png` });
@@ -97,6 +107,10 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   await expect(row).toContainText('2 guidelines not judged');
   await row.click();
   await expect(page.getByTestId('review-checked')).toContainText('CL.1 could not be judged');
+  const availability = page.getByTestId('review-availability');
+  await availability.locator('summary').click();
+  await expect(availability).toContainText('Direct context · Partial (context_elements × 11)');
+  await expect(availability.getByRole('listitem')).toHaveCount(14);
   await page.screenshot({ path: `${SHOTS}/checked-en.png` });
 
   await page.getByRole('radio', { name: 'Overview', exact: true }).check();
@@ -105,6 +119,36 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   await part.scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${SHOTS}/overview-en.png` });
 });
+
+for (const [language, said, none] of [['en', /judged on different data/i, 'no current pass'], ['ja', /異なるデータで判定/, '現在のパスなし']] as const) {
+  test(`passes judged on different data are said so, each packet with its passes (${language})`, async ({ page }) => {
+    await opened(page, language, 1280, (report) => {
+      const [first] = report.snapshots;
+      first.number = 1;
+      report.snapshots.push({ ...first, number: 2, digest: 'b'.repeat(64) }, { ...first, number: 3, digest: 'c'.repeat(64) });
+      for (const each of report.assessments) each.packet = 1;
+      const mark = { ...report.assessments[1], pass: 'structure', packet: 2 };
+      delete mark.guideline;
+      delete mark.code;
+      report.marks = [mark];
+    });
+    await page.getByRole('tab', { name: /^(Review|レビュー)( \(\d+\))?$/ }).or(page.locator('.datum-rail').getByRole('button', { name: /^(Review|レビュー)( \(\d+\))?$/ })).filter({ visible: true }).first().click();
+    const panel = page.getByTestId('review-panel');
+    await panel.getByRole('radio', { name: /^(Checked|確認済み|チェック済み) / }).click();
+    const row = panel.getByRole('option', { name: /G3/ });
+    await expect(row).toContainText(said);
+    // Nothing is stale by it.
+    await expect(row).not.toContainText(/element changed since|その後に要素が変更/);
+    await row.click();
+    await expect(page.getByTestId('review-different-data')).toContainText(said);
+    const packets = page.getByTestId('review-availability').locator('summary');
+    await expect(packets).toHaveCount(3);
+    for (const [index, name] of ['Wording', 'Structure', none].entries()) await expect(packets.nth(index)).toContainText(new RegExp(` · ${name} · SCCG [\\d.]+$`));
+    await page.screenshot({ path: `${SHOTS}/different-data-${language}.png` });
+    await page.getByTestId('review-different-data-tip').click();
+    await page.screenshot({ path: `${SHOTS}/different-data-tip-${language}.png` });
+  });
+}
 
 test('in Japanese it is read without scrolling sideways', async ({ page }) => {
   await opened(page, 'ja');

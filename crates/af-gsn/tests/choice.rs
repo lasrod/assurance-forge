@@ -5,8 +5,8 @@
 
 use af_gsn::commands::{
     AddError, Line, Refusal, Repair, Target, TextField, TextSet, add, add_choice, balls,
-    choice_addable, choice_removable, remove_choice, repairs, set_ball, set_text,
-    set_uninstantiated,
+    choice_addable, choice_removable, remove, remove_choice, remove_line, repairs, set_ball,
+    set_text, set_uninstantiated,
 };
 use af_gsn::view::{Code, EdgeKind, MultiplicityKind, NodeKind, View, view};
 use af_gsn::{ElementKind, wellformed};
@@ -849,7 +849,7 @@ fn a_ball_before_a_choice_is_set_labelled_and_removed_in_a_pattern() {
     assert_eq!(ball.kind, MultiplicityKind::Many);
     assert_eq!(codes(&current), []);
     assert!(
-        wellformed::check_pattern(&document, &current)
+        wellformed::check_pattern(&document, &current, &wellformed::Shared::of(&document))
             .iter()
             .all(|finding| finding.rule.code() != "AF-GSN-012")
     );
@@ -1006,7 +1006,7 @@ fn a_ball_before_a_choice_in_a_case_is_only_removed() {
         .concat(),
     );
     let shown = view(&unmarked, "en");
-    let finding = wellformed::check_pattern(&unmarked, &shown)
+    let finding = wellformed::check_pattern(&unmarked, &shown, &wellformed::Shared::of(&unmarked))
         .into_iter()
         .find(|finding| finding.rule.code() == "AF-GSN-012")
         .expect("AF-GSN-012");
@@ -1052,7 +1052,7 @@ fn the_ball_before_a_choice_fixture_reads_draws_and_round_trips() {
             .all(|edge| edge.multiplicity.is_none())
     );
     assert!(
-        wellformed::check_pattern(&document, &current)
+        wellformed::check_pattern(&document, &current, &wellformed::Shared::of(&document))
             .iter()
             .all(|finding| finding.rule.code() != "AF-GSN-012"),
     );
@@ -1176,4 +1176,39 @@ fn none_on_a_choice_keeps_a_mark_its_parameter_label_needs_and_clears_one_only_i
         Ok(TextSet::Changed(_))
     ));
     assert!(!document.get("ch").expect("ch").is_abstract());
+}
+
+#[test]
+fn w20_removing_the_last_alternative_by_its_node_keeps_the_choice_and_its_bound() {
+    let bound = tag("u", "upperBound", "1");
+    let mut by_node = figure(true, "1 of 3", &bound);
+    for id in ["g2", "g3", "g4"] {
+        let shown = view(&by_node, "en");
+        remove(&mut by_node, &shown, id).unwrap_or_else(|error| panic!("{id}: {error}"));
+        let after = view(&written(&by_node), "en");
+        assert_eq!(kind_of(&after, id), None, "{id}");
+        assert_eq!(kind_of(&after, "ch"), Some(NodeKind::Choice), "{id}");
+        assert_eq!(tags(&by_node, "ch", "upperBound"), ["1"], "{id}");
+    }
+    // The place of the next alternative is held, as when its line goes.
+    let shown = view(&by_node, "en");
+    assert!(
+        shown
+            .unplaced
+            .iter()
+            .any(|item| item.code == Code::Placeholder)
+    );
+    let mut by_line = figure(true, "1 of 3", &bound);
+    for id in ["g2", "g3", "g4"] {
+        let shown = view(&by_line, "en");
+        let line = Line {
+            relationship: "i",
+            from: "ch",
+            to: id,
+        };
+        remove_line(&mut by_line, &shown, line).unwrap_or_else(|error| panic!("{id}: {error}"));
+        let shown = view(&by_line, "en");
+        remove(&mut by_line, &shown, id).unwrap_or_else(|error| panic!("{id}: {error}"));
+    }
+    assert_eq!(xml(&by_node), xml(&by_line));
 }

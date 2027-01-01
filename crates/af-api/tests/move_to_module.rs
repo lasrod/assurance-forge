@@ -103,3 +103,37 @@ fn a_line_is_not_a_node_to_move() {
     assert_eq!(targets.refusal.as_deref(), Some("AF-EDIT-011"));
     assert!(targets.modules.is_empty());
 }
+
+#[test]
+fn a_target_names_the_away_elements_the_move_leaves_citing_what_is_not_public() {
+    // #1771: Vehicle's away goal cites SG1 of Steering, which has no
+    // interface; Braking has one, which does not publish SG1. The dialog
+    // names it, and the move is made once the user has confirmed.
+    let path = format!(
+        "{}/../../testdata/sacm/modular-public.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let bytes = std::fs::read(&path).unwrap_or_else(|error| panic!("setup: {path}: {error}"));
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(
+        matches!(core.open(&bytes), OpenResult::Opened { .. }),
+        "setup"
+    );
+    let targets = core.module_targets("SG1").expect("open");
+    let braking = targets
+        .modules
+        .iter()
+        .find(|module| module.package == "pkg_braking")
+        .expect("listed");
+    assert_eq!(braking.refusal, None);
+    let named: Vec<(&str, &str)> = braking
+        .unpublished
+        .iter()
+        .map(|citer| (citer.id.as_str(), citer.module.as_str()))
+        .collect();
+    assert_eq!(named, [("away_steering", "Vehicle")]);
+    assert!(matches!(
+        core.move_to_module("SG1", "pkg_braking", targets.revision),
+        EditResult::Applied { .. }
+    ));
+}

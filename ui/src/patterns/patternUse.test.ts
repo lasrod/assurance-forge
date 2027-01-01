@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PatternForm } from '../core/Core';
-import { answerKey, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf } from './patternUse';
+import { answerKey, chosenCount, askOf, askedBalls, askedChoices, askedQuestions, carriedOver, emptyAnswers, filled, allMissing, firstMissing, listEdited, missingPerLine, pathTo, readList, scopeValues, selectionCarriedOver, tokensOf, type ListDeletion, type PatternAnswers } from './patternUse';
 
 // The form of testdata/sacm/pattern-use.sacm.xmi, as the core gives it.
 const form: PatternForm = {
@@ -358,6 +358,29 @@ describe('a choice (T9)', () => {
     expect(askOf(choices, answers, 'g1')?.choices.map((each) => each.element)).toEqual(['Ch1', 'Ch1']);
   });
 
+  it('does not count an alternative chosen and then left out (#1770)', () => {
+    const [first] = choices.choices;
+    const [ball] = choices.balls;
+    if (!first || !ball) throw new Error('setup');
+    const form: PatternForm = {
+      ...choices,
+      balls: [...choices.balls, { ...ball, element: 'G3', kind: 'optional', parameters: [], within: 'Ch1', alternative: 'G3' }],
+    };
+    const answers = emptyAnswers(form);
+    answers.values['{system}'] = 'the brake';
+    answers.lists.G2 = 'overheating';
+    const scope = ['1:overheating'];
+    answers.chosen[answerKey('Ch1', scope)] = ['G3'];
+    // Not answered yet: it still counts, and its own answer is what is missing.
+    expect(firstMissing(form, answers)?.kind).toBe('hollow');
+    answers.hollow[answerKey('G3', scope)] = 'include';
+    expect(firstMissing(form, answers)).toBeNull();
+    answers.hollow[answerKey('G3', scope)] = 'leave';
+    expect(chosenCount(form, first, answers, scope)).toBe(0);
+    expect(firstMissing(form, answers)?.kind).toBe('choice');
+    expect(askOf(form, answers, 'g1')).toBeNull();
+  });
+
   it('carries a choice’s answer over when its line’s text alone changes', () => {
     const answers = emptyAnswers(choices);
     answers.lists.G2 = 'overheting';
@@ -573,4 +596,93 @@ describe('what is missing per outer instance (#894)', () => {
     expect(pathTo({ kind: 'value', token: '{list}' })).toEqual([]);
     expect(pathTo(allMissing(siblings, answers).at(-1)!)).toEqual([]);
   });
+});
+
+describe('lines with the same text (#1770)', () => {
+  const g2 = nested.balls[0]!;
+  const at = (key: string) => answerKey('C2', [key]);
+  /** The list changed as the field reports it: the answers of its C2, line by line. */
+  const after = (before: string, given: Record<string, string>, text: string, caret?: number) => {
+    const answers = emptyAnswers(nested);
+    Object.assign(answers.lists, given);
+    const changed = carriedOver(nested, { ...answers, lists: { ...answers.lists, G2: text } }, g2, [], before, text, caret);
+    return { changed, lines: askedBalls(nested, changed).filter((each) => each.ball.element === 'C2').map((each) => changed.lists[each.key] ?? '') };
+  };
+  const twice = { [at('1:open')]: 'first', [at('2:open')]: 'second' };
+
+  it('keep their own answers when the first of them is removed', () => {
+    expect(after('open\nopen', twice, 'open', 0).lines).toEqual(['second']);
+    // And when the second is.
+    expect(after('open\nopen', twice, 'open', 4).lines).toEqual(['first']);
+    // Without the caret, what stands around them tells.
+    expect(after('open\nsave\nopen', twice, 'save\nopen').lines).toEqual(['', 'second']);
+  });
+
+  it('keep them while the first is deleted a letter at a time', () => {
+    let { changed } = after('open\nopen', twice, 'ope\nopen', 3);
+    const types = (before: string, text: string, caret: number) => {
+      changed = carriedOver(nested, { ...changed, lists: { ...changed.lists, G2: text } }, g2, [], before, text, caret);
+    };
+    types('ope\nopen', 'op\nopen', 2);
+    types('op\nopen', 'o\nopen', 1);
+    types('o\nopen', '\nopen', 0);
+    types('\nopen', 'open', 0);
+    expect(changed.lists[at('1:open')]).toBe('second');
+  });
+
+  /** The list edited as the field reports it, one key at a time: each edit the text and the caret after it. */
+  const typed = (before: string, given: Record<string, string>, edits: [string, number][]) => {
+    const empty = emptyAnswers(nested);
+    let now: { answers: PatternAnswers; selected: Record<string, { line: string }> } = { answers: { ...empty, lists: { ...empty.lists, ...given, G2: before } }, selected: {} };
+    let last: ListDeletion<{ line: string }> | null = null;
+    for (const [text, caret] of edits) {
+      const edited: ReturnType<typeof listEdited<{ line: string }>> = listEdited(nested, now, g2, [], text, caret, last);
+      now = { answers: edited.answers, selected: edited.selected };
+      last = edited.deletion;
+    }
+    return askedBalls(nested, now.answers).filter((each) => each.ball.element === 'C2').map((each) => now.answers.lists[each.key] ?? '');
+  };
+  const back: [string, number][] = [['openopen', 4], ['opeopen', 3], ['opopen', 2], ['oopen', 1], ['open', 0]];
+
+  it('keep them when the first is taken off from the start of the second', () => {
+    expect(typed('open\nopen', twice, back)).toEqual(['second']);
+    // From the end of the first, its break and then the second.
+    expect(typed('open\nopen', twice, [['openopen', 4], ['openpen', 4], ['openen', 4], ['openn', 4], ['open', 4]])).toEqual(['first']);
+    // The break put back.
+    expect(typed('open\nopen', twice, [['openopen', 4], ['open\nopen', 5]])).toEqual(['first', 'second']);
+    // With a third after them.
+    const third = { ...twice, [at('3:open')]: 'third' };
+    expect(typed('open\nopen\nopen', third, back.map(([text, caret]) => [`${text}\nopen`, caret]))).toEqual(['second', 'third']);
+  });
+
+  it('keep an answer given between two deletions', () => {
+    const empty = emptyAnswers(nested);
+    const start = { answers: { ...empty, lists: { ...empty.lists, ...twice, G2: 'open\nopen' } }, selected: {} };
+    const { deletion, ...made } = listEdited(nested, start, g2, [], 'open\nope', 8, null);
+    const answered = { ...made, answers: { ...made.answers, lists: { ...made.answers.lists, [at('1:open')]: 'changed' } } };
+    const { answers } = listEdited(nested, answered, g2, [], 'open\nop', 7, deletion);
+    expect(answers.lists[at('1:open')]).toBe('changed');
+  });
+
+  it('keep them when another is put before them, which is asked afresh', () => {
+    expect(after('open', { [at('1:open')]: 'first' }, 'open\nopen', 5).lines).toEqual(['', 'first']);
+    expect(after('open', { [at('1:open')]: 'first' }, 'open\nopen', 9).lines).toEqual(['first', '']);
+  });
+
+  it('keep the line selected', () => {
+    const selected = { G2: { line: '2:open', row: 1 } };
+    expect(selectionCarriedOver(nested, selected, g2, [], 'open\nopen', 'open', 0)).toEqual({ G2: { line: '1:open', row: 1 } });
+  });
+});
+
+it('reads an element whose id is a word every object has as not answered (#1770)', () => {
+  const [ball, choice] = [{ ...nested.balls[3]!, element: 'constructor' }, { ...choices.choices[0]!, element: 'toString', alternatives: [] }];
+  const odd: PatternForm = { ...nested, balls: [nested.balls[0]!, { ...ball, within: 'valueOf' }, { ...ball, element: 'valueOf', within: null }], choices: [] };
+  const answers = emptyAnswers(odd);
+  answers.lists.G2 = 'open_case';
+  Object.assign(answers.hollow, { valueOf: 'include' });
+  expect(firstMissing(odd, answers)).toMatchObject({ kind: 'hollow' });
+  const inside: PatternForm = { ...odd, choices: [{ ...choice, bound: null, within: 'valueOf', alternative: null }] };
+  Object.assign(answers.hollow, { constructor: 'leave' });
+  expect(firstMissing(inside, answers)).toMatchObject({ kind: 'choice' });
 });

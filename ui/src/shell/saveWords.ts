@@ -36,9 +36,10 @@ export function savedWords(saved: Saved, t: T, reason: (code: string) => string)
   return { text: text + t('sentenceJoin') + t('reviewNotSaved', { reason: why }).trimEnd(), tone: 'error' };
 }
 
-/** Why the case was not saved, in words: an `AF-SAVE-*` code's, naming `document`; another code as it is. */
+/** Why the case was not saved, in words: a protected report or an `AF-SAVE-*` reason, naming `document` where given. */
 export function saveReason(code: string, document: string | null | undefined, t: T): string {
-  return /^AF-SAVE-(00[1-9]|01[0-4])$/.test(code) && isMessageKey(code) ? t(code, { document: document ?? '' }) : code;
+  if (code === 'AF-REPORT-018') return t(code);
+  return /^AF-SAVE-(00[1-9]|01[0-7])$/.test(code) && isMessageKey(code) ? t(code, { document: document ?? '' }) : code;
 }
 
 /**

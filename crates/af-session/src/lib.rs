@@ -116,6 +116,10 @@ pub struct Session {
     /// The ids no command of this session may generate
     /// ([`Session::reserve_ids`]): every document it holds reserves them.
     reserved: BTreeSet<String>,
+    /// What the commands undo no longer reaches created, each id with the
+    /// revision of the last of them and whether it restored a recovery copy
+    /// (#1817).
+    aged: std::collections::BTreeMap<String, (u32, bool)>,
 }
 
 impl Session {
@@ -133,6 +137,7 @@ impl Session {
             saved: Some(revision),
             limit: Some(HISTORY),
             reserved: BTreeSet::new(),
+            aged: std::collections::BTreeMap::new(),
         }
     }
 
@@ -162,6 +167,24 @@ impl Session {
                 created: step.record.given.clone(),
             })
             .collect()
+    }
+
+    /// The ids this proposal can still replay, including the ones Redo can
+    /// bring back. Reserving them on its base would change what replay
+    /// gives to the same commands (#1782). Not one the document held before
+    /// the first of them, as a pattern package used again is.
+    pub fn replayable_ids(&self) -> impl Iterator<Item = &String> {
+        let base = self
+            .undo
+            .first()
+            .map_or(&self.document, |step| &step.before);
+        self.undo
+            .iter()
+            .chain(&self.redo)
+            // Created too: a Strategy's placeholder is given to no list until
+            // a Goal takes it (W3), yet a replay is to make it with its id.
+            .flat_map(|step| step.record.created.iter().chain(&step.record.given))
+            .filter(|id| base.get(id).is_none())
     }
 
     /// The state the document is in: the revision of the command that made
@@ -236,15 +259,20 @@ impl Session {
     /// The state the document was in before its last change, while undo or
     /// redo can still give it back ([`Session::document_at`]): what the
     /// last command or redo changed it from, or for an undo, the state it
-    /// took back.
+    /// took back. A save's rewrite of the references (SF8) changes every
+    /// state with the document, so the state before it is the one it is in;
+    /// one that save forgot is not given ([`Session::relink`]).
     pub fn state_before_last(&self) -> Option<u32> {
-        match self.records.last()?.command {
-            Command::Undo { revision } => Some(revision),
+        let before = match self.records.last()?.command {
+            Command::Undo { revision } => revision,
+            Command::Relink { .. } => self.state(),
+            _ if self.undo.is_empty() => return None,
             _ => {
                 let before = self.undo.iter().rev().nth(1);
-                Some(before.map_or(self.base, |step| step.record.revision))
+                before.map_or(self.base, |step| step.record.revision)
             }
-        }
+        };
+        self.document_at(before).map(|_| before)
     }
 
     /// Every accepted command, oldest first: the change stream.
@@ -353,6 +381,19 @@ impl Session {
                     .any(|element| gsn_view::holds_place(after, element.id().as_str()))
             })
         };
+        // The mark of the goal of an ACP's own module (#1827) is left out: no
+        // command names it, and a record made before it gives one id fewer.
+        let mark = |id: &str| {
+            matches!(
+                command,
+                Command::AddAcp {
+                    kind: commands::AcpKind::Argument,
+                    ..
+                }
+            ) && after.get(id).is_some_and(|tag| {
+                tag.key().and_then(|key| key.values().first()?.content()) == Some(gsn_view::ACP_KEY)
+            })
+        };
         let given = gsn_view::places_held(&before)
             .into_iter()
             .filter(|id| after.get(id).is_some() && !held(id))
@@ -367,7 +408,9 @@ impl Session {
                 created
                     .iter()
                     .filter(|id| {
-                        !held(id) && af_terms::scope::pattern_package_id(after, id).is_none()
+                        !held(id)
+                            && !mark(id)
+                            && af_terms::scope::pattern_package_id(after, id).is_none()
                     })
                     .cloned(),
             )
@@ -401,6 +444,13 @@ impl Session {
             // The state before the oldest step left is the one it made.
             let dropped = self.undo.remove(0);
             self.base = dropped.record.revision;
+            let made = (
+                dropped.record.revision,
+                matches!(dropped.record.command, Command::Restore),
+            );
+            for id in dropped.record.created {
+                self.aged.insert(id, made);
+            }
         }
         self.redo.clear();
         record
@@ -459,6 +509,35 @@ impl Session {
             .find(|record| record.created.iter().any(|created| created == id))
     }
 
+    /// The revision of the latest command that created an element `id` in
+    /// this opening, whether undo still reaches it or not, and whether it
+    /// restored a recovery copy: what made the element of that id the
+    /// document holds, when it holds one (#1817). `None` when the file
+    /// opened held it.
+    pub fn maker(&self, id: &str) -> Option<(u32, bool)> {
+        self.made_by(id)
+            .map(|record| (record.revision, matches!(record.command, Command::Restore)))
+            .or_else(|| self.aged.get(id).copied())
+    }
+
+    /// Whether the last command made the element `id`: the state it was made
+    /// on holds none of that id, so one that had it before was another, taken
+    /// back or removed since (#1782). A Strategy's placeholder is no element
+    /// until a Goal takes it (R16, W3). Never for an undo, a redo or a
+    /// recovery copy restored, which give back what was there.
+    pub fn gave_anew(&self, id: &str) -> bool {
+        let there = |document: &Document| {
+            document.get(id).is_some() && !gsn_view::holds_place(document, id)
+        };
+        self.records.last().is_some_and(|record| {
+            !matches!(
+                record.command,
+                Command::Undo { .. } | Command::Redo { .. } | Command::Restore
+            )
+        }) && there(&self.document)
+            && (self.undo.last()).is_some_and(|step| !there(&step.before))
+    }
+
     /// Whether the command that made `state` was taken back: a state of this
     /// opening the document is no longer built on, however many commands
     /// were made since.
@@ -494,6 +573,12 @@ impl Session {
     /// The revision redo would make again, if any.
     pub fn can_redo(&self) -> Option<u32> {
         self.redo.last().map(|step| step.record.revision)
+    }
+
+    /// Every document undo and redo return to: what a save to another
+    /// folder rewrites besides the document (SF8, #1765).
+    pub fn past(&self) -> impl Iterator<Item = &Document> {
+        self.undo.iter().chain(&self.redo).map(|step| &step.before)
     }
 
     /// The command [`Session::undo`] would take back.

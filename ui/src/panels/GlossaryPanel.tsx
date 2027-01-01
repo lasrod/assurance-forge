@@ -12,7 +12,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { LabelledRow } from '../properties/LabelledRow';
-import type { EditLanguages, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
+import type { EditLanguages, ElementDetails, Glossary, GlossaryCategory, GlossaryPackage, GlossaryTerm, GlossaryUse, GlossaryUses, TermField } from '../core/Core';
 import {
   Button,
   ChevronLeft,
@@ -22,7 +22,7 @@ import {
   MenuSection,
   Plus,
   ReferenceLink,
-  Trash2,
+  Trash,
   Tree,
   type TreeNode,
 } from '../design';
@@ -30,11 +30,11 @@ import { translate, type MessageKey } from '../i18n/messages';
 import { IN_NO_LANGUAGE, caseText, langOf } from '../shared/caseText';
 import { applyShortcut } from '../shell/shortcuts';
 import { TextProperty } from '../properties/TextProperty';
-import { NameInLanguages, TextInLanguages } from '../properties/LanguageFields';
+import { NameInLanguages, TextInLanguages, typesOutside } from '../properties/LanguageFields';
 import { LanguageSwitch } from '../languages/LanguageSwitch';
 import { LanguageViewContext, tagOf, type LanguageSide, type LanguageView } from '../languages/languageView';
 import { LANGUAGES_UNKNOWN, primary } from '../languages/languages';
-import { FIELDS_OF } from '../properties/keptDraft';
+import { FIELDS_OF, textNamed } from '../properties/keptDraft';
 import type { TextOutcome } from '../properties/textDraft';
 import { packageRows, placesOf, rowFor, type Row, type TermRow } from './glossaryTree';
 import type { GlossaryAnswer } from '../document/documentState';
@@ -159,6 +159,7 @@ export function GlossaryPanel({
   selected,
   onSelect,
   actions,
+  context = null,
   reveal = null,
   onRevealed,
   onAddTerm,
@@ -177,6 +178,12 @@ export function GlossaryPanel({
   selected: string | null;
   onSelect: (id: string | null) => void;
   actions: GlossaryActions;
+  /** A node that can take a term even when its statement does not name it (#1328). */
+  context?: {
+    target: Pick<ElementDetails, 'identifier' | 'termContexts'>;
+    current: boolean;
+    add: (term: string) => Promise<TextOutcome>;
+  } | null;
   /**
    * A term opened from elsewhere (L5, L6), selected already: shown, its
    * package opened, and focused when `focus`.
@@ -226,6 +233,9 @@ export function GlossaryPanel({
   const category = categories.find((entry) => entry.category.id === selected) ?? null;
   const pkg = packages.find((entry) => entry.id === selected) ?? null;
   const separator = t('listSeparator');
+  // What is selected as an answer comes: the person may have gone on (#1769).
+  const selectedNow = useRef(selected);
+  selectedNow.current = selected;
 
   // The list's rows: glossaries and categories are branches, open unless closed.
   const [closed, setClosed] = useState<ReadonlySet<Row>>(new Set());
@@ -305,7 +315,7 @@ export function GlossaryPanel({
     // Handled once: the owner forgets it, so a panel shown again later does
     // not open it again.
     onRevealed?.();
-    if (!glossary.packages.some((entry) => entry.terms.some((each) => each.id === reveal.term))) return;
+    if (!glossary.packages.some((entry) => entry.id === reveal.term || [...entry.terms, ...entry.categories].some((each) => each.id === reveal.term))) return;
     setPane('detail');
     setBring({ id: reveal.term, focus: reveal.focus });
   }, [reveal, glossary, onRevealed]);
@@ -383,6 +393,9 @@ export function GlossaryPanel({
   const { place, ask } = termPlace(glossary, selected);
   // Asked only where none is selected: a category added is shown in its glossary at once.
   const places = place === null ? ask : null;
+  // The category an answer here showed last, and what was shown when it was
+  // asked for: another asked for then is shown after it (#1769).
+  const shownAdded = useRef<{ id: string; asked: string | null } | null>(null);
   const addCategory = (packageId: string | null) => {
     if (!acting) return;
     const taken = packages.find((entry) => entry.id === packageId)?.categories.map((each) => each.name) ?? [];
@@ -392,8 +405,12 @@ export function GlossaryPanel({
     const tag = languageView ? tagOf(languageView.on, langs) : langs.english;
     const worded = primary(tag) === 'ja' ? 'ja' : 'en';
     const language = worded === primary(tag) ? tag : langs.english;
+    const asked = selectedNow.current;
+    // Nor from under what the person types by now, in the same term too.
+    const stays = () => (selectedNow.current === asked && !typesOutside(null)) || (shownAdded.current?.asked === asked && selectedNow.current === shownAdded.current.id);
     void actions.addCategory(packageId, freshName(translate(worded, 'glossaryNewCategory'), taken), language).then((answer) => {
-      if (!answer.element) return;
+      if (!answer.element || !stays()) return;
+      shownAdded.current = { id: answer.element, asked };
       if (language !== tag) languageView?.choose('english');
       onSelect(answer.element);
       setPane('detail');
@@ -415,6 +432,8 @@ export function GlossaryPanel({
     const run = term ? actions.removeTerm(id, name, language) : actions.removeCategory(id, name, language);
     void run.then(async (answer) => {
       if (answer.outcome === 'applied') {
+        // Another chosen since stays, with what is typed in it.
+        if (selectedNow.current !== id) return;
         // The next of its kind beside it takes its place, or the one before,
         // or what it was under: where an add goes stays where the user was.
         const at = place.beside.indexOf(target!);
@@ -475,6 +494,7 @@ export function GlossaryPanel({
     onSelect(rowPlaces.get(value)?.id ?? null);
   };
 
+  const attached = context?.target.termContexts.some((each) => each.term === term?.term.id);
   const empty = terms.length === 0 && categories.length === 0;
   return (
     <div className="af-glossary" data-pane={pane} data-revision={glossary?.revision} data-testid="glossary-panel">
@@ -502,7 +522,7 @@ export function GlossaryPanel({
             </Button>
           )}
           <Button
-            icon={<Trash2 />}
+            icon={<Trash />}
             onClick={() => remove()}
             unavailable={!removable || held}
             reason={readOnly ?? t(checking ? 'checking' : 'glossaryRemoveMissing')}
@@ -549,6 +569,21 @@ export function GlossaryPanel({
             {languageView && row !== null && (term !== null || editable) && (pkg === null || pkg.addable) && (
               <LanguageSwitch view={languageView} languages={langs} t={t} data-testid="glossary-language-switch" />
             )}
+            {editable && term && context && (
+              <div className="af-term-context af-glossary-context">
+                <Button
+                  variant="ghost"
+                  unavailable={!acting || !context.current || attached}
+                  reason={t(attached ? 'AF-EDIT-047' : 'checking')}
+                  onClick={() => {
+                    if (acting && context.current && !attached) void context.add(term.term.id);
+                  }}
+                  data-testid="glossary-add-context"
+                >
+                  {t('glossaryAddContext', { identifier: context.target.identifier })}
+                </Button>
+              </div>
+            )}
             {term ? (
               <TermDetail term={term.term} pkg={term.pkg} packages={glossary?.packages ?? []} t={t} separator={separator} actions={actions} revision={glossary?.revision ?? 0} acting={acting} editable={editable} languages={langs} onUndo={onUndo} onCategory={open} />
             ) : category ? (
@@ -570,6 +605,7 @@ export function GlossaryPanel({
                     name={category.category.name}
                     nameLanguage={category.category.nameLanguage}
                     holds={category.category.id}
+                    what={textNamed('name')}
                     languages={langs}
                     t={t}
                     revision={glossary?.revision ?? 0}
@@ -592,6 +628,7 @@ export function GlossaryPanel({
                     name={pkg.name}
                     nameLanguage={pkg.nameLanguage}
                     holds={pkg.id}
+                    what={textNamed('name')}
                     languages={langs}
                     t={t}
                     revision={glossary?.revision ?? 0}
@@ -689,7 +726,7 @@ function TermDetail({
   onCategory: (id: string) => void;
 }) {
   // A text in no language (the term's text, its source) is written as English, which the core accepts.
-  const set = (field: TermField) => (text: string, language: string = languages.english) => actions.setTermText(term.id, field, text, language);
+  const set = (field: TermField) => (text: string, language: string = languages.english, onMade?: (revision: number) => void) => actions.setTermText(term.id, field, text, language, onMade);
   const categories = termCategories(term, packages);
   const kind = (
     <LabelledRow label={t('glossaryKind')}>
@@ -703,7 +740,7 @@ function TermDetail({
       // As Element Properties shows a node of such a file: its values, each under its label.
       <div className="af-text-properties" key={term.id}>
         <ValueRow label={t('glossaryText')} text={term.value} lang={IN_NO_LANGUAGE} data-testid="glossary-text" />
-        <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
+        <TextInLanguages label={t('glossaryDefinition')} texts={term.definitionTexts} languages={languages} t={t} what={textNamed('definition')} onCommit={set('definition')} hint="" multiline readOnly data-testid="glossary-definition" />
         {term.name !== null && <ValueRow label={t('glossaryFullName')} text={term.name} lang={langOf(term.nameLanguage)} data-testid="glossary-name" />}
         {term.kind === 'term' && term.source && <ValueRow label={t('glossarySource')} text={term.source} lang={IN_NO_LANGUAGE} data-testid="glossary-source" />}
         <LabelledRow label={t('glossaryTermCategories')}>
@@ -732,7 +769,8 @@ function TermDetail({
         label={t('glossaryText')}
         value={term.value}
         of={revision}
-        onCommit={(text) => set('text')(text)}
+        what={textNamed('text')}
+        onCommit={(text, _takes, onMade) => set('text')(text, undefined, onMade)}
         hint={`${t('glossaryTextHint')} ${t('fieldHint')}`}
         data-testid="glossary-text"
       />
@@ -742,6 +780,7 @@ function TermDetail({
         languages={languages}
         t={t}
         of={revision}
+        what={textNamed('definition')}
         onCommit={set('definition')}
         hint={t('statementHint', { apply: applyShortcut() })}
         multiline
@@ -752,6 +791,7 @@ function TermDetail({
         name={term.name}
         nameLanguage={term.nameLanguage}
         holds={term.id}
+        what={textNamed('name')}
         languages={languages}
         t={t}
         revision={revision}
@@ -761,7 +801,7 @@ function TermDetail({
         data-testid="glossary-name"
       />
       {term.kind === 'term' && (
-        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} onCommit={(text) => set('source')(text)} hint={t('fieldHint')} data-testid="glossary-source" />
+        <TextProperty label={t('glossarySource')} value={term.source ?? ''} of={revision} what={textNamed('source')} onCommit={(text, _takes, onMade) => set('source')(text, undefined, onMade)} hint={t('fieldHint')} data-testid="glossary-source" />
       )}
       <LabelledRow label={t('glossaryTermCategories')}>
         <span className="af-glossary-categories">

@@ -250,8 +250,8 @@ fn rb3_what_a_counter_goal_of_a_line_supports_is_added_under_it() {
 #[test]
 fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
     // G1 of one module supported by G2, the top of another, and that line
-    // challenged: the line's connect is planned before the challenge, which
-    // names it.
+    // challenged: the child moves to its module before the challenge, which
+    // names the line.
     let document = case(&format!(
         r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
@@ -275,7 +275,45 @@ fn rb3_a_line_between_modules_is_drawn_before_its_challenge() {
             .position(|step| step.construct == construct)
             .unwrap_or_else(|| panic!("no step {construct}: {:#?}", plan.steps))
     };
-    assert!(at("line i1 G1>G2") < at("node CG1"));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("a challenged line between modules", &report, &[])
+    );
+    assert!(at("module G2") < at("node CG1"));
+}
+
+#[test]
+fn rb3_a_goal_in_an_earlier_module_and_a_justification_shared_with_it() {
+    // The source is in the first module. It cannot take the new case's
+    // Goal and then connect across modules. J1 stays one node throughout.
+    let document = case(&format!(
+        r#"  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+{}
+{}
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="i1" source="G2" target="G1" />
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c1" source="J1" target="G2" />
+  </argumentPackage>
+  <argumentPackage xmi:id="pkg_2">
+    <name content="Two" />
+{}
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="c2" source="J1" target="G1" />
+  </argumentPackage>"#,
+        element("Claim", "G2"),
+        element("Claim", "J1").replace(
+            "xmi:id=\"J1\"",
+            "xmi:id=\"J1\" assertionDeclaration=\"axiomatic\""
+        ),
+        element("Claim", "G1"),
+    ));
+    let report = af_rebuild::rebuild(&document);
+    assert!(
+        report.issues.is_empty() && report.blocked.is_empty(),
+        "{}",
+        af_rebuild::markdown("a shared justification", &report, &[])
+    );
 }
 
 #[test]
@@ -571,16 +609,26 @@ fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
     // Japanese and English, the second in English alone, are each added and
     // their other language set, as Element Properties makes them, in the
     // file's order: the case rebuilds with no issue.
-    let document = case(
-        r#"  <argumentPackage xmi:id="pkg_1">
+    let body = r#"  <argumentPackage xmi:id="pkg_1">
     <name content="One" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
       <description xmi:id="d_G1"><content><value lang="en" content="Statement of G1." /><value lang="ja" content="G1の主張。" /></content></description>
       <description xmi:id="d_G1b"><content><value lang="ja" content="二つ目の説明" /><value lang="en" content="Second description" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third description" /></content></description>
     </argumentElement>
-  </argumentPackage>"#,
-    );
+  </argumentPackage>"#;
+    let document = case(body);
+    // A changed translation or two swapped English values must be noticed
+    // even when the statement and all other nodes stay the same.
+    for changed in [
+        body.replace("二つ目の説明", "変更した説明"),
+        body.replace("Third description", "Second description")
+            .replacen("Second description", "Third description", 1),
+    ] {
+        let found = af_rebuild::meaning::compare(&document, &case(&changed), &itself(&document));
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].construct, "descriptions G1");
+    }
     let plan = af_rebuild::plan(&document);
     let made: Vec<String> = plan
         .steps
@@ -609,7 +657,7 @@ fn rb4_a_nodes_further_descriptions_are_made_in_order_and_language() {
 fn rb4_a_further_description_no_edit_writes_takes_no_place() {
     // Review of #1376: G1's statement is in English; its second
     // description is in German alone, a third language here (Japanese is
-    // the second: the package's name and D3 hold it); its third in English
+    // the second: G1's name and D3 hold it); its third in English
     // and Japanese. D2 cannot be made, so it is reported where no command
     // makes it and takes no place: D3 is added, then its Japanese set at
     // place 1, never at 2.
@@ -617,6 +665,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
       <description xmi:id="d_G1b"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
@@ -665,6 +714,7 @@ fn rb4_a_further_description_no_edit_writes_takes_no_place() {
         r#"  <argumentPackage xmi:id="pkg_1">
     <name lang="ja" content="一" />
     <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name lang="ja" content="目標" />
       <description xmi:id="d_G1"><content><value lang="de" content="Nur Deutsch" /></content></description>
       <description xmi:id="d_G1c"><content><value lang="en" content="Third" /><value lang="ja" content="三つ目" /></content></description>
     </argumentElement>
@@ -864,7 +914,7 @@ fn itself(document: &sacm::model::Document) -> std::collections::HashMap<String,
 }
 
 #[test]
-fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
+fn rb4_further_descriptions_glossary_patterns_choices_and_report_coverage_are_compared() {
     // One text of a sample changed: the comparison names that, and nothing
     // else. A comparison that read none of these would rebuild with no gap
     // unseen.
@@ -873,6 +923,12 @@ fn rb4_the_glossary_patterns_choices_and_what_a_report_covers_are_compared() {
     let ball = "pattern-choice-ball.sacm.xmi";
     let braking = "assurance-forge-braking-example.sacm.xmi";
     for (sample, from, to, construct) in [
+        (
+            "sample.sacm.xmi",
+            "Top-level safety claim",
+            "Changed further description",
+            "descriptions G1",
+        ),
         (
             terms,
             r#"value="ODD""#,
@@ -1499,4 +1555,30 @@ fn step_2_what_is_made_by_hand_has_the_gaps_of_step_1() {
     }
     assert!(moved > 0, "no sample has a second top goal");
     assert!(declared > 0, "no pattern file has a parameter");
+}
+
+/// #1772: a case written in English whose own name and glossary's are in
+/// Japanese holds no second language (LG4); the user who names them so has
+/// chosen Japanese for the session, and so does the rebuild.
+#[test]
+fn issue_1772_packages_named_in_another_language_are_rebuilt() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case_1">
+  <name lang="ja" content="事例" />
+  <argumentPackage xmi:id="pkg_1">
+    <name content="One" />
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1">
+      <name content="G1" />
+      <description xmi:id="d_G1"><content><value lang="en" content="S" /></content></description>
+    </argumentElement>
+  </argumentPackage>
+  <terminologyPackage xmi:id="tp">
+    <name lang="ja" content="用語集" />
+  </terminologyPackage>
+</sacm:AssuranceCasePackage>
+"#;
+    let document =
+        af_rebuild::read(text.as_bytes()).unwrap_or_else(|error| panic!("setup: {error}"));
+    let report = af_rebuild::rebuild(&document);
+    assert!(report.issues.is_empty(), "{:?}", report.issues);
 }

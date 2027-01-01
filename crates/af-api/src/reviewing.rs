@@ -170,22 +170,6 @@ pub(crate) fn proposal_changes(
 }
 
 impl Core {
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// user set it in the Agents (MCP) dialog and the page keeps it (DL14):
-    /// with `whenAsked`, the default, an agent's finding with a kind of
-    /// doubt is taken only on a node of the active challenge request, and
-    /// its proposal with a counter goal or counter evidence never; with
-    /// `whileBuilding`, both at any time; with `never`, neither
-    /// (AF-MCP-029, AF-MCP-030). A person's are never refused.
-    pub fn set_agent_challenges(&mut self, setting: af_agent::ChallengeSetting) {
-        self.challenges = setting;
-    }
-
-    /// The setting [`Core::set_agent_challenges`] last gave.
-    pub fn agent_challenges(&self) -> af_agent::ChallengeSetting {
-        self.challenges
-    }
-
     /// The review as a report (RR1), saved with the case's file `file` at
     /// `saved_at` (milliseconds since 1970, by the shell's clock). The open
     /// proposal is written as it stands. Nothing is marked saved.
@@ -354,6 +338,12 @@ impl Core {
                     .marks()
                     .iter()
                     .map(|mark| review.mark_state(case, mark)),
+            )
+            .chain(
+                review
+                    .challenge_marks()
+                    .iter()
+                    .map(|mark| review.challenge_mark_state(case, mark)),
             );
         for state in states {
             match state {
@@ -390,7 +380,7 @@ impl Core {
             revision: self.revision,
             review_revision: review.revision(),
             findings: count(review.findings().len()),
-            marks: count(review.marks().len() + assessed.len()),
+            marks: count(review.marks().len() + review.challenge_marks().len() + assessed.len()),
             proposals: count(review.proposals().len()),
             stale: count(stale),
             orphaned: count(orphaned),
@@ -492,6 +482,7 @@ impl Core {
                 open.review.state_now(proposal, &now)
             }
         };
+        let (coverage, snapshots) = convert::coverage(&open.review, case);
         Some(contract::Review {
             revision: open.review.revision(),
             sccg_version: catalogue.sccg_version.clone(),
@@ -516,6 +507,7 @@ impl Core {
                                 .and_then(|after| base_views.get(after))
                                 .map_or(against, |(_, document)| document),
                             &mut pattern_files,
+                            &self.language,
                         );
                         made.checking = checking;
                         made.reopens =
@@ -651,9 +643,10 @@ impl Core {
                     .collect::<Vec<_>>(),
             )
             .filter(|waiting| !waiting.is_empty()),
+            snapshots,
             assessments: (!open.review.assessments().is_empty())
                 .then(|| convert::assessments(&open.review, case)),
-            coverage: convert::coverage(&open.review, case),
+            coverage,
             challenged: (!open.review.challenge_marks().is_empty()).then(|| {
                 open.review
                     .challenge_marks()
@@ -675,6 +668,7 @@ impl Core {
                     convert::finding(
                         finding,
                         open.review.state(case, finding),
+                        open.review.standing(case, finding),
                         &open.view,
                         catalogue,
                     )
@@ -747,10 +741,12 @@ impl Core {
     }
 
     /// Changes what the finding `id` says (FI3). A challenge keeps its
-    /// kind of doubt.
+    /// kind of doubt. `shown` is what it said when the edit began, none when
+    /// it was not shown (#1800).
     pub fn edit_finding(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         guidelines: &[String],
         problem: &str,
         repair: Option<&str>,
@@ -768,21 +764,40 @@ impl Core {
             doubt,
         };
         self.reviewed(|review, case| {
+            as_shown(review, id, shown)?;
+            // Editing one open takes an agent's word on it away: not unread.
+            if let Some(shown) = shown
+                && let Some(finding) = review.finding(id)
+                && finding.status == af_review::Status::Open
+            {
+                review.as_said(id, said(shown))?;
+            }
             review
                 .edit(case, id, content, at)
                 .map(|finding| Some(finding.id.clone()))
         })
     }
 
-    /// Resolves the finding `id`, by `by`, with an optional note.
+    /// Resolves the finding `id`, by `by`, with an optional note. `shown` is
+    /// what it said to them, and it is refused with `AF-REVIEW-076` when it
+    /// says something else (#1800); `None` where nothing was shown.
     pub fn resolve_finding(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
         self.reviewed(|review, _| {
+            as_shown(review, id, shown)?;
+            // A challenge is refused as one first: it ends another way.
+            if review
+                .finding(id)
+                .is_some_and(|finding| finding.doubt.is_none())
+            {
+                review.says_how(id, note)?;
+            }
             review
                 .resolve(id, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -792,10 +807,12 @@ impl Core {
     /// Resolves the challenge `id` as fixed or refuted (CR7 of the
     /// challenge round), by `by`, with a note: a refutation's is required
     /// (`AF-REVIEW-046`). A finding with no kind of doubt is refused
-    /// (`AF-REVIEW-050`): it is resolved with [`Core::resolve_finding`].
+    /// (`AF-REVIEW-050`): it is resolved with [`Core::resolve_finding`],
+    /// whose `shown` this has.
     pub fn resolve_challenge(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         ending: contract::ChallengeEnding,
         by: Option<&str>,
         note: Option<&str>,
@@ -806,6 +823,15 @@ impl Core {
             contract::ChallengeEnding::Refuted => af_review::challenge::Ending::Refuted,
         };
         self.reviewed(|review, case| {
+            as_shown(review, id, shown)?;
+            // A refutation's is asked for by its own code.
+            if ending == af_review::challenge::Ending::Fixed
+                && review
+                    .finding(id)
+                    .is_some_and(|finding| finding.doubt.is_some())
+            {
+                review.says_how(id, note)?;
+            }
             review
                 .resolve_challenge(case.view, id, ending, by, note, at)
                 .map(|finding| Some(finding.id.clone()))
@@ -819,16 +845,17 @@ impl Core {
     /// problem for the user to edit, as one change Undo takes back; the
     /// finding is resolved as recorded, naming it. Undone, the finding is
     /// open again until it is redone (FI6): that is worked out from the
-    /// case, not kept.
+    /// case, not kept. `shown` as for [`Core::resolve_finding`].
     pub fn record_challenge(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
         revision: u32,
     ) -> contract::RecordResult {
-        self.record_in_case(id, by, note, at, revision, false)
+        self.record_in_case(id, shown, by, note, at, revision, false)
     }
 
     /// Refutes the challenge `id`, by `by`, with `note`, its reason, and
@@ -845,19 +872,22 @@ impl Core {
     pub fn record_refutation(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
         revision: u32,
     ) -> contract::RecordResult {
-        self.record_in_case(id, by, note, at, revision, true)
+        self.record_in_case(id, shown, by, note, at, revision, true)
     }
 
     /// [`Core::record_challenge`], or with `refuted`,
     /// [`Core::record_refutation`].
+    #[allow(clippy::too_many_arguments)]
     fn record_in_case(
         &mut self,
         id: &str,
+        shown: Option<&contract::FindingShown>,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
@@ -871,6 +901,10 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN, Vec::new());
         };
+        // First: a finding changed is said also where the case has moved on.
+        if let Err(refusal) = as_shown(&open.review, id, shown) {
+            return refused(refusal.code, refusal.arguments);
+        }
         if revision != self.revision {
             return refused(OUT_OF_DATE, Vec::new());
         }
@@ -963,24 +997,105 @@ impl Core {
         }
     }
 
-    /// Opens the finding `id` again.
+    /// Opens the finding `id` again: not a challenge whose counter goal is in
+    /// the case (`AF-REVIEW-051`), which undoing or removing that one opens.
     pub fn reopen_finding(&mut self, id: &str) -> contract::ReviewResult {
-        self.reviewed(|review, _| review.reopen(id).map(|finding| Some(finding.id.clone())))
+        self.reviewed(|review, case| {
+            review
+                .reopen_in(case, id)
+                .map(|finding| Some(finding.id.clone()))
+        })
     }
 
     /// The reviewer says the finding `id` still applies to its node as it is
-    /// (FI4).
-    pub fn confirm_finding(&mut self, id: &str) -> contract::ReviewResult {
+    /// (FI4). Refused with `AF-REVIEW-076` where the finding, or an agent's
+    /// word on it that this takes away, is not as `shown`.
+    pub fn confirm_finding(
+        &mut self,
+        id: &str,
+        shown: &contract::FindingShown,
+    ) -> contract::ReviewResult {
         self.reviewed(|review, case| {
+            as_shown(review, id, Some(shown))?;
+            review.as_said(id, said(shown))?;
             review
                 .confirm(case, id)
                 .map(|finding| Some(finding.id.clone()))
         })
     }
 
-    /// Removes the finding `id`, one filed by mistake.
+    /// A person confirms that the finding `id` no longer applies, as the
+    /// agent's word `shown` says, by `by` (#1929): refused with
+    /// `AF-REVIEW-079` for one no agent's word stands on, which needs work,
+    /// and with `AF-REVIEW-076` where the finding or the word is not as
+    /// `shown`. No agent's tool reaches this.
+    pub fn confirm_no_longer(
+        &mut self,
+        id: &str,
+        shown: &contract::FindingShown,
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            as_shown(review, id, Some(shown))?;
+            review
+                .confirm_no_longer(case, id, word_read(id, shown)?, by, at)
+                .map(|finding| Some(finding.id.clone()))
+        })
+    }
+
+    /// A person confirms that the findings `each` no longer apply, by `by`
+    /// (#1929), in one step that `take_back_finding` takes back, each
+    /// recorded as confirmed together with the others. All or none: refused
+    /// as `confirm_no_longer` refuses the first of them it would, which is
+    /// the argument. No agent's tool reaches this.
+    pub fn confirm_together(
+        &mut self,
+        each: &[contract::FindingRead],
+        by: Option<&str>,
+        at: f64,
+    ) -> contract::ReviewResult {
+        self.reviewed(|review, case| {
+            let mut read = Vec::with_capacity(each.len());
+            for one in each {
+                // Each whole before the next, so the first that would be
+                // refused alone is the one named.
+                as_shown(review, &one.id, Some(&one.shown))?;
+                let said = word_read(&one.id, &one.shown)?;
+                review.confirmable(case, &one.id, said)?;
+                read.push((one.id.as_str(), said));
+            }
+            review.confirm_together(case, &read, by, at)?;
+            Ok(each.first().map(|one| one.id.clone()))
+        })
+    }
+
+    /// Takes back the last decision on the finding `id` (#1929), the one
+    /// `History::takes_back` names: it is as it was before it was resolved,
+    /// confirmed, opened again or said to still apply, an agent's word on it
+    /// too; and so are those confirmed together with it. Refused with
+    /// `AF-REVIEW-076` where that is not what Undo would
+    /// take back next, or the finding has changed since; the decision is
+    /// then forgotten.
+    pub fn take_back_finding(&mut self, id: &str) -> contract::ReviewResult {
+        let step = self.open.as_ref().and_then(|open| open.session.can_undo());
+        let mut count = 0;
+        let mut result = self.reviewed(|review, case| {
+            count = review.takes_back_count();
+            review
+                .take_back(case, id, step)
+                .map(|finding| Some(finding.id.clone()))
+        });
+        if let contract::ReviewResult::Done { taken_back, .. } = &mut result {
+            *taken_back = Some(u32::try_from(count).unwrap_or(u32::MAX));
+        }
+        result
+    }
+
+    /// Removes the finding `id`, one filed by mistake: not a challenge whose
+    /// counter goal is in the case (`AF-REVIEW-051`).
     pub fn remove_finding(&mut self, id: &str) -> contract::ReviewResult {
-        self.reviewed(|review, _| review.remove(id).map(|_| None))
+        self.reviewed(|review, case| review.remove_in(case.view, id).map(|_| None))
     }
 
     /// The review packet of the node `node`, as the case is shown, in the
@@ -1038,6 +1153,7 @@ impl Core {
             current,
         };
         let built = af_review::packet(case, sources, node, intent).and_then(|packet| match pass {
+            Some(_) if packet.status.is_some() => Ok(packet),
             Some(pass) => packet.of_pass(pass),
             None => Ok(packet),
         });
@@ -1087,7 +1203,7 @@ impl Core {
 
     /// Assesses guidelines of the node `node` one by one (D3 of the SCCG
     /// 0.12 plan), by `by`, at `at`: each with its code, and for
-    /// `cannot_judge` the package that stopped it and its state. Refused,
+    /// `cannot_judge` the supporting package and reason. Refused,
     /// with nothing assessed, if any one is.
     pub fn assess(
         &mut self,
@@ -1208,6 +1324,7 @@ impl Core {
             view: &open.view,
             catalogue,
         };
+        open.review.at_step(open.session.can_undo());
         let before = open.review.revision();
         let marked: Vec<(String, Option<String>)> = open
             .review
@@ -1268,6 +1385,7 @@ impl Core {
                     revision: open.review.revision(),
                     finding,
                     unmarked,
+                    taken_back: None,
                 }
             }
             Err(refusal) => contract::ReviewResult::Refused {
@@ -1276,4 +1394,96 @@ impl Core {
             },
         }
     }
+}
+
+/// The agent's word that a finding no longer applies, as it was `shown`.
+fn said(shown: &contract::FindingShown) -> Option<af_review::Said<'_>> {
+    shown
+        .no_longer_applies
+        .as_ref()
+        .map(|word| af_review::Said {
+            at: word.at,
+            by: word.by.as_deref(),
+            client: word.client.as_deref(),
+            reason: &word.reason,
+            against: word.against.as_deref(),
+        })
+}
+
+/// The agent's word `shown` was read with, to confirm the finding `id` on:
+/// shown with none, no word was read and none is confirmed.
+fn word_read<'a>(
+    id: &str,
+    shown: &'a contract::FindingShown,
+) -> Result<af_review::Said<'a>, af_review::Refusal> {
+    said(shown).ok_or_else(|| af_review::Refusal {
+        code: af_review::NOT_TO_CONFIRM,
+        arguments: vec![id.to_owned()],
+    })
+}
+
+/// Whether each of `read`, which accepting `answered` is to resolve, is as
+/// it was shown (#1929): one changed, withdrawn, removed or resolved since is
+/// refused with `AF-REVIEW-076`, named.
+pub(crate) fn all_as_shown(
+    review: &af_review::Review,
+    read: &[contract::FindingRead],
+) -> Result<(), af_review::Refusal> {
+    for one in read {
+        as_shown(review, &one.id, Some(&one.shown))?;
+        let there = review
+            .finding(&one.id)
+            .is_some_and(|finding| !matches!(finding.status, af_review::Status::Withdrawn { .. }));
+        if !there {
+            return Err(af_review::Refusal {
+                code: af_review::FINDING_CHANGED,
+                arguments: vec![one.id.clone()],
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether the finding `id` is as `shown`, where the caller says what was
+/// shown (#1800).
+fn as_shown(
+    review: &af_review::Review,
+    id: &str,
+    shown: Option<&contract::FindingShown>,
+) -> Result<(), af_review::Refusal> {
+    let Some(shown) = shown else {
+        return Ok(());
+    };
+    let Some(finding) = review.finding(id) else {
+        return Ok(());
+    };
+    let resolved = match &finding.status {
+        af_review::Status::Open => None,
+        af_review::Status::Resolved {
+            by, note, outcome, ..
+        } => Some(contract::ResolvedShown {
+            by: by.clone(),
+            note: note.clone(),
+            outcome: outcome.as_ref().map(crate::convert::challenge_outcome),
+        }),
+        // Refused as withdrawn, by what is asked of it.
+        af_review::Status::Withdrawn { .. } => return Ok(()),
+    };
+    let now = contract::FindingShown {
+        node: finding.node.clone(),
+        guidelines: finding.guidelines.clone(),
+        problem: finding.problem.clone(),
+        repair: finding.repair.clone(),
+        doubt: finding.doubt.map(Into::into),
+        resolved,
+        // Checked only by what takes it away or confirms it.
+        no_longer_applies: shown.no_longer_applies.clone(),
+    };
+    if now == *shown {
+        return Ok(());
+    }
+    Err(af_review::Refusal {
+        code: af_review::FINDING_CHANGED,
+        arguments: vec![id.to_owned()],
+    })
 }

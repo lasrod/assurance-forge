@@ -268,3 +268,33 @@ fn issue_1307_a_removed_value_keeps_the_ids_of_the_others_in_place() {
         ])
     );
 }
+
+#[test]
+fn issue_1757_a_text_that_replaces_another_leaves_one_value_of_its_language() {
+    // G2's German text is English: made English over the English one, each
+    // value with an id. The German value's place is what is left empty, so
+    // `v_en` still names the English text and no language holds two (SACM
+    // 2.3 §8.5).
+    let case = CASE.replace(
+        r#"<description xmi:id="d_G2"><content><value lang="en" content="Der Anhalteweg wird eingehalten."/><value lang="de" content="The stopping distance is met."/>"#,
+        r#"<description xmi:id="d_G2"><content><value xmi:id="v_en" lang="en" content="Der Anhalteweg wird eingehalten."/><value xmi:id="v_de" lang="de" content="The stopping distance is met."/>"#,
+    );
+    assert_ne!(case, CASE, "setup");
+    let mut document = strict(&case);
+    changed(retag(&mut document, "G2", "de", "en", WhenHeld::Replace));
+    for document in [&document, &strict(&written(&document))] {
+        assert_eq!(
+            statement(document, "G2"),
+            of(&[
+                (Some("en"), "The stopping distance is met."),
+                (Some("de"), ""),
+                (Some("fr"), "La distance est respectée."),
+                (None, "Stops in time."),
+            ])
+        );
+        let ids = document
+            .get("d_G2")
+            .map(|description| description.content_value_ids()[..2].to_vec());
+        assert_eq!(ids, Some(vec![Some("v_en".into()), Some("v_de".into())]));
+    }
+}

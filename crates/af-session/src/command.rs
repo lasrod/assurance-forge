@@ -7,7 +7,7 @@ use af_gsn::pattern::PatternTopic;
 use af_gsn::view::MultiplicityKind;
 use af_registers::edit as registers;
 use af_terms::edit::TermField;
-use sacm::model::Document;
+use sacm::model::{Document, ElementKind as SacmKind};
 use std::collections::HashMap;
 
 /// The value of a pattern's parameter in a use (`usePattern`, TP11):
@@ -60,7 +60,8 @@ pub enum PatternBall {
 /// The answer for one choice of a pattern in a use (`usePattern`, T9):
 /// `element` the SACM id of the pattern's choice, `chosen` those of the
 /// alternatives the instance keeps, exactly `m` for a label "m of n" and one
-/// at least for any other (AF-EDIT-115). A choice inside a solid ball's
+/// at least for any other (AF-EDIT-115); one its own ball leaves out, or
+/// gives no instance, does not count. A choice inside a solid ball's
 /// branch is answered once per instance of it, `within` naming the instance
 /// as a ball's answer does; one inside an alternative only where that
 /// alternative is chosen.
@@ -219,6 +220,12 @@ pub enum Command {
         token: String,
         definition: String,
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
     },
     /// Use the pattern `pattern`, the text of a pattern file, on the Goal
     /// `goal`, or on a new top-level Goal in the argument package `package`
@@ -435,7 +442,9 @@ pub enum Command {
     TagUntagged { language: String },
     /// Add an assurance claim point of `kind` to the line from `from` to
     /// `to` of `relationship`; a confidence argument's package is named
-    /// `packageName`.
+    /// `packageName`. Where another module has that name, it is refused with
+    /// AF-EDIT-059, but one that ends in the number of an assurance claim
+    /// point, such as `Confidence ACP1`, gives way to the next free one.
     AddAcp {
         relationship: String,
         from: String,
@@ -488,6 +497,12 @@ pub enum Command {
     AddTerm {
         package: Option<String>,
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         /// Its full name, where `text` is an abbreviation; empty for none.
         #[serde(default)]
         name: String,
@@ -579,6 +594,12 @@ pub enum Command {
         /// The name of the terminology package made for it when the file
         /// has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         name: String,
         /// The language the name is written in (LG6): English or the case's
         /// second language; any other is refused (AF-EDIT-127). Absent,
@@ -612,6 +633,12 @@ pub enum Command {
         resource: Option<String>,
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         /// The location, such as a file's path or a web address, held
         /// without the space around it. Empty clears the value in
         /// `language`, never one in another language (W46).
@@ -642,6 +669,12 @@ pub enum Command {
         artifact: Option<String>,
         /// The name of the `ArtifactPackage` made when the file has none.
         new_package_name: String,
+        /// The language `newPackageName` is written in: English or the case's
+        /// second language, as `setText`'s (AF-EDIT-127); English when left
+        /// out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        new_package_language: Option<String>,
         field: registers::ArtifactField,
         /// As typed, without the space around it: a date has no form
         /// (`2026-12-03` is usual).
@@ -786,12 +819,20 @@ pub enum Command {
     /// context when `asContext`; a solution always as evidence; a context,
     /// an assumption or a justification always as context. `asContext` is
     /// read for a goal alone, and any other kind is recorded with it
-    /// false.
+    /// false. In a contract module, `module` names the module whose
+    /// interface the away element cites through, one taking part in the
+    /// contract: two may publish the same element, a module's and that of a
+    /// module around it. Without it, the first that does; with one that
+    /// does not publish it, AF-EDIT-085. It is read there alone, and
+    /// recorded only where read.
     AddAway {
         parent: String,
         kind: ElementKind,
         cites: String,
         as_context: bool,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[schemars(with = "String")]
+        module: Option<String>,
     },
     /// Add a module reference under the node `parent`, naming the argument
     /// package `module` (W68): in support of a Goal, by evidence, or as
@@ -816,7 +857,9 @@ pub enum Command {
     Restore,
     /// Rewrite each `href` whose document part is a `from` to name the same
     /// file by its `to`: the case saved to another folder (module files plan
-    /// SF8). Made by the save alone, never from a record.
+    /// SF8). Made by the save alone, never from a record, and no step undo
+    /// takes back: the documents undo and redo return to are rewritten with
+    /// it (#1765).
     Relink { documents: Vec<Relinked> },
     /// Replace the document by the one the review proposal `proposal`
     /// leaves (PP5).
@@ -876,6 +919,62 @@ impl Command {
     /// Whether the command names the element `id`.
     pub fn names(&self, id: &str) -> bool {
         self.ids().iter().any(|named| named == id)
+    }
+
+    /// The language of the name the command gives a glossary or an artifact
+    /// package it makes where the file has none, when it says one (#1772).
+    pub fn package_language_mut(&mut self) -> Option<&mut String> {
+        match self {
+            Command::DeclareParameter {
+                new_package_language,
+                ..
+            }
+            | Command::AddTerm {
+                new_package_language,
+                ..
+            }
+            | Command::AddCategory {
+                new_package_language,
+                ..
+            }
+            | Command::SetEvidenceLocation {
+                new_package_language,
+                ..
+            }
+            | Command::SetEvidenceArtifact {
+                new_package_language,
+                ..
+            } => new_package_language.as_mut(),
+            _ => None,
+        }
+    }
+
+    /// The kind of the package the command makes on `document` and names
+    /// itself, as it has none: a glossary (W40, W79) or an artifact package
+    /// (W45, W53). `None` when it makes none: the name it gives, and the
+    /// language of it, are then not used, whatever they say (#1772).
+    pub fn package_made(&self, document: &Document) -> Option<SacmKind> {
+        let none = |kind: SacmKind| {
+            !document.elements().any(|element| {
+                // What a pattern's copy holds is the pattern's (TP5, TP14).
+                element.kind() == kind
+                    && af_terms::scope::pattern_package_of(document, element).is_none()
+            })
+        };
+        let kind = match self {
+            Command::DeclareParameter { .. }
+            | Command::AddTerm { package: None, .. }
+            | Command::AddCategory { package: None, .. } => SacmKind::TerminologyPackage,
+            // An empty text clears, and makes nothing.
+            Command::SetEvidenceLocation { text, .. }
+            | Command::SetEvidenceArtifact { text, .. }
+                if !text.trim().is_empty() =>
+            {
+                SacmKind::ArtifactPackage
+            }
+            _ => return None,
+        };
+        none(kind).then_some(kind)
     }
 
     /// The language the command writes a text in (LG7 of
@@ -1060,13 +1159,15 @@ impl Command {
                 .collect(),
             // A qualified `file#id` names an element of a linked file
             // (SF4), not one of this file: an id holds no `#` (NCName).
-            Command::AddAway { parent, cites, .. } => {
-                if cites.contains('#') {
-                    vec![parent]
-                } else {
-                    vec![parent, cites]
-                }
-            }
+            Command::AddAway {
+                parent,
+                cites,
+                module,
+                ..
+            } => std::iter::once(parent)
+                .chain((!cites.contains('#')).then_some(cites))
+                .chain(module)
+                .collect(),
             Command::AddModuleReference { parent, module, .. } => vec![parent, module],
             Command::AddModule { beside, .. } => beside.iter_mut().collect(),
             Command::AddModuleInside { inside, .. } => vec![inside],

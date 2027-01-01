@@ -1,0 +1,66 @@
+name: Website downloads
+
+on:
+  schedule:
+    - cron: '37 */6 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: website-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.repository == 'lasrod/assurance-forge' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      overdue: ${{ steps.compare.outputs.overdue }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(python3 .github/scripts/website_release.py)
+          echo "overdue=$version" >> "$GITHUB_OUTPUT"
+
+  # No checkout or public page data in the job that can write issues.
+  report:
+    needs: check
+    if: needs.check.outputs.overdue != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write # to open or edit the issue that says the downloads are behind
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.check.outputs.overdue }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          title='Website downloads are behind the published release'
+          # Match only an issue opened by this automation, across all pages.
+          open=$(gh api --paginate 'repos/{owner}/{repo}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100' |
+            jq -r --arg title "$title" '.[] | select(.pull_request == null and .user.login == "github-actions[bot]" and .title == $title) | .number' |
+            sed -n '1p')
+          cat > body.md <<EOF_BODY
+          [Release $VERSION](https://github.com/$GH_REPO/releases/tag/$VERSION) is the newest release.
+          At least one [website download](https://www.assurance-forge.com/#download) has been behind the releases for at least 24 hours.
+          Check the website update and verify both desktop and Connect links before closing this issue.
+
+          [Latest failing check]($RUN)
+          EOF_BODY
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi

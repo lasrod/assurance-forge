@@ -1,7 +1,7 @@
 // The selection's menu: what each item is called when chosen, and what the menu
 // open holds. An item that adds a node is that kind's own name.
 
-import type { DefeatChoice, AcpChoice, AcpGoal, AddChoice, AwayChoices, LineEnds, ModuleTargets, MultiplicityChoices, NodeKind } from '../core/Core';
+import type { DefeatChoice, AcpChoice, AcpGoal, AddChoice, AwayChoices, HeldLine, LineEnds, ModuleTargets, MultiplicityChoices, NodeKind } from '../core/Core';
 import type { ContractOffer, PublicOffer } from './addMenu';
 import type { ContextMenuSource } from '../design';
 
@@ -13,6 +13,8 @@ export const OPEN_ADDRESS = 'open-address:';
 export const OPEN_NONE = 'open-none';
 // The Element menu's one item when the selection offers nothing (#1453).
 export const ELEMENT_NOTHING = 'element-nothing';
+/** Show the description or confidence argument attached to this line. */
+export const SHOW_ACP = 'showAcp:';
 /** Remove an ACP of the line, by its Claim's SACM id. */
 export const REMOVE_ACP = 'removeAcp:';
 /** Remove an ACP of the line and its confidence argument, by its Claim's SACM id (R6). */
@@ -143,11 +145,16 @@ export type AddMenu = {
   acps?: { identifier: string; choices: AcpChoice[]; goals: AcpGoal[] } | null;
   /** A Solution's or a Context's menu offers Add ACP, which says why not yet. */
   acpNode?: boolean;
-  /** A line's menu: the ACPs it carries, which it offers to remove. */
-  acpsOn?: { claim: string; label: string; argument: number | null }[];
   /**
-   * A node's menu in a file open read-only (GF-1) or a pattern's copy
-   * (TP14): it opens what the node's text holds (#1038, CS5), asks an
+   * A line's menu: the ACPs it carries, which it offers to show or remove, with how
+   * many nodes its argument has where that may go too, or in `stays` the
+   * line whose reasoning, not shown, keeps it, which the menu then says.
+   */
+  acpsOn?: { claim: string; label: string; argument: number | null; stays?: HeldLine | null }[];
+  /**
+   * A menu that changes nothing. A line's only shows the ACPs on it. A
+   * node's, in a file open read-only (GF-1) or a pattern's copy
+   * (TP14), opens what the node's text holds (#1038, CS5), asks an
    * agent where `askable`, and changes nothing.
    */
   reviewOnly?: boolean;

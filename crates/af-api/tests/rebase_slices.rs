@@ -104,7 +104,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -327,6 +327,61 @@ fn rs6_a_change_between_slices_starts_them_again_and_makes_the_same() {
             "stopping at {stop}"
         );
     }
+}
+
+#[test]
+fn rs6_one_asked_for_is_made_again_before_the_others_which_then_come_out_as_they_did() {
+    let mut inside = opened(false);
+    let mut sliced = opened(true);
+    let ids = proposed(&mut inside);
+    assert_eq!(proposed(&mut sliced), ids);
+    for core in [&mut inside, &mut sliced] {
+        applied(&core.set_text("G3", TextField::Name, "Braking"));
+    }
+    let checking = |core: &Core| -> Vec<String> {
+        core.review()
+            .map(|review| review.proposals)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|proposal| proposal.checking)
+            .map(|proposal| proposal.id)
+            .collect()
+    };
+    let waiting = |made: Option<af_api::contract::Rebasing>| {
+        made.map(|made| made.waiting as usize)
+            .unwrap_or_else(|| panic!("open"))
+    };
+    let revision = |core: &Core| core.review().map(|review| review.revision);
+    let before = revision(&sliced);
+    // One the edit made stale, third in line: judged so at once, alone.
+    let left = waiting(sliced.settle_proposal(&ids[2]));
+    assert_eq!(of(&sliced, &ids[2]).state, ProposalState::Stale);
+    assert_eq!(checking(&sliced), [&ids[..2], &ids[3..]].concat());
+    assert_eq!(left, checking(&sliced).len());
+    // The first of a chain, with those built on it, and nothing for one
+    // that waits no more or is not there.
+    assert_eq!(waiting(sliced.settle_proposal(&ids[4])), 3);
+    assert_eq!(checking(&sliced), [&ids[..2], &ids[3..4]].concat());
+    assert_eq!(waiting(sliced.settle_proposal(&ids[4])), 3);
+    assert_eq!(waiting(sliced.settle_proposal("P99")), 3);
+    // The review's revision moves once none waits, as it did.
+    assert_eq!(revision(&sliced), before);
+    // Opened, the rest are made again under it, on the case.
+    for core in [&mut inside, &mut sliced] {
+        assert!(matches!(
+            core.open_proposal(&ids[4]),
+            EditResult::Shown { .. }
+        ));
+    }
+    slices(&mut sliced);
+    assert_eq!(checking(&sliced), Vec::<String>::new());
+    assert_eq!(proposals(&sliced), proposals(&inside));
+    assert_ne!(revision(&sliced), before);
+    assert!(
+        Core::without_fonts(Style::default(), "en")
+            .settle_proposal("P1")
+            .is_none()
+    );
 }
 
 #[test]
@@ -649,4 +704,71 @@ fn rs6_one_held_stale_and_undone_back_waits_current_with_no_reason() {
     slices(&mut core);
     let made = of(&core, &id);
     assert_eq!((made.state, made.held), (ProposalState::Current, None));
+}
+
+/// #1754: a proposal rejected while the one built on it still waits. That
+/// one goes on naming what the rejected one made, not an element that another
+/// proposal is given the same new id for.
+#[test]
+fn issue_1754_a_proposal_rejected_before_the_one_built_on_it_is_made_again_keeps_the_two_together()
+{
+    let mut core = opened(true);
+    let add =
+        serde_json::json!([{ "command": "add", "parent": "S1", "kind": "Goal", "package": null }]);
+    let (first, created) = propose(&mut core, &add, None);
+    let goal = created[0][0].clone();
+    let reword = serde_json::json!([{ "command": "setText", "element": goal,
+        "field": "Statement", "text": "Of the first.", "language": "en" }]);
+    let (built_on, _) = propose(&mut core, &reword, Some(&first));
+    let adds_other = serde_json::json!([
+        { "command": "add", "parent": "S1", "kind": "Goal", "package": null, "as": "g" },
+        { "command": "setText", "element": "$g", "field": "Statement", "text": "Of the other.",
+            "language": "en" }]);
+    let (other, _) = propose(&mut core, &adds_other, None);
+    // The user's own Goal takes the id: each proposal is to give another.
+    assert_eq!(
+        added(core.add(Some("S1"), ElementKind::Goal, core.revision())),
+        goal
+    );
+    applied(&core.set_text(&goal, TextField::Statement, "The user's."));
+    // The case's copy, what changed, and the first made again: the one built
+    // on it waits still.
+    for _ in 0..3 {
+        core.rebase_next();
+    }
+    assert!(of(&core, &built_on).checking, "setup");
+    assert!(matches!(
+        core.reject_proposal(&first, None, None, AT),
+        ReviewResult::Done { .. }
+    ));
+    slices(&mut core);
+    // What the rejected one makes is what the one built on it changes.
+    let changes = |core: &Core, id: &str| of(core, id).changes;
+    assert_eq!(
+        changes(&core, &built_on)[0].elements[0].id,
+        changes(&core, &first)[0].created[0]
+    );
+    // The other accepted, the first opened again: the one built on it writes
+    // into the first's Goal, and leaves the other's alone.
+    let others = changes(&core, &other)[0].created[0].clone();
+    applied(&core.accept_proposal(&other, None, None, AT));
+    slices(&mut core);
+    assert!(matches!(
+        core.reopen_proposal(&first),
+        ReviewResult::Done { .. }
+    ));
+    slices(&mut core);
+    assert!(matches!(
+        core.remake_proposal(&built_on, AT),
+        ReviewResult::Done { .. }
+    ));
+    applied(&core.accept_chain(&[first.clone(), built_on], &[None, None], None, AT));
+    let firsts = changes(&core, &first)[0].created[0].clone();
+    let says = |id: &str| {
+        let element = core.element(id).unwrap_or_else(|| panic!("no {id}"));
+        element.statement
+    };
+    assert_eq!(says(&firsts).as_deref(), Some("Of the first."));
+    assert_eq!(says(&others).as_deref(), Some("Of the other."));
+    assert_eq!(says(&goal).as_deref(), Some("The user's."));
 }

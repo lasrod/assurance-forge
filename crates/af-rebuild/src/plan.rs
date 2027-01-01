@@ -192,7 +192,9 @@ struct Planner<'a> {
     aways: VecDeque<(String, Edge)>,
     late: Vec<Edge>,
     /// The module each node added is made in: its parent's (W1).
-    placed: std::collections::HashMap<String, Option<String>>,
+    placed: HashMap<String, Option<String>>,
+    /// Where a direct inference now lives after moving its source (W105).
+    moved_lines: HashMap<String, String>,
     /// The nodes made public so far, and the interfaces their marks made.
     made_public: HashSet<String>,
     interfaces_made: HashSet<String>,
@@ -211,7 +213,8 @@ pub fn plan(document: &Document) -> Plan {
         drawn: HashSet::new(),
         aways: VecDeque::new(),
         late: Vec::new(),
-        placed: std::collections::HashMap::new(),
+        placed: HashMap::new(),
+        moved_lines: HashMap::new(),
         made_public: HashSet::new(),
         interfaces_made: HashSet::new(),
         deferred: Vec::new(),
@@ -309,7 +312,20 @@ impl Planner<'_> {
 
     fn languages(&mut self) {
         let two = af_terms::text::EditLanguages::of(self.document, ENGLISH);
-        self.plan.second = two.second.clone();
+        // The name of a package gives a case no second language (LG4), but is
+        // written only in one of the two: the user who named it so chose that
+        // language for the session.
+        let named = || {
+            let packages = self.document.elements().filter(|element| {
+                element.kind().is_package()
+                    && af_terms::scope::pattern_package_of(self.document, *element).is_none()
+            });
+            packages
+                .filter_map(texts::name)
+                .map(|(language, _)| language)
+                .find(|language| texts::language_key(language) != ENGLISH)
+        };
+        self.plan.second = two.second.clone().or_else(named);
         for other in &two.others {
             self.plan.unplanned.push(Unplanned {
                 construct: format!("language {other}"),
@@ -398,31 +414,19 @@ impl Planner<'_> {
             .collect()
     }
 
-    /// Whether `node` starts an argument: not an away element, a reference
-    /// or a challenge, and no support or context line of its own module
-    /// reaches it; and, but for a Goal, which a module's canvas adds (W8),
-    /// no line at all: one reached only from another module is added under
-    /// the node it is reached from, in that node's module (W1), which the
-    /// comparison then reports.
+    /// A Goal reached only from another module must start under its
+    /// parent too. Adding it as a top Goal in its own module first
+    /// would leave Connect to join two modules (AF-EDIT-020). Move to
+    /// Module instead keeps the line that Add drew (W105).
     fn starts(&self, node: &Node) -> bool {
-        let reached = |same: bool| {
-            self.view.edges.iter().any(|edge| {
-                edge.to == node.id
-                    && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
-                    && self
-                        .node(&edge.from)
-                        .is_some_and(|parent| !same || parent.module == node.module)
-            })
-        };
         node.away.is_none()
             && node.reference.is_none()
-            && !self
-                .view
-                .edges
-                .iter()
-                .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == node.id)
-            && !reached(true)
-            && (node.kind == NodeKind::Goal || !reached(false))
+            && !self.view.edges.iter().any(|edge| {
+                (edge.kind == EdgeKind::Challenge && edge.from == node.id)
+                    || (edge.to == node.id
+                        && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
+                        && self.node(&edge.from).is_some())
+            })
     }
 
     /// Whether a support or context line from a node of `node`'s own module
@@ -786,10 +790,39 @@ impl Planner<'_> {
         }
     }
 
+    fn move_to(&mut self, element: &str, module: &str) {
+        self.step(
+            format!("module {element}"),
+            Command::MoveToModule {
+                element: element.to_owned(),
+                module: module.to_owned(),
+            },
+            Made::Nothing,
+        );
+    }
+
     fn connect(&mut self, edge: &Edge) {
         let key = edge_key(edge);
         if !self.drawn.insert(key) {
             return;
+        }
+        // W105 preserves the existing line into a shared justification.
+        // Join it to its other parent while both are in the same module,
+        // then put it back. Only move a leaf, never an argument under it.
+        let temporary = self.node(&edge.to).and_then(|child| {
+            let from = child.module.as_ref()?;
+            let to = self.node(&edge.from)?.module.as_ref()?;
+            (from != to
+                && child.kind == NodeKind::Justification
+                && child.away.is_none()
+                && !self.view.edges.iter().any(|line| {
+                    line.from == child.id
+                        || (line.kind == EdgeKind::Challenge && line.to == child.id)
+                }))
+            .then(|| (from.clone(), to.clone()))
+        });
+        if let Some((_, to)) = &temporary {
+            self.move_to(&edge.to, to);
         }
         self.plan.steps.push(Step {
             construct: format!("line {} {}>{}", edge.relationship, edge.from, edge.to),
@@ -804,6 +837,9 @@ impl Planner<'_> {
             draws: Some(edge_key(edge)),
             line: None,
         });
+        if let Some((from, _)) = temporary {
+            self.move_to(&edge.to, &from);
+        }
     }
 
     /// The support and context lines from `id`.
@@ -904,11 +940,8 @@ impl Planner<'_> {
             }
         } else if child.away.is_some() {
             self.aways.push_back((node.id.clone(), edge.clone()));
-        } else if child.module != node.module
-            && (self.starts(&child) || self.reached_in_own_module(&child))
-        {
-            // Made in its own module, from where it starts or by a node
-            // of that module above it; this line joins it later.
+        } else if child.module != node.module && self.reached_in_own_module(&child) {
+            // Made by a parent in its own module. Join this line later.
             self.late.push(edge.clone());
         } else if let Some(reference) = &child.reference {
             self.planned.insert(child.id.clone());
@@ -976,14 +1009,17 @@ impl Planner<'_> {
             // goes into its module (W105, #1359).
             let placed = match &child.module {
                 Some(module) if placed.as_ref() != Some(module) => {
-                    self.step(
-                        format!("module {}", child.id),
-                        Command::MoveToModule {
-                            element: child.id.clone(),
-                            module: module.clone(),
-                        },
-                        Made::Nothing,
-                    );
+                    self.move_to(&child.id, module);
+                    // A direct inference moves with its source. With a
+                    // Strategy it instead stays with the reasoning.
+                    if node.kind == NodeKind::Goal
+                        && child.kind == NodeKind::Goal
+                        && edge.kind == EdgeKind::SupportedBy
+                        && edge.from == node.id
+                    {
+                        self.moved_lines
+                            .insert(edge.relationship.clone(), module.clone());
+                    }
                     child.module.clone()
                 }
                 _ => placed,
@@ -1074,6 +1110,17 @@ impl Planner<'_> {
             draws: Some(edge_key(edge)),
             line: line.map(|(from, to)| (edge.to.clone(), from, to)),
         });
+        // A challenge of a line starts in the line's module (W31).
+        // Put it in its own before adding anything under it.
+        if edge.to_relationship
+            && let Some(module) = &challenger.module
+            && self
+                .moved_lines
+                .get(&edge.to)
+                .is_some_and(|at| at != module)
+        {
+            self.move_to(&challenger.id, module);
+        }
         self.texts(&challenger);
         self.visit(&challenger);
     }
@@ -1357,6 +1404,12 @@ impl Planner<'_> {
                 kind,
                 cites: away.cites.clone(),
                 as_context,
+                // W72: through the interface it cites there, whichever other
+                // participant publishes the same element.
+                module: node
+                    .contract
+                    .as_ref()
+                    .map(|_| participant_package(self.document, &away.module)),
             },
             makes: Made::Node(node.id.clone()),
             draws: edge.map(edge_key),
@@ -1835,6 +1888,7 @@ impl Planner<'_> {
                             evidence: piece.id.clone(),
                             resource: (!first).then(|| location.resource.clone()),
                             new_package_name: EVIDENCE_PACKAGE.to_owned(),
+                            new_package_language: None,
                             text,
                             language,
                         },
@@ -1950,6 +2004,7 @@ impl Planner<'_> {
                             evidence: piece.id.clone(),
                             artifact: (!first).then(|| artifact.artifact.clone()),
                             new_package_name: EVIDENCE_PACKAGE.to_owned(),
+                            new_package_language: None,
                             field,
                             text,
                             language,
@@ -2136,6 +2191,7 @@ mod tests {
                 aways: VecDeque::new(),
                 late: Vec::new(),
                 placed: HashMap::new(),
+                moved_lines: HashMap::new(),
                 made_public: HashSet::new(),
                 interfaces_made: HashSet::new(),
                 deferred: Vec::new(),

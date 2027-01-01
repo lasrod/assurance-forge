@@ -128,6 +128,8 @@ for (const by of ['keyboard', 'mouse'] as const) {
 }
 
 test('an open started with focus on the page leaves it there, though a control that had focus earlier is gone', async ({ page }) => {
+  // Enable file chooser interception before the shortcut can run.
+  const chooser = page.waitForEvent('filechooser');
   await page.goto(`/?sample=${SAMPLE}`);
   await expect.poll(async () => (await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   // A control focused, then gone long before the open: focus is on the page.
@@ -138,8 +140,7 @@ test('an open started with focus on the page leaves it there, though a control t
     control.remove();
   });
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
-  const chooser = page.waitForEvent('filechooser');
-  await page.keyboard.press('Control+o');
+  await page.keyboard.press('ControlOrMeta+o');
   await (await chooser).setFiles('../testdata/sacm/prechecks.sacm.xmi');
   await expect(page).toHaveTitle('prechecks.sacm.xmi – Assurance Forge');
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
@@ -406,6 +407,34 @@ async function openRecent(page: Page, name: string) {
   await page.getByRole('menuitem', { name }).click();
 }
 
+test('an unreadable date on a recent file still lets the user open its copy', async ({ page }) => {
+  await twoRecent(page);
+  await page.evaluate(
+    (id) =>
+      new Promise<void>((resolve, reject) => {
+        const opening = indexedDB.open('assurance-forge');
+        opening.onsuccess = () => {
+          const transaction = opening.result.transaction('recent', 'readwrite');
+          const store = transaction.objectStore('recent');
+          const file = store.get(id);
+          file.onsuccess = () => store.put({ ...file.result, openedAt: Number.MAX_SAFE_INTEGER });
+          transaction.oncomplete = () => resolve();
+          transaction.onabort = () => reject(transaction.error);
+          opening.result.close();
+        };
+        opening.onerror = () => reject(opening.error);
+      }),
+    SAMPLE,
+  );
+  await page.goto('/');
+  const files = recent(page).getByRole('option');
+  await expect(files).toHaveCount(2);
+  const dated = files.filter({ hasText: 'Date unavailable' });
+  await expect(dated).toContainText(SAMPLE);
+  await dated.click();
+  await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
+});
+
 test('a recent file that is gone is said so, and the file that is open stays open', async ({ page }) => {
   await twoRecent(page);
   // Take its copy away, as clearing site data elsewhere would, but leave it listed.
@@ -430,6 +459,8 @@ test('a recent file that is gone is said so, and the file that is open stays ope
   await expect(page).toHaveTitle(`${SAMPLE} – Assurance Forge`);
   expect((await hook(page))?.drawn).toEqual({ nodes: 8, edges: 7 });
   await expect(page.getByRole('region', { name: 'Diagram' })).toBeVisible();
+  await fileMenu(page, 'Open Recent');
+  await expect(page.getByRole('menu', { name: 'Open Recent' }).getByRole('menuitem')).toHaveText([SAMPLE]);
 });
 
 test('a recent file still being read does not replace a file chosen after it', async ({ page }) => {
@@ -467,6 +498,54 @@ test('a recent file still being read does not replace a file chosen after it', a
   expect((await hook(page))!.revision).toBe(revision);
   await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: /TopClaim/ }).click();
   await expect(page.getByTestId('element-identifier')).toHaveValue('cl_top');
+});
+
+test('a copy another tab clears during open stays off the recent list', async ({ page }) => {
+  await twoRecent(page);
+  await page.evaluate(() => {
+    const get = IDBObjectStore.prototype.get;
+    IDBObjectStore.prototype.get = function (this: IDBObjectStore, key) {
+      const reading = get.call(this, key);
+      if (this.name === 'recent-bytes') {
+        IDBObjectStore.prototype.get = get;
+        // Queue the other writer immediately after the read, before the
+        // worker answers and the page updates the recent list.
+        const clear = this.transaction.db.transaction(['recent', 'recent-bytes'], 'readwrite');
+        clear.objectStore('recent').clear();
+        clear.objectStore('recent-bytes').clear();
+      }
+      return reading;
+    };
+  });
+  await openRecent(page, 'sample.sacm.xmi');
+  await expect(page).toHaveTitle('sample.sacm.xmi – Assurance Forge');
+  await page.getByRole('menuitem', { name: 'File', exact: true }).click();
+  await expect(page.getByRole('menuitem', { name: 'Open Recent' })).toBeDisabled();
+});
+
+test('a clear that rolls back keeps the recent files and says it failed until a retry succeeds', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  // Both requests succeed but the browser rolls back the transaction at commit.
+  await page.evaluate(() => {
+    const clear = IDBObjectStore.prototype.clear;
+    IDBObjectStore.prototype.clear = function (this: IDBObjectStore) {
+      const request = clear.call(this);
+      if (this.name === 'recent-bytes') {
+        IDBObjectStore.prototype.clear = clear;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  const button = page.getByRole('button', { name: 'Clear recent files' });
+  await button.click();
+  await expect(page.getByTestId('status')).toHaveText('Could not clear recent files. Try again.');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await button.click();
+  await expect(page.getByTestId('status')).toHaveText('Recent files cleared.');
+  await expect(recent(page)).toHaveCount(0);
 });
 
 test('Clear recent files empties the list, and it stays empty', async ({ page }) => {
@@ -515,6 +594,25 @@ test('Clear recent files keeps why an open was refused on the status line', asyn
   await expect(welcome(page).getByRole('heading', { name: 'Recent files' })).toHaveCount(0);
   // The list goes after the clear is done: the refusal is still what the line says.
   await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
+});
+
+test('a clear that fails is said over why an open was refused', async ({ page }) => {
+  await twoRecent(page);
+  await page.goto('/');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
+  await page.getByTestId('open-file').setInputFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<oops') });
+  await expect(page.getByTestId('status')).toContainText('SACM-XML-001');
+  await page.evaluate(() => {
+    const clear = IDBObjectStore.prototype.clear;
+    IDBObjectStore.prototype.clear = function (this: IDBObjectStore) {
+      const request = clear.call(this);
+      request.addEventListener('success', () => this.transaction.abort());
+      return request;
+    };
+  });
+  await page.getByRole('button', { name: 'Clear recent files' }).click();
+  await expect(page.getByTestId('status')).toHaveText('Could not clear recent files. Try again.');
+  await expect(recent(page).getByRole('option')).toHaveCount(2);
 });
 
 test('a refused file is not a recent file, and the welcome page shows why it did not open', async ({ page }) => {
@@ -671,8 +769,8 @@ test('a file that does not open leaves the focus on what was chosen (#1571)', as
   await expect(page.getByTestId('status')).toContainText('SACM-XML');
   await expect(open).toBeFocused();
   // Ctrl+O, pressed on another button: the file was Open's.
-  await example.focus();
   const again = page.waitForEvent('filechooser');
+  await example.focus();
   await page.keyboard.press('ControlOrMeta+o');
   await (await again).setFiles({ name: 'broken.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from('<?xml version="1.0"?><b') });
   await expect(open).toBeFocused();
@@ -710,4 +808,27 @@ test('a recent file that does not open keeps the focus on it (#1571)', async ({ 
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('status')).toContainText('SACM-XML');
   await expect(file).toBeFocused();
+});
+
+test('the icons of what it does take the system’s text colour in forced colours, whichever theme (#1989)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
+  for (const [scheme, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await page.goto(`/?theme=${theme}`);
+    const items = page.locator('.af-welcome-capabilities li');
+    await expect(items).toHaveCount(3);
+    for (const [icon, text] of await items.evaluateAll((all) =>
+      all.map((item) => [getComputedStyle(item.querySelector('svg')!).color, getComputedStyle(item.querySelector('h3')!).color]),
+    ))
+      expect(icon, `${scheme} system, ${theme} application`).toBe(text);
+  }
+});
+
+test('every icon has DATUM’s line, 1.5 (#1952)', async ({ page }) => {
+  await page.goto('/?lang=en');
+  const icons = page.locator('svg.lucide');
+  await expect(welcome(page)).toBeVisible();
+  const lines = await icons.evaluateAll((all) => all.map((icon) => getComputedStyle(icon).strokeWidth));
+  expect(lines.length).toBeGreaterThan(5);
+  expect([...new Set(lines)]).toEqual(['1.5px']);
 });

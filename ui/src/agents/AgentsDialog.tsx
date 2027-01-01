@@ -1,4 +1,4 @@
-// View ▸ Agents (MCP)… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
+// Review ▸ Agents… (milestone 5, steps 2 to 4; DL5, DL10, WL11, RA17):
 // the setting that lets the user's own agents reach the case open here,
 // what it means, in the browser the code that pairs the page with the
 // agent's af-mcp, the setup of each client, and each client that has
@@ -8,9 +8,7 @@
 // (TP15, #900); reading the case stays. A client always allowed to file
 // says so, and every client always allowed, whether it has called in this
 // run or not, is listed under Always allowed to file, on or off, where the
-// user withdraws it: it is asked at its next filing (#1280). When an agent
-// may challenge (CR11
-// of the challenge round): three choices, each with its (?). How many
+// user withdraws it: it is asked at its next filing (#1280). How many
 // findings an agent files before the user is asked whether it may file
 // more (ASVS V2.4.1, #1151): a number, with its (?). On the
 // desktop, Save when I accept a proposal (SG9 of the agent save plan),
@@ -23,12 +21,12 @@
 // settings are under them.
 
 import { Fragment, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Button, Checkbox, Dialog, DownloadLink, ExternalLink, FieldLabel, HelpTip, QuantityField, RadioGroup, Section, SegmentedControl, Status, type QuantityDef } from '../design';
+import { Button, Checkbox, Dialog, DownloadLink, ExternalLink, FieldLabel, HelpTip, QuantityField, Section, SegmentedControl, Status, type QuantityDef } from '../design';
 import { FINDINGS_CAP_MAX, FINDINGS_CAP_MIN } from './agents';
 import { AGENT_SYSTEMS, SETUP_CLIENTS, agentFile, agentSystem, browserPlatform, installLink, isInstallClient, releaseAddress, setupForms, type AgentSystem, type InstallClient, type SetupClient, type WindowsShell } from './agentSetup';
 import type { LinkProps } from '../shared/openAddress';
 import { BUILD } from '../shell/build';
-import type { AgentChallenges, AgentClient, AgentFile, AgentServer, AgentTool, AgentTools, Agents, AgentsPairing } from '../core/Core';
+import type { AgentClient, AgentFile, AgentServer, AgentTool, AgentTools, Agents, AgentsPairing } from '../core/Core';
 import { codeGroups, shownCode } from '../core/webAgents';
 import type { MessageKey } from '../i18n/messages';
 import { clientName } from './agentNames';
@@ -163,9 +161,8 @@ export function AgentsDialog({
   releaseLink,
   onWithdrawLibrary,
   onWithdrawAlways,
-  challenges = 'whenAsked',
-  onChallenges,
   findingsCap,
+  capFailed = false,
   onFindingsCap,
   saveOnAccept = false,
   onSaveOnAccept,
@@ -202,12 +199,10 @@ export function AgentsDialog({
   onWithdrawLibrary: (client: string) => void;
   /** The user withdraws Always for this client from a client, by its MCP name (#1280): whether it was withdrawn. */
   onWithdrawAlways: (client: string) => Promise<boolean>;
-  /** When an agent may challenge, as the core holds it (CR11). */
-  challenges?: AgentChallenges;
-  /** Sets it; none where it cannot be set. */
-  onChallenges?: (setting: AgentChallenges) => void;
   /** How many findings an agent files before you are asked whether it may file more (#1151), as kept per user. */
   findingsCap?: number;
+  /** Agents were not turned on, as the link did not take that number (#1922). */
+  capFailed?: boolean;
   /** Sets it; none where it cannot be set. */
   onFindingsCap?: (cap: number) => void;
   /** Save when I accept a proposal (SG9 of the agent save plan), as kept per user. */
@@ -220,6 +215,7 @@ export function AgentsDialog({
   const capId = useId();
   const capLabelId = useId();
   const refusedId = useId();
+  const stateId = useId();
   // The last Copy's result, said beside its button as well as in the status
   // line behind the scrim (#1133): of the text it copied, so it goes when
   // that text does (a new code), cleared when another client is chosen, so
@@ -332,27 +328,12 @@ export function AgentsDialog({
   if (tipNow && tipNow !== lastTip) setLastTip(tipNow);
   const pairTip = tipNow ?? (tipFocused ? lastTip : null);
   // The checkbox says on or off; the line says only what it does not: a
-  // link that failed, or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
-  const state = !agents.on ? '' : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
-  // The settings: when an agent may challenge, the cap on findings, and saving on accept.
+  // link that failed, or was not turned on for want of the user's limit
+  // (#1922), or the browser's pairing (DAg3 of docs/roadmap/ui-text.md).
+  const state = !agents.on ? (capFailed ? t('agentsOffWithoutCap') : '') : agents.failed ? failedText(agents.failed, t) : pairing ? pairingText(pairing, t) : '';
+  // The settings: the cap on findings, and saving on accept.
   const settings = (
     <>
-      {/* When an agent may challenge (CR11): what each means behind its (?). */}
-      {onChallenges && (
-        <div className="af-agents-challenges" data-testid="agents-challenges">
-          <RadioGroup<AgentChallenges>
-            legend={t('agentsChallenges')}
-            showLegend
-            value={challenges}
-            onChange={onChallenges}
-            choices={[
-              { value: 'whenAsked', label: t('agentsChallengesWhenAsked'), toggletip: <HelpTip label={t('agentsChallengesWhenAskedAbout')} text={t('agentsChallengesWhenAskedTip')} data-testid="agents-challenges-tip-whenAsked" /> },
-              { value: 'whileBuilding', label: t('agentsChallengesWhileBuilding'), toggletip: <HelpTip label={t('agentsChallengesWhileBuildingAbout')} text={t('agentsChallengesWhileBuildingTip')} data-testid="agents-challenges-tip-whileBuilding" /> },
-              { value: 'never', label: t('agentsChallengesNever'), toggletip: <HelpTip label={t('agentsChallengesNeverAbout')} text={t('agentsChallengesNeverTip')} data-testid="agents-challenges-tip-never" /> },
-            ]}
-          />
-        </div>
-      )}
       {/* How many findings before you are asked (#1151): a number, what it does behind its (?). DATUM's QuantityField has
           no toggletip, so DATUM's FieldLabel above it carries the (?) and names the field by aria-labelledby, which wins
           over the field's own hidden label: one name. An Escape that puts the field's text back leaves the dialog open
@@ -445,6 +426,7 @@ export function AgentsDialog({
         {download && onDownload && (
           <div data-testid="agents-download" data-kind={bundle ? 'bundle' : 'program'}>
             {!connectFile && systemAsked}
+            {bundle && <p className="datum-meta">{t('agentsBundleChoice')}</p>}
             <p className="af-agents-file">
               <DownloadLink {...downloads(download, onDownload)} data-testid="agents-download-file">
                 {t(bundle ? 'agentsBundleDownload' : 'agentsProgramDownload', { system: systemName(system, t) })}
@@ -629,12 +611,16 @@ export function AgentsDialog({
                   {shown}
                 </strong>{' '}
                 <span className="datum-meta">
-                  {t(client.reads ? 'agentsReads' : 'agentsReadsNot')} ·{' '}
+                  {t(client.reads ? 'agentsReads' : 'agentsReadsNot')}
+                  {/* One always allowed to file that may not read cannot file now: said by the reading, as the list below says it is always allowed. */}
+                  {(client.reads || !always) && ' · '}
                   {client.files && always ? (
                     <span data-testid="agents-client-always">{t('agentsFilesAlways')}</span>
                   ) : (
-                    t(client.files ? 'agentsFiles' : 'agentsFilesNot')
+                    (client.reads || !always) && t(client.files ? 'agentsFiles' : 'agentsFilesNot')
                   )}
+                  {client.saves && ` · ${t('agentsSaves')}`}
+                  {client.citedFiles && ` · ${t('agentsCited')}`}
                   {client.library && <span data-testid="agents-client-library"> · {t('agentsLibrary')}</span>}
                 </span>
                 {client.library && (
@@ -707,7 +693,7 @@ export function AgentsDialog({
   // What the checkbox does not say.
   const stateLine = (
     <>
-      <p className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
+      <p id={stateId} className="datum-meta" role="status" data-testid="agents-state" data-pairing={pairing?.state}>
         {agents.on && agents.failed ? codeKept(state, agents.failed) : state}
       </p>
     </>
@@ -762,7 +748,9 @@ export function AgentsDialog({
             {t('agentsPairingCopy')}
           </Button>
           {/* The line Copy's result takes once there is a code. */}
-          <span className="af-agents-copied" />
+          <span className="af-agents-copied">
+            {!agents.on && t('agentsPairingOff', { setting: t('agentsOn') })}
+          </span>
         </p>
       )}
       <div className="af-heading-tip af-agents-pair-state">
@@ -808,6 +796,8 @@ export function AgentsDialog({
         label={t('agentsOn')}
         toggletip={<HelpTip label={t('agentsAbout')} text={t('agentsTip')} data-testid="agents-tip" />}
         checked={agents.on}
+        // The line is there as the dialog opens, so its region says nothing then (#1922).
+        aria-describedby={capFailed && !agents.on ? stateId : undefined}
         data-testid="agents-on"
         onChange={(event) => onSet(event.target.checked)}
       />

@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 
 import { expect, test, type Page } from '@playwright/test';
+import { consequence } from './patterns';
 import { wholeCase } from './wholeCase';
 
 const SAMPLE = 'acps.sacm.xmi';
@@ -109,6 +110,45 @@ test('a confidence argument is a package of its own, shown with its goal named',
   await wholeCase(page);
   await expect.poll(() => shown(page)).toBeNull();
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual(['ACP5[Confidence ACP5]']);
+});
+
+for (const [row, claim, label] of [['S1', 'ACP1', 'ACP1'], ['Sn1', 'ACP2', 'ACP2[Confidence]']] as const) {
+  test(`the keyboard opens ${claim} from its line without editing the case`, async ({ page }) => {
+    await opened(page);
+    await page.locator('.af-canvas-host').focus();
+    await page.keyboard.press('Home');
+    for (let step = 0; step < 20 && (await hook(page)).active !== row; step += 1) await page.keyboard.press('ArrowDown');
+    expect((await hook(page)).active).toBe(row);
+    await page.keyboard.press('Alt+ArrowUp');
+    await page.keyboard.press('Shift+F10');
+    const line = page.getByRole('menu', { name: 'Line' });
+    await expect(line.getByRole('menuitem', { name: `Remove ${label}`, exact: true })).toBeVisible();
+    const show = line.getByRole('menuitem', { name: `Show ${label}`, exact: true });
+    await expect(show).toBeVisible();
+    for (let step = 0; step < 20 && !(await show.evaluate((item) => item === document.activeElement)); step += 1) await page.keyboard.press('ArrowDown');
+    await expect(show).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await hook(page)).selected).toBe(claim);
+    if (claim === 'ACP1') await expect(page.getByTestId('element-statement')).toHaveValue(/HAZOP of the final design/);
+    else await expect.poll(() => shown(page)).toBe('argpkg_confidence');
+    expect((await hook(page)).revision).toBe(1);
+  });
+}
+
+test('a read-only line offers only to show its ACP, also in Japanese', async ({ page }) => {
+  // A Goal declared by its GSN Metamodel class makes the file read-only (GF-1).
+  const text = readFileSync(`../testdata/sacm/${SAMPLE}`, 'utf8')
+    .replace('xmlns:sacm=', 'xmlns:gsn_="http://scsc.acwg.gsn/2.0" xmlns:sacm=')
+    .replace('xmi:type="sacm:Claim" xmi:id="G1"', 'xmi:type="gsn_:Goal" xmi:id="G1"');
+  await page.route(`**/samples/${SAMPLE}`, (route) => route.fulfill({ status: 200, contentType: 'application/xml', body: text }));
+  await opened(page, '&lang=ja');
+  const at = await onAcp(page, 'ACP1');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  const items = page.getByRole('menu').getByRole('menuitem');
+  await expect(items).toHaveText(['ACP1 を表示']);
+  await items.click();
+  await expect.poll(async () => (await hook(page)).selected).toBe('ACP1');
+  expect((await hook(page)).revision).toBe(1);
 });
 
 test('a click on an ACP shows its confidence argument, or its description', async ({ page }) => {
@@ -455,6 +495,23 @@ test('an ACP whose goal is in this module is removed alone, or with the goal it 
   await expect(status(page)).toHaveText('ACP5 removed.');
   await expect.poll(async () => acpsOn(page, 'E2')).toEqual([]);
   expect(await drawn(page, goal)).toBe(true);
+});
+
+test('removing an ACP alone names the module references that then stand for its goal, in a popup too (#1827)', async ({ page }) => {
+  // Another module refers to the one the line is in, which has no interface.
+  const sample = readFileSync('../testdata/sacm/acps.sacm.xmi', 'utf8');
+  const referring = `<argumentPackage xmi:id="argpkg_other"><name content="Other"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="ref_main" referencedArtifactElement="argpkg_main"/></argumentPackage></sacm:AssuranceCasePackage>`;
+  await page.goto('/');
+  await page.getByTestId('open-file').setInputFiles({ name: 'referred.sacm.xmi', mimeType: 'application/xml', buffer: Buffer.from(sample.replace('</sacm:AssuranceCasePackage>', referring)) });
+  await expect.poll(async () => (await hook(page))?.viewport?.scale ?? null).not.toBeNull();
+  await wholeCase(page, { ifModules: true });
+  await localGoal(page);
+  const at = await onLine(page, 'E2', 'Sn2');
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  await page.getByRole('menu', { name: 'Line' }).getByRole('menuitem', { name: 'Remove ACP5', exact: true }).click();
+  const words = /^ACP5 removed\. Module references whose goals changed: .+ \(Other\)\.$/;
+  await expect(status(page)).toHaveText(words);
+  await expect(consequence(page)).toContainText('Module references whose goals changed');
 });
 
 test('a goal linked from the line’s own module stays when its ACP is removed', async ({ page }) => {

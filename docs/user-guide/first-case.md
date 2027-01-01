@@ -78,7 +78,30 @@ the diagram.
 ## 6. Save it
 
 Choose **File ▸ Save**. The case is a `.sacm` file, in the open SACM 2.3
-format. On the desktop you choose where it goes; a browser downloads it.
+format. On the desktop you choose where it goes. A browser downloads it.
+If you are in a browser, give the download a distinctive name and open it
+in Assurance Forge before continuing. A new case has no recovery copy
+until you open the file.
+
+## Using the keyboard
+
+With the default panels open, you can build the same case from the keyboard.
+
+- **Start.** Tab to **New case** and press **Enter**. After typing each
+  description, press **Ctrl+Enter** (**⌘Enter** on a Mac).
+- **Add an element.** Press **F10** and use the left or right arrow to reach
+  **Element**. Press **↓** to open the menu. Choose the command with the
+  arrows and press **Enter**. The diagram now has focus. Press **Enter**
+  again to reach the identifier, then Tab past the name to **Description**.
+- **Record the evidence.** From the solution's description, Tab to
+  **Location**, type the path and press **Enter**. Do the same for **Version**.
+- **Return to S1.** Press **Shift+Tab** until you reach the diagram.
+  Press **←** once to go from the solution to G2 and again to go to S1.
+  Add the last goal. From its description, Tab to the **Support** choices
+  and use the arrows to select **Undeveloped**.
+- **Check and save.** Press **F10** and open **View**. In English, press
+  **O** to reach **Overview**, then **Enter**. Press **Ctrl+S** (**⌘S**
+  on a Mac) to save.
 
 ## Next
 

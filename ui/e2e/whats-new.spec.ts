@@ -80,6 +80,20 @@ test('the keyboard scrolls it as it opens', async ({ page }) => {
   await expect(last).toBeInViewport();
 });
 
+test('its text has the focus as it opens, so a key scrolls it before anything in it is pressed (#1848)', async ({ page }) => {
+  // The long release alone, open from the start.
+  await page.context().route('**/changelog.json', (route) => route.fulfill({ json: { releases: CHANGELOG.releases.slice(1) } }));
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto('/?lang=en');
+  await version(page).click();
+  const last = dialog(page).getByText('Lead 39');
+  await expect(last).toBeAttached();
+  await expect(last).not.toBeInViewport();
+  await expect(page.getByTestId('whats-new')).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(last).toBeInViewport();
+});
+
 test('in Japanese its own words are Japanese and the changelog’s marked English; a narrow window cuts nothing', async ({ page }) => {
   await given(page);
   await page.setViewportSize({ width: 320, height: 640 });

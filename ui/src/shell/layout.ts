@@ -26,25 +26,43 @@ export const DEFAULT_LAYOUT: WorkspaceLayout = { open: { start: true, end: true,
 export const BOTTOM_HEIGHT = 18;
 
 /**
+ * Find's height over the panels under it, in rem, until the user drags it:
+ * tall enough for its field and several results. Not kept, as
+ * {@link BOTTOM_HEIGHT} is not.
+ */
+export const FIND_HEIGHT = 24;
+
+/**
  * The layout as the Workspace is given it: the bottom dock at
- * {@link BOTTOM_HEIGHT} where the user set no height. Not at the narrow tier,
- * where every view is in the bottom dock and DATUM sizes it.
+ * {@link BOTTOM_HEIGHT} and Find at {@link FIND_HEIGHT} where the user set no
+ * height. Not at the narrow tier, where every view is in the bottom dock and
+ * DATUM sizes it.
  */
 export function shownLayout(layout: WorkspaceLayout, tier: WorkspaceTier | null): WorkspaceLayout {
-  if (tier === 'narrow' || typeof layout.size.bottom === 'number') return layout;
-  return { ...layout, size: { ...layout.size, bottom: BOTTOM_HEIGHT } };
+  if (tier === 'narrow') return layout;
+  return {
+    ...layout,
+    size: typeof layout.size.bottom === 'number' ? layout.size : { ...layout.size, bottom: BOTTOM_HEIGHT },
+    viewSize: typeof layout.viewSize?.find === 'number' ? layout.viewSize : { ...layout.viewSize, find: FIND_HEIGHT },
+  };
 }
 
 /**
  * The layout to keep from a change the Workspace makes to the one it was
- * shown: the default height it was given is not the user's, so it is kept
- * as none until they drag the dock.
+ * shown: a default height it was given is not the user's, so it is kept
+ * as none until they drag it.
  */
 export function keptLayout(next: WorkspaceLayout, kept: WorkspaceLayout): WorkspaceLayout {
-  if (typeof kept.size.bottom === 'number' || next.size.bottom !== BOTTOM_HEIGHT) return next;
-  const size = { ...next.size };
-  delete size.bottom;
-  return { ...next, size };
+  const layout = { ...next };
+  if (typeof kept.size.bottom !== 'number' && next.size.bottom === BOTTOM_HEIGHT) {
+    layout.size = { ...next.size };
+    delete layout.size.bottom;
+  }
+  if (typeof kept.viewSize?.find !== 'number' && next.viewSize?.find === FIND_HEIGHT) {
+    layout.viewSize = { ...next.viewSize };
+    delete layout.viewSize.find;
+  }
+  return layout;
 }
 
 /**
@@ -113,7 +131,7 @@ export function saveLayout(layout: WorkspaceLayout) {
  * a file. Off, a panel is not in the workspace at all, tab and rail; on, it is
  * in its dock. The diagram is the centre, not a panel, and is always there.
  */
-export const PANELS = ['caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse', 'legend'] as const;
+export const PANELS = ['find', 'caseExplorer', 'argumentNavigator', 'elementProperties', 'patternProperties', 'problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse', 'legend'] as const;
 export type PanelId = (typeof PANELS)[number];
 
 /**
@@ -132,9 +150,10 @@ export function listedPanels(pattern: boolean): PanelId[] {
  * The panels off until the user turns them on. The CSE register (the Claims
  * and evidence tab) is (CS11): it comes from a standard few cases follow, and
  * a case that does not follow it never sees it. The Legend is (#1320): it is
- * for a reader who does not know GSN's symbols yet.
+ * for a reader who does not know GSN's symbols yet. Find is (#1918): it comes
+ * with Ctrl+F, and takes no room until then.
  */
-export const OFF_AT_FIRST: readonly PanelId[] = ['cse', 'legend'];
+export const OFF_AT_FIRST: readonly PanelId[] = ['find', 'cse', 'legend'];
 
 /**
  * The user's own choices, by panel: only the panels they turned on or off, so
@@ -251,6 +270,26 @@ export function saveSharedOnce(on: boolean) {
     localStorage.setItem(SHARED_ONCE_KEY, JSON.stringify(on));
   } catch {
     // Storage is a convenience.
+  }
+}
+
+// Read before the first render so a returning presenter never flashes the list.
+const HIDE_RECENT_KEY = 'assurance-forge.hide-recent.v1';
+
+export function loadHideRecent(): boolean {
+  try {
+    return localStorage.getItem(HIDE_RECENT_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveHideRecent(on: boolean): boolean {
+  try {
+    localStorage.setItem(HIDE_RECENT_KEY, String(on));
+    return true;
+  } catch {
+    return false;
   }
 }
 

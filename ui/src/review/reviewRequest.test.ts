@@ -169,7 +169,7 @@ describe('what a request covers, and how far it has come (DL16)', () => {
     // p4 left with only a guideline that could not be judged, every other pass filed.
     const marks = [mark('G2', 1200, 'p2'), mark('G2', 1250, 'p3')];
     const findings = [finding('G2', 1100, 'p1')];
-    const coverage = [{ node: 'G2', profile: 'claim_review', passes: [{ pass: 'p4', guidelines: [{ guideline: 'CL.5', assessed: null }], completed: false, clean: false }] }];
+    const coverage = [{ node: 'G2', profile: 'claim_review', passes: [{ pass: 'p4', guidelines: [{ guideline: 'CL.5', assessed: null }], completed: false, clean: false }], differentData: false }];
     const open = requestProgress(ask, { requestNodes, marks, findings, coverage });
     expect([...open.being]).toEqual(['G2']);
     const all = requestProgress(ask, { requestNodes, marks, findings, coverage, assessments: [assessment('p4', 1500, 'cannot_judge')] });
@@ -350,10 +350,30 @@ describe('the state of a review request, derived from the review and what agents
 
 describe('the status bar says the state in words (RP1, RP3)', () => {
   const shown = (state: RequestState) => reviewStatusText({ id: 'R2', state, checked: 3, total: 5 }, t);
+  it('distinguishes pickup, a cited file request and a reported read for both kinds', () => {
+    for (const kind of ['review', 'challenge'] as const) {
+      const start = { id: 'R1', kind, state: { state: 'working' } as const, checked: 0, total: 57, last: 1 };
+      const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
+      expect(reviewStatusText(start, t)).toContain('started');
+      expect(reviewStatusText(start, ja)).toContain('開始');
+      const file = { ...start, node: 'Sn4', reading: 'requested' as const };
+      expect(reviewStatusText(file, t)).toContain('Reading file for Sn4');
+      expect(reviewStatusText(file, ja)).toContain('Sn4 のファイルを確認中');
+      const report = { ...file, reading: 'reported' as const };
+      expect(reviewStatusText(report, t)).toContain('Agent reports reading file for Sn4');
+      expect(reviewStatusText(report, ja)).toContain('エージェントの報告');
+      expect(reviewStatusText({ ...report, state: { state: 'quiet', minutes: 5 } }, t)).toContain('last activity 5 min ago');
+    }
+  });
+  it('does not say an agent started when only a person has filed', () => {
+    const byHand = { id: 'R1', checked: 0, total: 5 };
+    expect(reviewStatusText({ ...byHand, state: { state: 'working' } }, t)).toBe('Review R1: 0 of 5 checked');
+    expect(reviewStatusText({ ...byHand, state: { state: 'quiet', minutes: 3 } }, t)).toBe('Review R1: 0 of 5 checked, last activity 3 min ago');
+  });
   it('in English', () => {
     expect(shown({ state: 'waiting' })).toBe('Review R2: waiting for your agent');
     expect(shown({ state: 'working' })).toBe('Review R2: 3 of 5 checked');
-    expect(shown({ state: 'quiet', minutes: 4 })).toBe('Review R2: 3 of 5 checked, agent quiet 4 min');
+    expect(shown({ state: 'quiet', minutes: 4 })).toBe('Review R2: 3 of 5 checked, last activity 4 min ago');
     expect(shown({ state: 'off' })).toBe('Review R2: agents are off');
     expect(shown({ state: 'unreachable' })).toBe("Review R2: agents can't connect");
     expect(shown({ state: 'unpaired' })).toBe('Review R2: pairing lost');
@@ -362,7 +382,7 @@ describe('the status bar says the state in words (RP1, RP3)', () => {
   it('in Japanese', () => {
     const ja = (key: MessageKey, values?: Record<string, string | number>) => translate('ja', key, values);
     expect(reviewStatusText({ id: 'R2', state: { state: 'quiet', minutes: 4 }, checked: 3, total: 5 }, ja)).toBe(
-      'レビュー R2：5 件中 3 件を確認済み、エージェントから 4 分間応答なし',
+      'レビュー R2：5 件中 3 件を確認済み、最後の動きは 4 分前',
     );
   });
 });

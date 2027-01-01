@@ -157,7 +157,7 @@ impl Core {
         };
         let language = match language {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -200,7 +200,7 @@ impl Core {
         }
         let to = match self.written_in(to) {
             Ok(to) => to,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -248,7 +248,7 @@ impl Core {
         }
         let language = match self.written_in(language) {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
@@ -285,7 +285,7 @@ impl Core {
         }
         let language = match self.written_in(language) {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);

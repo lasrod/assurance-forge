@@ -7,8 +7,10 @@
 // to a real af-mcp is web-agents.spec.ts's (step 3).
 
 import { expect, test, type Page } from '@playwright/test';
+import { agentsBox, openAgentsDialog } from '../scripts/agents-dialog.mjs';
 import { toggletipSaid } from './patterns';
 import { listenToStatus, statusHeard, statusSaid } from './status-said';
+import { wait } from './waits';
 import { reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -34,6 +36,39 @@ const answered = (page: Page, id: string) => page.evaluate((asked) => window.__a
 const setting = (page: Page) => page.evaluate(() => window.__assuranceForgeAgents!.setting());
 /** DATUM's notice (decision 0033): a region named for agents while it is open. */
 const agentNotice = (page: Page, name = 'Agent notice') => page.getByRole('region', { name });
+
+test('the scripts that drive the desktop open the Agents dialog and turn agents on (#1922)', async ({ page }) => {
+  await opened(page);
+  const dialog = await openAgentsDialog(page);
+  await agentsBox(dialog).click();
+  await expect(agentsBox(dialog)).toBeChecked();
+  expect(await setting(page)).toEqual({ on: true, always: [] });
+});
+
+test('agents kept off as their limit was not taken: said once the case is open and its message read, and by the checkbox (#1922)', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
+    window.__assuranceForgeAgentsCapRefused = true;
+  });
+  await listenToStatus(page);
+  await opened(page);
+  const why = 'Agents not turned on: Findings before I am asked could not be set.';
+  const status = page.getByTestId('status');
+  await expect(status).toHaveText('12 nodes, 11 edges');
+  await expect(status).toHaveText(why, { timeout: wait(15_000) });
+  await expect.poll(async () => (await statusHeard(page)).filter((said) => said.includes(why)).length).toBeGreaterThan(0);
+  const dialog = await openAgentsDialog(page);
+  await expect(agentsBox(dialog)).not.toBeChecked();
+  await expect(agentsBox(dialog)).toHaveAccessibleDescription(why);
+  // The limit taken, they are on, as the user has them.
+  await page.evaluate(() => (window.__assuranceForgeAgentsCapRefused = false));
+  const cap = dialog.getByTestId('agents-findings-cap-input');
+  await cap.fill('7');
+  await cap.press('Enter');
+  await expect(agentsBox(dialog)).toBeChecked();
+  await expect(agentsBox(dialog)).toHaveAccessibleDescription('');
+  expect(await setting(page)).toEqual({ on: true, always: [] });
+});
 
 test('Agents (MCP) is off until the user turns it on, and is kept per user', async ({ page }) => {
   await opened(page);
@@ -406,6 +441,29 @@ test('a question waiting behind the one answered is opened anew, and a second En
   expect(await answered(page, cited)).toBe('notNow');
 });
 
+// #1735: each session has its own question, the next looking as the last did
+// and its buttons in the same place.
+test('a double click lets in one session, and the other is asked for as another', async ({ page }) => {
+  await opened(page);
+  const first = await ask(page, 'Claude Code', 'read');
+  const second = await ask(page, 'Claude Code', 'read');
+  const question = page.getByRole('alertdialog');
+  await expect(question).toContainText('2 sessions of Claude Code are asking.');
+  const box = (await question.getByRole('button', { name: 'For this session' }).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.click(x, y);
+  await expect(question).toContainText('Another session of Claude Code is asking.');
+  // The second click of a double click, after the next question took the last one's place.
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  expect(await answered(page, first)).toBe('once');
+  expect(await answered(page, second)).toBeNull();
+  await expect(question).toBeVisible();
+  await question.getByRole('button', { name: 'For this session' }).click();
+  expect(await answered(page, second)).toBe('once');
+  await expect(question).toHaveCount(0);
+});
+
 test('what an agent saves is said in the status bar', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
   await opened(page);
@@ -643,6 +701,7 @@ test('a finding the user resolved is not asked about again when reopened', async
   await page.getByRole('tab', { name }).or(page.locator('.datum-rail').getByRole('button', { name })).filter({ visible: true }).first().click();
   await page.getByTestId('review-panel').getByRole('option').first().click();
   await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Reworded.');
   await page.getByTestId('review-resolve').click();
   await expect(notice).toHaveCount(0);
   await page.getByTestId('review-view').click();

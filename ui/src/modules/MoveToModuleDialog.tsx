@@ -2,13 +2,14 @@
 // through it, moved into another module of the case, chosen from a select of
 // the modules, as the module reference dialog chooses one. Every module is
 // listed, in the case's order; one that cannot take the node stays listed,
-// unavailable, with why. The move is one undo step; a refusal is shown and
-// the dialog stays.
+// unavailable, with why. Where the move leaves away elements citing what is
+// not public, they are named and the user is asked first (#1771). The move is
+// one undo step; a refusal is shown and the dialog stays.
 
 import { useEffect, useRef, useState } from 'react';
 import type { ModuleTarget, ModuleTargets, NodeKind } from '../core/Core';
-import { listed, refusalText } from '../diagram/addMenu';
-import { Button, Dialog, HelpTip, Select, type SelectItem } from '../design';
+import { citerNames, listed, refusalText } from '../diagram/addMenu';
+import { Button, Consequence, Dialog, HelpTip, Select, type SelectItem } from '../design';
 import { DialogForm } from '../shared/DialogForm';
 import type { MessageKey } from '../i18n/messages';
 
@@ -84,6 +85,21 @@ export function movingText(ask: MoveToModuleAsk, t: T): string {
   return t('moveToModuleCount', { identifier: ask.identifier, count: more });
 }
 
+/**
+ * What is asked before the move: the away elements it leaves citing what is
+ * not public (AF-GSN-016, #1771); null when none. One of `moving` goes with
+ * the node, and cites what stays; any other cites what `module` then holds.
+ */
+export function moveQuestion(module: ModuleTarget, moving: readonly string[], t: T): string | null {
+  const named = (citers: ModuleTarget['unpublished']) => ({ module: module.identifier, names: citerNames(citers, t) });
+  const goes = module.unpublished.filter((citer) => moving.includes(citer.id));
+  const stays = module.unpublished.filter((citer) => !moving.includes(citer.id));
+  const said = [];
+  if (stays.length > 0) said.push(t('moveToModuleUnpublished', named(stays)));
+  if (goes.length > 0) said.push(t('moveToModuleUnpublishedThere', named(goes)));
+  return said.length > 0 ? said.join(t('sentenceJoin')) : null;
+}
+
 export function MoveToModuleDialog(props: {
   ask: MoveToModuleAsk | null;
   t: T;
@@ -128,8 +144,18 @@ function MoveToModuleDialogBody({
   }, [open]);
   const [refusal, setRefusal] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const move = () => {
+  // Asked at the Move button first, where the move leaves away elements
+  // citing what is not public (#1771): what they cite is no longer seen.
+  const question = chosen && moveQuestion(chosen, ask?.targets.nodes ?? [], t);
+  const [asking, setAsking] = useState(false);
+  const move = (confirmed: boolean) => {
     if (!ask || !chosen || busy) return;
+    if (question !== null && !confirmed) {
+      setRefusal(null);
+      setAsking(true);
+      return;
+    }
+    setAsking(false);
     setBusy(true);
     void onDone(ask, chosen).then((reason) => {
       setBusy(false);
@@ -149,13 +175,13 @@ function MoveToModuleDialogBody({
       actions={(close) => (
         <>
           <Button onClick={close}>{t('cancel')}</Button>
-          <Button ref={action} variant="primary" unavailable={chosen === null} reason={t('moveToModuleNone')} loading={busy} onClick={move} data-testid="move-module-confirm">
+          <Button ref={action} variant="primary" unavailable={chosen === null} reason={t('moveToModuleNone')} loading={busy} onClick={() => move(false)} data-testid="move-module-confirm">
             {t('moveToModuleAction')}
           </Button>
         </>
       )}
     >
-      <DialogForm action={action} missing={chosen === null} className="af-move-module" onDone={move} data-testid="move-module-dialog">
+      <DialogForm action={action} missing={chosen === null} className="af-move-module" onDone={() => move(false)} data-testid="move-module-dialog">
         <div ref={field} className="af-move-module-field" data-testid="move-module-select">
           <Select
             label={t('moveToModuleModule')}
@@ -174,6 +200,22 @@ function MoveToModuleDialogBody({
             {refusal}
           </p>
         )}
+        <Consequence
+          open={asking && question !== null}
+          anchor={action}
+          confirm={{ label: t('moveToModuleAnyway'), keepLabel: t('moveToModuleKeep'), onConfirm: () => move(true), risky: true }}
+          onDismiss={() => {
+            setAsking(false);
+            // Answered to keep things as they are, the focus goes back to the
+            // Move button: DATUM returns it to where it was outside the
+            // dialog, which the dialog takes back to itself.
+            const dialog = action.current?.closest('[role="dialog"]');
+            const active = document.activeElement;
+            if (dialog && (active === dialog || !dialog.contains(active))) action.current?.focus();
+          }}
+        >
+          {question}
+        </Consequence>
       </DialogForm>
     </Dialog>
   );

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { exactly } from './waits';
 
 async function opened(page: Page) {
   await page.goto('/?sample=sacm_example_core_argument.sacm.xmi');
@@ -37,18 +38,33 @@ test('File ▸ Open… opens the file chooser, and the file opens', async ({ pag
   await expect(page.getByTestId('status')).toContainText('271 nodes');
 });
 
-test('Ctrl+O opens the file chooser', async ({ page }) => {
-  await opened(page);
-  const chooser = page.waitForEvent('filechooser');
+test('Open… opens the file chooser while the core is at work', async ({ page }) => {
+  // Each check holds the core for longer than a browser lets a key open a chooser.
+  await page.goto('/?sample=sacm_example_core_argument.sacm.xmi&slowChecks=7000');
+  await expect.poll(async () => (await page.evaluate(() => window.__assuranceForge))?.revision).toBe(1);
+  await expect.poll(() => page.evaluate(() => (window.__assuranceForgeSent ?? []).some((call) => call.method === 'problems'))).toBe(true);
+  await expect(page.getByTestId('problem-counts')).toHaveText('Checking…');
+  const chooser = page.waitForEvent('filechooser', { timeout: exactly(3000) });
   await page.keyboard.press('ControlOrMeta+o');
   expect(await chooser).toBeTruthy();
+  // The check is still not answered: the core was at work all that time.
+  expect(await page.getByTestId('problem-counts').textContent()).toBe('Checking…');
+});
+
+test('Ctrl+O opens the file chooser', async ({ page }) => {
+  // Start listening before navigation so the browser has enabled file
+  // chooser interception by the time the keyboard shortcut runs.
+  const chooser = page.waitForEvent('filechooser');
+  await opened(page);
+  await page.keyboard.press('ControlOrMeta+o');
+  expect(await (await chooser).element().getAttribute('data-testid')).toBe('open-file');
 });
 
 test('View holds the panels, the Legend among them, Draw shared elements once and Appearance; File holds the case’s files; Review the review’s (#1453)', async ({ page }) => {
   await opened(page);
   await viewMenu(page);
   const view = page.getByRole('menu', { name: 'View' });
-  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode']);
+  await expect(view.getByRole('menuitemcheckbox')).toHaveText(['Find', 'Case Explorer', 'Argument Navigator', 'Element Properties', 'Problems', 'Glossary', 'Evidence', 'Guidelines', 'Review', 'Patterns', 'Claims and evidence', 'Legend', 'Draw shared elements once', 'Development mode', 'Hide recent files']);
   await expect(view.getByRole('menuitem')).toHaveText(['Panel Sizes…', 'Appearance']);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'File', exact: true }).click();
@@ -67,7 +83,7 @@ test('View holds the panels, the Legend among them, Draw shared elements once an
   ]);
   await page.keyboard.press('Escape');
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
-  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem')).toHaveText([/^Undo/, /^Redo/]);
+  await expect(page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem')).toHaveText([/^Undo/, /^Redo/, /^Find…/, /^Next Result/, /^Previous Result/, /^Back/]);
   await page.keyboard.press('Escape');
   // Asking an agent waits for one to be reached (DL16): in the browser, none is.
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();

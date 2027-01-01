@@ -72,7 +72,7 @@ fn propose(
     match core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -102,7 +102,7 @@ fn goal_under(core: &mut Core, parent: &str, text: &str) -> (String, String) {
                 commands: vec![af_agent::ProposedCommand(
                     add.as_object().cloned().unwrap_or_default(),
                 )],
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(true),
                 reviewer: None,
@@ -1628,5 +1628,65 @@ fn issue_1658_built_on_one_removed_it_never_names_what_another_made() {
             ReviewResult::Refused { .. }
         ));
         assert_eq!(worded(&core, &["Another's."]), strings(&["Another's."]));
+    }
+}
+
+/// #1817: the id the first of a chain gives its Goal was taken by a counter
+/// goal while that one was outdated, and is kept for it once the case is as
+/// it was: the chain has other ids then, and is accepted.
+#[test]
+fn issue_1817_a_chain_whose_id_a_counter_goal_had_meanwhile_is_accepted() {
+    for (together, sliced) in [(true, false), (false, false), (true, true), (false, true)] {
+        let mut core = opened();
+        core.rebase_in_slices(sliced);
+        let (p1, created) = propose(
+            &mut core,
+            &serde_json::json!([
+                { "command": "setText", "element": "G2", "field": "Statement", "text": "Proposed.", "language": "en" },
+                { "command": "add", "parent": "G3", "kind": "Goal", "package": null },
+            ]),
+            None,
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+        let goal = created[1][0].clone();
+        let (p2, _) = propose(
+            &mut core,
+            &serde_json::json!([{ "command": "add", "parent": goal, "kind": "Solution", "package": null }]),
+            Some(&p1),
+        )
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+        made(core.set_text("G2", TextField::Statement, "The user's."));
+        let filed = core.file_challenge(
+            "G2",
+            &["CL.1".to_owned()],
+            "A hazard may be missing.",
+            None,
+            af_api::contract::Doubt::Rebutting,
+            None,
+            AT,
+        );
+        let ReviewResult::Done {
+            finding: Some(id), ..
+        } = filed
+        else {
+            panic!("{filed:?}");
+        };
+        let recorded = core.record_challenge(&id, None, None, None, AT, core.revision());
+        assert!(
+            matches!(&recorded, af_api::contract::RecordResult::Recorded { counter_goal, .. } if *counter_goal == goal),
+            "setup: {recorded:?}"
+        );
+        made(core.undo());
+        made(core.undo());
+        for each in [&p1, &p2] {
+            assert_eq!(of(&core, each).state, ProposalState::Current, "{each}");
+        }
+        if together {
+            made(core.accept_chain(&[p1, p2], &[None, None], None, AT));
+        } else {
+            made(core.accept_proposal(&p1, None, None, AT));
+            made(core.accept_proposal(&p2, None, None, AT));
+        }
+        assert!(core.element(&goal).is_none(), "the counter goal's id");
     }
 }

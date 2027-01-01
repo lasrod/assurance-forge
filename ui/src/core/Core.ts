@@ -8,10 +8,16 @@ import type {
   AgentSaved,
   ArtifactField,
   Agents as ShellAgents,
+  FindFilters,
+  FindConnections,
+  FindProblems,
+  Found,
   ReviewAsk,
   ReviewScope,
   ChallengeEnding,
   Doubt,
+  FindingShown,
+  FindingRead,
   RecordResult,
   AcpChoices,
   AcpKind,
@@ -137,23 +143,30 @@ export interface Recent {
   readonly keepsCopies: boolean;
 }
 
-/** The browser's report kept from the case's Save (`Core.handedOver`). */
+/** A report the browser keeps from a Save, by its id, with when that was. */
+export interface KeptReview {
+  id: string;
+  savedAt: number;
+}
+
+/** The browser's reports kept from the case's Save (`Core.handedOver`). */
 export interface HandedOver {
   /**
-   * When the report kept for the file just opened as `name` was saved;
-   * null when none is kept for this file: one kept for another file of
-   * that name, other bytes, is neither offered nor removed.
+   * Every report kept for the file just opened as `name`, the newest first,
+   * by whichever tab (#1821): one kept for another file of that name, other
+   * bytes, is neither offered nor removed. Rejects where the browser does
+   * not answer, asked twice.
    */
-  waiting(name: string): Promise<number | null>;
+  waiting(name: string): Promise<KeptReview[]>;
   /**
-   * Its review, in place of the review as Open Review… puts a report
+   * The review of the one `id`, in place of the review as Open Review… puts a report
    * (RR6), the case as it is, with changes not saved: no file may hold it,
    * so its usual protections hold, and the next Save hands it over again.
-   * The report kept goes.
+   * That report goes; the others stay kept, offered at the next opening.
    */
-  open(at: number): Promise<ReviewOpened>;
-  /** Discards it. */
-  discard(): Promise<void>;
+  open(id: string, at: number): Promise<ReviewOpened>;
+  /** Discards the one `id`. Rejects where it could not be: it is kept, and offered at the next opening. */
+  discard(id: string): Promise<void>;
   /**
    * Whether File ▸ Save can keep the review here: not for a new case, nor
    * while the browser keeps nothing (its report handed over is then only
@@ -174,8 +187,9 @@ export interface Recovery {
   /**
    * The copy kept for the file just opened as `name`: one to offer, until it
    * is restored or discarded, or one that cannot be read and was set aside,
-   * said once. Null when there is none. While one is offered, no copy is
-   * written over it, and closing the file leaves it.
+   * said once, which `discard` deletes until `next` is asked (#1783). Null
+   * when there is none. While one is offered, no copy is written over it,
+   * and closing the file leaves it.
    */
   found(name: string): Promise<FoundRecovery | null>;
   /** Restores the copy found, as one command Edit ▸ Undo takes back. */
@@ -183,14 +197,14 @@ export interface Recovery {
   /** Discards the copy found: the only way one is deleted. */
   discard(): Promise<void>;
   /**
-   * The desktop's alone (#1088): the next copy an earlier session left
-   * beside the file and the desktop set aside (#1062), newest first, to
+   * The next copy an earlier session left for the file and this shell set
+   * aside (#1062, #1088; in the browser, one it could not read when the
+   * file was opened, #1747), newest first, to
    * offer as the copy found once the one before it is answered; the same
    * one again while it is undecided (a page loaded again). Null while the
    * file's own copy is undecided, once one is restored (the others wait for
    * the next open), when none is left, or once the case is saved to another
-   * file. The browser keeps copies by the file's name, meets no other
-   * file's copy, and has none.
+   * file.
    */
   next?(): Promise<FoundRecovery | null>;
   /**
@@ -320,13 +334,13 @@ export type AgentTool = {
   tool: AgentToolName;
   /** Its settings file, where the tool was found. */
   settings: string | null;
-  /** What a change leaves beside the settings: a copy of the file, or for Claude Code the entry that goes. */
+  /** What a change leaves beside the settings: a copy of the file, or for Claude Code the entry that goes; null where none is made. */
   copy: string | null;
   /** The command it would start once connected, with the arguments an af-mcp was given before. */
   runs: string;
-  /** A word for the entry there now, another once any of it changes; null where there is none. */
+  /** A word for the settings file and the entry in it, or that it has none: another once either changes or connecting would do another thing with it; null where no settings were read. */
   entry: string | null;
-  /** What else the entry holds, by name alone (`env`): it goes with the entry. */
+  /** What else the entry holds than what is shown of it, by name alone (`env`): it goes with the entry. Of one with an address that is all but the host. */
   more: readonly string[];
 } & (
   | { state: 'absent' | 'notConnected' | 'unreadable' | 'noProgram' }
@@ -335,19 +349,27 @@ export type AgentTool = {
   | { state: 'package'; version: string | null; older: boolean; also: string | null }
 );
 
-/** The desktop's shell connects the AI tools; each change refused with a code. */
+/** What a change of an AI tool came to: the copy it left, which is another than the one foreseen where that name was taken by then. */
+export interface AgentToolDone {
+  copy: string | null;
+}
+
+/** What a change of an AI tool is refused with: its code, and the copy it left of what was there, or could not delete, or the part of one it could not delete. */
+export interface AgentToolRefusal {
+  code: string;
+  copy: string | null;
+}
+
+/** The desktop's shell connects the AI tools; each change refused with an AgentToolRefusal. */
 export interface AgentTools {
   look(): Promise<AgentTool[]>;
   /** `seen` is the tool's `entry` as the user was shown it: refused where it is another by now. */
-  connect(tool: AgentToolName, seen: string | null): Promise<unknown>;
-  disconnect(tool: AgentToolName, seen: string | null): Promise<unknown>;
+  connect(tool: AgentToolName, seen: string | null): Promise<AgentToolDone>;
+  disconnect(tool: AgentToolName, seen: string | null): Promise<AgentToolDone>;
 }
 
 /** The agents as a shell has them, with the web page's pairing; the desktop has none. */
 export type Agents = ShellAgents & { pairing?: AgentsPairing | null };
-
-/** When an agent may challenge the case (CR11 of the challenge round): only on a challenge request the user asked (the default), at any time, or never. */
-export type AgentChallenges = 'whenAsked' | 'whileBuilding' | 'never';
 
 /**
  * Agents over MCP (milestone 5, steps 2 and 3): the setting, the questions
@@ -375,8 +397,6 @@ export interface AgentsLink {
   withdrawLibrary(client: string): Promise<Agents>;
   /** The user withdraws Always for this client from `client`, by its MCP name, on or off: it is asked at its next filing (#1280). */
   withdrawAlways(client: string): Promise<Agents>;
-  /** When an agent may challenge, as the page keeps it per user beside the setting (CR11 of the challenge round): held by the core, which refuses an agent's challenge it does not take. */
-  setChallenges(setting: AgentChallenges): Promise<void>;
   /** How many findings an agent files on the case before the user is asked whether it may file more (ASVS V2.4.1, #1151), as the page keeps it per user beside the setting: held by the shell's link, within 1 to 500. A question waiting below a raised cap is answered by it: the agents as they are then. */
   setFindingsCap(cap: number): Promise<Agents>;
   /** Calls `changed` when the agents change, `filed` when one files in the review (DL8, DL10), and `saved` when one's `save` wrote the case or its review (SG6 of the agent save plan; the desktop's only). */
@@ -552,18 +572,42 @@ export interface Core {
    */
   rebaseNext(): Promise<Rebasing | null>;
   /**
+   * Makes the open proposal `id` again on the case as it is, if it waits,
+   * with those built on the same, before the others that wait (RS6): what
+   * the Review tab asks for the one it opens next (RT9). Answers as
+   * {@link rebaseNext}, which is still asked for the rest.
+   */
+  settleProposal(id: string): Promise<Rebasing | null>;
+  /**
    * Files a finding on the node `node`, citing `guidelines` of its profile
    * (FI3); `at` is the time, milliseconds since 1970 (the core has no clock).
    */
   fileFinding(node: string, guidelines: string[], problem: string, repair: string | null, reviewer: string | null, at: number): Promise<ReviewResult>;
-  /** Changes what the finding `id` says (FI3). */
-  editFinding(id: string, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
-  /** Resolves the finding `id`, by `by`, with an optional note. */
-  resolveFinding(id: string, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  /** Changes what the finding `id` says (FI3), which said `shown` as the edit began: AF-REVIEW-076 when it says something else now (#1800). */
+  editFinding(id: string, shown: FindingShown, guidelines: string[], problem: string, repair: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * Resolves the finding `id`, by `by`, `note` saying how: AF-REVIEW-080 without one. `shown` is what
+   * it said to them, and how it was resolved: AF-REVIEW-076 when that is
+   * another now (#1800), for a challenge ended too.
+   */
+  resolveFinding(id: string, shown: FindingShown, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /** Opens the finding `id` again. */
   reopenFinding(id: string): Promise<ReviewResult>;
-  /** The finding `id` still applies to its node as it is now (FI4). */
-  confirmFinding(id: string): Promise<ReviewResult>;
+  /** The finding `id`, which said `shown`, still applies to its node as it is now (FI4): AF-REVIEW-076 when it, or an agent's word on it, is another now. */
+  confirmFinding(id: string, shown: FindingShown): Promise<ReviewResult>;
+  /**
+   * The finding `id`, which said `shown`, no longer applies, as the agent's
+   * word shown says (#1929): AF-REVIEW-079 for one that needs
+   * work, AF-REVIEW-076 when it or the word is another now.
+   */
+  confirmNoLonger(id: string, shown: FindingShown, by: string | null, at: number): Promise<ReviewResult>;
+  /**
+   * The findings `each` no longer apply, as the agent's words shown say, all confirmed in one step and recorded so
+   * (#1929): all or none, refused as `confirmNoLonger` refuses the first it would.
+   */
+  confirmTogether(each: FindingRead[], by: string | null, at: number): Promise<ReviewResult>;
+  /** Takes back the last decision on the finding `id` (#1929), the history's `takesBack`: it is as it was before, an agent's word on it too, and those confirmed together with it. */
+  takeBackFinding(id: string): Promise<ReviewResult>;
   /** Removes the finding `id`, one filed by mistake. */
   removeFinding(id: string): Promise<ReviewResult>;
   /**
@@ -589,13 +633,13 @@ export interface Core {
   /** Files a challenge on `node`: a finding with its kind of doubt (CR4). */
   fileChallenge(node: string, guidelines: string[], problem: string, repair: string | null, doubt: Doubt, reviewer: string | null, at: number): Promise<ReviewResult>;
   /** Resolves the challenge `id` as fixed or refuted, a refutation with its note (CR7). */
-  resolveChallenge(id: string, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
+  resolveChallenge(id: string, shown: FindingShown, ending: ChallengeEnding, by: string | null, note: string | null, at: number): Promise<ReviewResult>;
   /**
    * Records the challenge `id` in the case (CR7): a counter goal on its
    * node, its statement the finding's problem, as one undo step, from the
    * case of `revision`; the finding names it.
    */
-  recordChallenge(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordChallenge(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /**
    * Refutes the challenge `id` with `note`, its reason, and records it in
    * the case (CR8): its counter goal, a second counter goal stating the
@@ -603,7 +647,7 @@ export interface Core {
    * defeated, as one undo step, from the case of `revision`; the finding is
    * refuted, naming both.
    */
-  recordRefutation(id: string, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
+  recordRefutation(id: string, shown: FindingShown, by: string | null, note: string | null, at: number, revision: number): Promise<RecordResult>;
   /** Withdraws the active review request `id` (DL16). */
   withdrawReviewRequest(id: string, at: number): Promise<ReviewResult>;
   /** Dismisses the active review request `id`, every node checked (DL16). */
@@ -620,11 +664,14 @@ export interface Core {
   closeProposal(at: number): Promise<EditResult>;
   /**
    * Accepts the proposal `id` as one undo step (PP5), closing it first if it
-   * is open; with `resolve`, the finding it answers is resolved with that note.
+   * is open; with `resolve`, those of the findings it answers that are in
+   * `findings`, each as it was shown, are resolved with that note, and any
+   * other stays open. AF-REVIEW-076, and nothing accepted, where one of them
+   * has changed since.
    */
-  acceptProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<EditResult>;
-  /** Accepts the chain `ids` as one undo step (AU4), each answered finding resolved with its note in `resolve`, in order. */
-  acceptChain(ids: string[], resolve: (string | null)[], by: string | null, at: number): Promise<EditResult>;
+  acceptProposal(id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number): Promise<EditResult>;
+  /** Accepts the chain `ids` as one undo step (AU4), each answered finding in `findings` resolved with its note in `resolve`, in order, as `acceptProposal` does. */
+  acceptChain(ids: string[], resolve: (string | null)[], findings: FindingRead[], by: string | null, at: number): Promise<EditResult>;
   /**
    * Save when I accept a proposal (SG9 of the agent save plan): the accept
    * of `acceptProposal`, then File ▸ Save of the case and its review with
@@ -633,16 +680,16 @@ export interface Core {
    * offer the setting until it has a save that writes a file in place
    * (question 6).
    */
-  readonly acceptProposalSaving?: ((id: string, resolve: string | null, by: string | null, at: number) => Promise<AcceptedSaved>) | null;
+  readonly acceptProposalSaving?: ((id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
   /** The accept of `acceptChain`, then File ▸ Save, as `acceptProposalSaving`. */
-  readonly acceptChainSaving?: ((ids: string[], resolve: (string | null)[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
+  readonly acceptChainSaving?: ((ids: string[], resolve: (string | null)[], findings: FindingRead[], by: string | null, at: number) => Promise<AcceptedSaved>) | null;
   /**
    * Accepts the new pattern proposed as `id` (TP18 b; pattern templates
-   * plan, T8): recorded accepted, the case unchanged; with `resolve`, the
-   * finding it answers resolved with that note. `openProposedPattern` then
+   * plan, T8): recorded accepted, the case unchanged; its findings are
+   * resolved as `acceptProposal` resolves them. `openProposedPattern` then
    * opens it.
    */
-  acceptPatternProposal(id: string, resolve: string | null, by: string | null, at: number): Promise<ReviewResult>;
+  acceptPatternProposal(id: string, resolve: string | null, findings: FindingRead[], by: string | null, at: number): Promise<ReviewResult>;
   /**
    * Opens the new pattern the accepted proposal `id` holds in place of the
    * case (TP18 b; T8), with no file, named `name`, its changes not saved
@@ -748,6 +795,17 @@ export interface Core {
   /** The problem list at the revision: errors, then warnings, then information; null when nothing is open. */
   problems(): Promise<Problems | null>;
   /**
+   * What a search of the case for `typed` finds, whichever module the
+   * diagram is of (#1918): at most `limit` results a group, each group with
+   * its full count, among what `filters` allow. The results are counted under
+   * the element `near` too, the one selected. Null when nothing is open.
+   */
+  find(typed: string, limit: number, filters: FindFilters, near: string | null): Promise<Found | null>;
+  /** What the element `id` is connected to, one step away: nothing of what is there no more, and null when nothing is open. */
+  connections(id: string): Promise<FindConnections[] | null>;
+  /** Gives the core the problem list in words, for {@link find} to look through while the case is at its revision. */
+  findInProblems(problems: FindProblems): Promise<void>;
+  /**
    * The add menu for the node with this SACM id, or for the empty canvas
    * when null: the six kinds, each with the code of why it cannot be added
    * there. Null when nothing is open.
@@ -790,10 +848,13 @@ export interface Core {
    * Adds an away element of `kind` under the node `parent`, citing the
    * element `cites` of another module (W60 to W62): an away goal by
    * support, or as context when `asContext`; an assumption or a
-   * justification as context. From the add menu of `revision`: refused
-   * (AF-EDIT-009) when the document has changed since.
+   * justification as context. In a contract module it is cited through the
+   * interface of `module`, the one it was chosen in, or of the first that
+   * publishes it when null; elsewhere `module` is not read (W72, #1771).
+   * From the add menu of `revision`: refused (AF-EDIT-009) when the
+   * document has changed since.
    */
-  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, revision: number): Promise<EditResult>;
+  addAway(parent: string, kind: ElementKind, cites: string, asContext: boolean, module: string | null, revision: number): Promise<EditResult>;
   /**
    * Adds a module reference under the node `parent`, naming the argument
    * package `module` (W68): in support of a Goal, or as context of a Goal
@@ -1165,8 +1226,12 @@ export interface Core {
    * Null in the browser, which chooses a file with a file input.
    */
   readonly pickPatternFile: (() => Promise<PickedPattern | null>) | null;
-  /** Takes back the last command. */
-  undo(): Promise<EditResult>;
+  /**
+   * Takes back the last command, and opens again with an accept the
+   * proposals it accepted, which `reopened` then names (#1949). With
+   * `revision`, only where the case is at it still: `unchanged` else.
+   */
+  undo(revision?: number | null): Promise<EditResult>;
   /** Makes again the last command undo took back. */
   redo(): Promise<EditResult>;
   /** Whether Edit ▸ Undo and Redo can be chosen, and whether the document has changes not saved. */
@@ -1241,21 +1306,25 @@ export interface Core {
    * (RR9). Null in the browser, which cannot see beside a file.
    */
   readonly reviewBeside: { exists(): Promise<boolean>; open(at: number): Promise<ReviewOpened | null> } | null;
-  /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made, as `<case>.review.md`. */
-  saveReviewMarkdown(caseName: string, text: string): Promise<SaveResult>;
+  /**
+   * File ▸ Export Review as Markdown… (RR10): `text`, which the page made of
+   * the case at `revision`, as `<case>.review.md`. The desktop refuses it, as
+   * the two below, once the case is not at that revision (AF-SAVE-006).
+   */
+  saveReviewMarkdown(caseName: string, revision: number, text: string): Promise<SaveResult>;
   /**
    * Export Findings… (CR9 of the challenge round): `text`, which the page
    * made of what the Review tab lists, as `<case>.findings.md` or `.csv`,
    * saved where the user chooses in the desktop and downloaded in the browser.
    */
-  saveFindings(caseName: string, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
+  saveFindings(caseName: string, revision: number, text: string, format: 'md' | 'csv'): Promise<SaveResult>;
   /**
    * Export as CSV… of the Claims and evidence tab (CA-5, #1330): `text`,
    * which the page made of the register as the tab shows it, as
    * `<case>.claims-and-evidence.csv`, saved where the user chooses in the
    * desktop and downloaded in the browser.
    */
-  saveClaimsEvidence(caseName: string, text: string): Promise<SaveResult>;
+  saveClaimsEvidence(caseName: string, revision: number, text: string): Promise<SaveResult>;
   /**
    * File ▸ Export ▸ Diagram as SVG… (X1 of the diagram export plan): the
    * file the core makes for `request`, saved where the user chooses in the

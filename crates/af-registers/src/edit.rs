@@ -28,7 +28,7 @@ use std::fmt;
 use af_gsn::commands::Named;
 use af_gsn::evidence::{OWNER_KEY, STATUS_KEY, first_text, keyed, tag_text};
 use af_gsn::view::{NodeKind, View};
-use af_terms::text::{self, DEFAULT_LANGUAGE, Written};
+use af_terms::text::{self, Written};
 use sacm::edit::{
     self, AddReference, BatchError, BatchMutation, CreateArtifact, CreateArtifactPackage,
     CreateResource, DeleteElement, EditError, Operation, PackageDeletePolicy, RemoveReference,
@@ -123,6 +123,10 @@ pub enum Refusal {
     /// for one report would change what the file says of others (W106,
     /// #1489).
     CoverShared,
+    /// The version is of an `Artifact` that a report is said to cover, at
+    /// that version (W106): changed, it would change what that report is
+    /// said to have examined (#1772).
+    VersionCovered,
 }
 
 impl Refusal {
@@ -152,6 +156,7 @@ impl Refusal {
             Refusal::InputName => "AF-EVID-021",
             Refusal::InputNamed => "AF-EVID-022",
             Refusal::CoverShared => "AF-EVID-023",
+            Refusal::VersionCovered => "AF-EVID-024",
             // One rule for every edit, whichever command made it.
             Refusal::InPatternPackage => "AF-EDIT-103",
         }
@@ -205,9 +210,12 @@ pub struct Place<'a> {
     /// The `Resource`, cited by the evidence, whose location is set; `None`
     /// for a first one, in a new `Resource`.
     pub resource: Option<&'a str>,
-    /// The name of the `ArtifactPackage` made when the file has none, in the
+    /// The name of the `ArtifactPackage` made when the case has none, in the
     /// interface language: the frontend's word for evidence (EV7).
     pub new_package_name: &'a str,
+    /// The language of `new_package_name`, the interface's (#1772): English
+    /// for none.
+    pub new_package_language: Option<&'a str>,
 }
 
 /// What a location set changed.
@@ -233,7 +241,7 @@ pub struct Located {
 /// - **None named**, and the evidence cites none: a new `Resource`, its
 ///   location the text tagged `language` (LG1), with no
 ///   name (W12), in the `ArtifactPackage` of the first `Artifact` the
-///   reference cites, else the file's first `ArtifactPackage`, else a new one
+///   reference cites, else the case's own first `ArtifactPackage`, else a new one
 ///   named `place.new_package_name` in the file's first
 ///   `AssuranceCasePackage` (a root when it has none); the reference cites
 ///   it after what it cites already (W45, EV7).
@@ -257,6 +265,7 @@ pub fn set_location(
     language: &str,
 ) -> Result<Option<Located>, LocationError> {
     let text = text.trim();
+    let package_name = text::new_name(place.new_package_name, place.new_package_language);
     let is_solution = view
         .nodes
         .iter()
@@ -265,15 +274,14 @@ pub fn set_location(
         .get(evidence)
         .filter(|element| is_solution && element.kind() == SacmKind::ArtifactReference)
         .ok_or(Refusal::NotEvidence)?;
-    let cited = cited_resources(document, reference);
+    let cited = cited_of_kind(document, reference, SacmKind::Resource);
     let resource = match (place.resource, cited.as_slice()) {
         (Some(resource), _) if cited.iter().any(|id| id.as_str() == resource) => resource,
         (Some(_), _) => return Err(Refusal::NotCited.into()),
         (None, [only]) => only.as_str(),
         (None, []) if text.is_empty() => return Ok(None),
         (None, []) => {
-            return first_location(document, evidence, text, language, place.new_package_name)
-                .map(Some);
+            return first_location(document, evidence, text, language, &package_name).map(Some);
         }
         (None, _) => return Err(Refusal::ChooseResource.into()),
     };
@@ -287,9 +295,7 @@ pub fn set_location(
     let operation = if text.is_empty() {
         // LG1: the value in the language edited, never another shown in
         // its place.
-        let Some(index) = text::written_index(document, &values, language)
-            .filter(|&index| text::value_text(document, &values[index]).is_some())
-        else {
+        let Some(index) = text::emptied_index(document, &values, language) else {
             return Ok(None);
         };
         if values[index].is_expression_lang_string() {
@@ -356,34 +362,20 @@ fn cleared(
     )
 }
 
-/// The `Resource`s the reference cites directly, in the order cited.
-fn cited_resources(document: &Document, reference: SacmElement<'_>) -> Vec<ElementId> {
-    reference
-        .references(ReferenceEnd::ReferencedArtifactElement)
-        .iter()
-        .filter(|id| {
-            document
-                .get(id.as_str())
-                .is_some_and(|element| element.kind() == SacmKind::Resource)
-        })
-        .cloned()
-        .collect()
-}
-
 /// W45 with no `Resource`: a new one, cited by the reference `evidence`.
 fn first_location(
     document: &mut Document,
     evidence: &str,
     text: &str,
     language: &str,
-    new_package_name: &str,
+    package_name: &LangString,
 ) -> Result<Located, LocationError> {
     let package = package_beside(document, evidence, SacmKind::Artifact);
     let mut made = None;
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, new_package_name)?,
+            None => make_package(tx, package_name.clone())?,
         };
         let location = LangString::new(text).with_lang(language);
         let created =
@@ -406,9 +398,14 @@ fn first_location(
 /// Where a new element cited by the reference `evidence` goes: the
 /// `ArtifactPackage` holding the first element of `kind` it cites (an
 /// `Artifact` for a new `Resource`, W45; a `Resource` for a new
-/// `Artifact`, W53), else the file's first `ArtifactPackage`; `None` when
-/// the file has none. An interface or a binding is never one (§12.2).
+/// `Artifact`, W53), else the case's own first `ArtifactPackage`; `None`
+/// when it has none. An interface or a binding is never one (§12.2), and
+/// what a pattern's copy holds is the pattern's (TP14).
 fn package_beside(document: &Document, evidence: &str, kind: SacmKind) -> Option<ElementId> {
+    let own = |package: &SacmElement<'_>| {
+        package.kind() == SacmKind::ArtifactPackage
+            && af_terms::scope::pattern_package_of(document, *package).is_none()
+    };
     let held = document.get(evidence).and_then(|reference| {
         reference
             .references(ReferenceEnd::ReferencedArtifactElement)
@@ -416,32 +413,25 @@ fn package_beside(document: &Document, evidence: &str, kind: SacmKind) -> Option
             .filter_map(|id| document.get(id.as_str()))
             .find(|element| element.kind() == kind)
             .and_then(|artifact| artifact.parent())
-            .filter(|parent| parent.kind() == SacmKind::ArtifactPackage)
+            .filter(own)
             .map(|parent| parent.id().clone())
     });
     held.or_else(|| {
         document
             .elements()
-            .find(|element| element.kind() == SacmKind::ArtifactPackage)
+            .find(own)
             .map(|package| package.id().clone())
     })
 }
 
-/// Makes the file's first `ArtifactPackage`, named `name` as a new term is
-/// named, in its first `AssuranceCasePackage`, or a root when it has none,
+/// Makes the case's own first `ArtifactPackage`, named `name`, in its first `AssuranceCasePackage`, or a root when it has none,
 /// as W40 makes a glossary.
-fn make_package(tx: &mut edit::Batch<'_>, name: &str) -> Result<ElementId, BatchError> {
+fn make_package(tx: &mut edit::Batch<'_>, name: LangString) -> Result<ElementId, BatchError> {
     let case = tx
         .document()
         .roots()
         .find(|root| root.kind() == SacmKind::AssuranceCasePackage)
         .map(|case| case.id().clone());
-    let name = name.trim();
-    let name = if name.is_empty() {
-        LangString::default()
-    } else {
-        LangString::new(name).with_lang(DEFAULT_LANGUAGE)
-    };
     let created = tx.apply(match case {
         Some(case) => CreateArtifactPackage::new(case, name),
         None => CreateArtifactPackage::root(name),
@@ -660,7 +650,7 @@ fn removal(
 
 /// The ids an element holds that a reference can name: its own, and its
 /// name's, content's, key's and location's, with their values'.
-fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
+pub(crate) fn held_ids(element: SacmElement<'_>) -> impl Iterator<Item = &ElementId> {
     [
         Some(element.id()),
         element.name_id(),
@@ -831,9 +821,12 @@ pub struct ArtifactPlace<'a> {
     /// The `Artifact`, cited by the evidence, that is set; `None` for the
     /// only one it cites, or a new one when it cites none.
     pub artifact: Option<&'a str>,
-    /// The name of the `ArtifactPackage` made when the file has none, in the
+    /// The name of the `ArtifactPackage` made when the case has none, in the
     /// interface language, as a location's (EV7).
     pub new_package_name: &'a str,
+    /// The language of `new_package_name`, the interface's (#1772): English
+    /// for none.
+    pub new_package_language: Option<&'a str>,
 }
 
 /// What an attribute set changed.
@@ -864,7 +857,7 @@ pub struct Dated {
 /// - **None named**, and the evidence cites none: a new `Artifact` holding
 ///   that one attribute, its name empty (W12) unless the name is what is
 ///   set, in the `ArtifactPackage` holding the first `Resource` the
-///   reference cites, else the file's first `ArtifactPackage`, else a new
+///   reference cites, else the case's own first `ArtifactPackage`, else a new
 ///   one named `place.new_package_name`, as W45 makes one; the reference
 ///   cites it after what it cites already.
 ///
@@ -878,7 +871,9 @@ pub struct Dated {
 /// an `Artifact` it does not cite; AF-EVID-009 for none named when it cites
 /// several; AF-EVID-003 for a name, an owner or a status held as an
 /// `ExpressionLangString`, whose text is its term's (L8); AF-EVID-005 for an
-/// owner or a status cleared that something in the file refers to; AF-EVID-010 for a name written where there was
+/// owner or a status cleared that something in the file refers to;
+/// AF-EVID-024 for the version of an `Artifact` that a report is said to
+/// cover (W106); AF-EVID-010 for a name written where there was
 /// none, on a new `Artifact` or one whose name has no text, with no
 /// `language` named or an empty one; and libSACM's refusal of a character a file
 /// cannot hold.
@@ -892,6 +887,7 @@ pub fn set_artifact(
     language: Option<&str>,
 ) -> Result<Option<Dated>, LocationError> {
     let text = text.trim();
+    let package_name = text::new_name(place.new_package_name, place.new_package_language);
     let reference = solution(document, view, evidence)?;
     let cited = cited_of_kind(document, reference, SacmKind::Artifact);
     let artifact = match (place.artifact, cited.as_slice()) {
@@ -908,7 +904,7 @@ pub fn set_artifact(
                 text,
                 language,
             };
-            return first_artifact(document, evidence, first, place.new_package_name).map(Some);
+            return first_artifact(document, evidence, first, &package_name).map(Some);
         }
         (None, _) => return Err(Refusal::ChooseArtifact.into()),
     };
@@ -952,6 +948,12 @@ pub fn set_artifact(
             };
             if now == wanted {
                 return Ok(None);
+            }
+            // One that has none too: the report is said to have examined it
+            // at a version the case does not say, and a first one would say
+            // it (W106: never edited in place).
+            if field == ArtifactField::Version && covers::is_covered(document, artifact) {
+                return Err(Refusal::VersionCovered.into());
             }
             match (field, wanted) {
                 (ArtifactField::Date, Some(text)) => SetDate::new(id.clone(), text).into(),
@@ -1103,7 +1105,7 @@ fn first_artifact(
     document: &mut Document,
     evidence: &str,
     first: First<'_>,
-    new_package_name: &str,
+    package_name: &LangString,
 ) -> Result<Dated, LocationError> {
     let First {
         field,
@@ -1120,7 +1122,7 @@ fn first_artifact(
     let mutation = edit::batch(document, |tx| -> Result<(), BatchError> {
         let package = match &package {
             Some(package) => package.clone(),
-            None => make_package(tx, new_package_name)?,
+            None => make_package(tx, package_name.clone())?,
         };
         let create = CreateArtifact::new(package, name.clone().unwrap_or_default());
         let create = match field {

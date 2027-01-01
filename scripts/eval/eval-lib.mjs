@@ -3,16 +3,17 @@
 // run in, and the pass reviewer's definition read from a commit's own
 // distribution/. No I/O here, so node --test checks them alone.
 
+import { beforeContractFive } from '../lib/assessments.mjs';
 import { createHash } from 'node:crypto';
 import { billingFailure } from '../lib/claude-session.mjs';
 
-export const STAGES = ['build', 'run', 'stage2', 'report', 'all'];
+export const STAGES = ['build', 'run', 'stage2', 'report', 'clean-report', 'all'];
 export const DEFAULT_CASES = ['testdata/sacm/sacm_example_core_argument.sacm.xmi'];
 // SCCG of the parent of #1411's merge, and of 0.12 itself: any 0.12.x
 // release, since a patch release (0.12.1, 0.12.2) changes no guideline.
 export const DEFAULT_SCCG = { baseline: '0.11.0', candidate: '0.12.x' };
 
-export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|stage2|report|all> <out>
+export const USAGE = `usage: node scripts/eval/review-eval.mjs <build|run|stage2|report|clean-report|all> <out>
   --baseline <sha> --candidate <sha>
   [--cases <path[#ID+ID],...>] [--runs n] [--model <full model id>]
   [--concurrency 2] [--budget-usd 1] [--timeout-minutes 15] [--seed n]
@@ -536,7 +537,7 @@ export function planFailures(plans, { change = null } = {}) {
 // (`packet(sacmId)` answers review_packet with passes_only). Fails closed:
 // a packet without a non-empty `passes` array, a pass without its
 // guidelines, or an id-less pass beside others is refused, never planned as
-// a default. A node is skipped only on a refusal in NO_PACKET_CODES.
+// a default. Skip explicit non-performance and refusals in NO_PACKET_CODES.
 export async function planNodes({ path, wanted, rows, packet }) {
   const byIdentifier = new Map();
   for (const row of rows) {
@@ -558,6 +559,14 @@ export async function planNodes({ path, wanted, rows, packet }) {
       continue;
     }
     const passes = answer?.packet?.passes;
+    if (answer?.packet?.status === 'not_performed') {
+      const { reason } = answer.packet;
+      if (typeof reason !== 'string' || !reason.trim() || !Array.isArray(passes) || passes.length) {
+        throw new Error(`${path} ${identifier}: invalid not_performed packet`);
+      }
+      skipped.push({ identifier, why: 'not_performed', reason });
+      continue;
+    }
     if (!Array.isArray(passes) || passes.length === 0) throw new Error(`${path} ${identifier}: the packet has no passes`);
     // The profile the node is reviewed under, as af-mcp names it: what the
     // two catalogues are compared by.
@@ -652,7 +661,7 @@ const validPass = (pass) =>
   typeof pass.timedOut === 'boolean';
 
 // A unit's record as the run writes it: anything else is damaged.
-export function validRecord(record) {
+export function validRecord(record, version = record?.sccgVersion) {
   return (
     record !== null &&
     typeof record === 'object' &&
@@ -663,15 +672,62 @@ export function validRecord(record) {
     Number.isInteger(record.run) &&
     typeof record.dryRun === 'boolean' &&
     Array.isArray(record.passes) &&
-    record.passes.every(validPass)
+    record.passes.every(validPass) &&
+    packetProblem(record.passes, version) === null
   );
 }
+
+// A record under the right name can still belong to another build, or
+// reuse a node identifier for another SACM element. An interrupted unit
+// may have only some passes, but each must be planned and occur once.
+export function recordMismatch(record, build, dryRun, node) {
+  if (!build || !node) return 'has no build or node in the plan';
+  if (record.sha !== build.sha) return `ran on commit ${record.sha}, and the manifest pins ${build.sha}`;
+  if (record.sccgVersion !== build.sccgVersion) return `ran on SCCG ${record.sccgVersion}, and the manifest pins ${build.sccgVersion}`;
+  if (record.dryRun !== dryRun) return `is ${record.dryRun ? 'a dry run' : 'a real run'}, and the manifest pins ${dryRun ? 'a dry run' : 'a real run'}`;
+  if (record.sacmId !== node.sacmId) return `reviewed ${record.sacmId}, and the plan names ${node.sacmId}`;
+  const left = new Map(node.passes.map((pass) => [pass.id, pass]));
+  for (const { pass, coverage } of record.passes) {
+    const planned = left.get(pass);
+    if (!left.delete(pass)) return `records a duplicate or unplanned pass: ${pass}`;
+    // A count passCoverage could have made: null where it was given no
+    // guidelines, or how many of the pass's were assessed.
+    const assessed = coverage?.assessed ?? null;
+    if (assessed !== null && !(Number.isInteger(assessed) && assessed >= 0 && assessed <= (planned.guidelines?.length ?? 0))) return `says ${JSON.stringify(assessed)} of pass ${pass}'s ${planned.guidelines?.length ?? 0} guideline(s) were assessed`;
+  }
+  return null;
+}
+
+// What is wrong with a record taken from an earlier run, by the SHA-256s of
+// the one here, of the one this run pinned when it took it, and of its source
+// (null where that is not there). Not pinned yet, it must be the source's: the
+// output folder may have held a record already (#1902).
+export function reusedFault({ taken, pinned, source }) {
+  if (pinned !== undefined) return pinned === taken ? null : 'changed since this run took it';
+  return source === taken ? null : 'was in the output folder already, and is not the one of the run it is reused from';
+}
+
+// Whether a pass recorded as completed by a reviewer with `assess` left a
+// guideline of the plan open. Until #1872 one finding closed its pass.
+export const leftOpen = (pass, guidelines) =>
+  pass.outcome === 'completed' &&
+  pass.shape === 'per-guideline' &&
+  pass.coverage?.marked !== true &&
+  Array.isArray(guidelines) &&
+  !((pass.coverage?.assessed ?? 0) >= guidelines.length);
+
+// How many of a record's passes were counted complete that way.
+export const passesLeftOpen = (plannedPasses, record) =>
+  plannedPasses.filter((pass) => record.passes.some((entry) => samePassId(entry.pass, pass.id) && leftOpen(entry, pass.guidelines))).length;
 
 // What a run going on does with a pass recorded before: keep its result,
 // check its saved review again with the session kept (check-failed: the
 // harness failed, not the session), or run the session again.
-export function resumeAction(before) {
+// `guidelines` are the pass's in the plan: a pass counted complete by an
+// earlier rule is checked again, with no new session (#1872).
+export function resumeAction(before, guidelines = null) {
   if (!before) return 'run';
+  if (leftOpen(before, guidelines)) return 'recheck';
   if (!RETRIED_OUTCOMES.includes(before.outcome)) return 'keep';
   return before.outcome === 'check-failed' ? 'recheck' : 'run';
 }
@@ -728,13 +784,40 @@ export async function allTreeRows(tree, maxDepth) {
 
 const samePassId = (a, b) => a === b;
 
+// What `onlyDigest` gives for a pass whose review used several packets.
+export const MANY_PACKETS = 'several';
+
+// The digest of the one packet a pass's saved review used of `node`, null
+// for a build that records none, or MANY_PACKETS where its data changed
+// while the pass was reviewed.
+export function onlyDigest(snapshots, node) {
+  const digests = new Set((snapshots ?? []).filter((snapshot) => snapshot.node === node).map((snapshot) => snapshot.digest));
+  return digests.size > 1 ? MANY_PACKETS : ([...digests][0] ?? null);
+}
+
+// Use the same rule for live sessions and records read back from disk.
+export function packetProblem(passes, version) {
+  const required = version !== undefined && !beforeContractFive(version);
+  let digest;
+  for (const { outcome, packetDigest } of passes) {
+    if (packetDigest === MANY_PACKETS) return 'packet data changed within a pass';
+    if (required && RESULT_OUTCOMES.includes(outcome) && (typeof packetDigest !== 'string' || !/^[0-9a-f]{64}$/.test(packetDigest))) {
+      return 'a completed pass has no valid packet digest';
+    }
+    if (!packetDigest) continue;
+    if (digest && packetDigest !== digest) return 'packet data changed between passes';
+    digest = packetDigest;
+  }
+  return null;
+}
+
 // Whether a unit is done: every pass it plans has a result that a run going
 // on keeps. A record written part way through (after each pass) is not.
 export function unitDone(plannedPasses, record) {
   if (!record) return false;
   return plannedPasses.every((pass) => {
     const entry = record.passes.find((recorded) => samePassId(recorded.pass, pass.id));
-    return entry !== undefined && resumeAction(entry) === 'keep';
+    return entry !== undefined && resumeAction(entry, pass.guidelines) === 'keep';
   });
 }
 

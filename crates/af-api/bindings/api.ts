@@ -96,7 +96,8 @@ definition: string | null,
 definitionTexts: LangText, 
 /**
  * The SACM ids of the nodes whose names, statements or labels use it,
- * in the diagram's order; empty for a parameter no text uses
+ * of the ACPs' descriptions (R17) and, by their relationships, of the
+ * lines whose descriptions do, in the diagram's order; empty for a parameter no text uses
  * (AF-GSN-028).
  */
 nodes: Array<string>, 
@@ -250,30 +251,41 @@ statement: string | null,
  */
 statementLanguage: string | null, };
 
-export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, };
+export type PatternFormResult = { "kind": "form", form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * With `AF-EDIT-145`, the line of the pattern it is refused for, by
+ * the nodes it joins, as "G1 – S1, G2".
+ */
+line?: string, };
 
 export type InstantiateFormResult = { "kind": "form", 
 /**
  * The SACM id of the Goal the branch hangs from: the dialog's Goal.
  */
-goal: string, form: PatternForm, } | { "kind": "refused", code: string, };
+goal: string, form: PatternForm, } | { "kind": "refused", code: string, 
+/**
+ * As `PatternFormResult`'s.
+ */
+line?: string, };
 
 export type PatternSummary = { name: string | null, identifier: string | null, version: string | null, 
 /**
- * In the interface language, as a statement is.
+ * What it is for, when it can be used and what it leaves open, each in
+ * the interface language, as a statement is.
  */
-intent: string | null, 
+intent: string | null, applicability: string | null, consequences: string | null, 
 /**
- * The `lang` of the name and of the intent, which the Patterns panel's
- * text takes (WCAG 3.1.2, #1190). Null for one in no language.
+ * The `lang` of each, which the Patterns panel's text takes (WCAG
+ * 3.1.2, #1190). Null for one in no language.
  */
-nameLanguage: string | null, intentLanguage: string | null, 
+nameLanguage: string | null, intentLanguage: string | null, applicabilityLanguage: string | null, consequencesLanguage: string | null, 
 /**
  * Its problem list as it would be opened, with no review.
  */
 problems: Array<Problem>, counts: DiagnosticCounts, 
 /**
- * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`; null
+ * Why Use pattern… refuses it: `AF-EDIT-095` to `AF-EDIT-100`, or
+ * `AF-EDIT-145`; null
  * when it can be used.
  */
 unusable: string | null, 
@@ -934,7 +946,23 @@ export type ModuleRelation = "supportedBy" | "inContextOf" | "composite";
 
 export type Declaration = "asserted" | "needsSupport" | "assumed" | "axiomatic" | "defeated" | "asCited";
 
-export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described";
+export type LineHolding = "assumed" | "axiomatic" | "needsSupport" | "asCited" | "abstract" | "cited" | "described" | "reasoning";
+
+export type HiddenElement = { 
+/**
+ * Its SACM id.
+ */
+id: string, 
+/**
+ * What the diagram shows for it where it draws it: its identifier, or
+ * its SACM id. For one it draws nowhere, its identifier; with none, its
+ * name, and with neither, its SACM id.
+ */
+identifier: string, 
+/**
+ * What it is; null for what is no GSN element.
+ */
+kind: NodeKind | null, };
 
 export type HeldLine = { 
 /**
@@ -943,14 +971,20 @@ export type HeldLine = {
 relationship: string, holding: LineHolding, 
 /**
  * The identifier of the node its lines leave: its Strategy, or the
- * node it supports or is context of.
+ * node it supports or is context of. For a challenge refused for its
+ * reasoning, the counter goal or counter evidence.
  */
 from: string, 
 /**
  * The identifiers of the nodes its lines go to, its premises or
- * context, in its order.
+ * context, in its order; for such a challenge, what it challenges: a
+ * node, or a line by its ends, as `(G1 – G2)`.
  */
-to: Array<string>, };
+to: Array<string>, 
+/**
+ * With `reasoning`, the element it names; null otherwise.
+ */
+hidden: HiddenElement | null, };
 
 export type ViewCode = { 
 /**
@@ -963,6 +997,283 @@ code: string,
 end: string | null, };
 
 export type NodeKind = "goal" | "strategy" | "solution" | "context" | "assumption" | "justification" | "moduleReference" | "contractReference" | "choice" | "neutral" | "module" | "contract";
+
+export type Found = { 
+/**
+ * The document's revision, and the review's.
+ */
+revision: number, reviewRevision: number, 
+/**
+ * More was typed than a search may have, and nothing was looked for.
+ */
+tooLong: boolean, 
+/**
+ * How many characters it may have.
+ */
+longest: number, 
+/**
+ * The groups that hold something, the most certain first (FN3).
+ */
+groups: Array<FindGroup>, 
+/**
+ * The words typed that nothing looked through has, whatever the filters allow.
+ */
+nowhere: Array<string>, 
+/**
+ * How many there would be in each group without the filters: none with no
+ * word typed.
+ */
+unfiltered: Array<FindGroupCount>, lists: FindLists, 
+/**
+ * The modules and elements the filters name that the case has no more, by
+ * SACM id. Such a filter allows nothing.
+ */
+gone: Array<string>, 
+/**
+ * All that a diagram draws of what was found, however many the groups
+ * hold, to mark it there (FN14).
+ */
+drawn: FindDrawn, 
+/**
+ * What was looked through, and how many of each: nothing when too much was
+ * typed.
+ */
+looked: Array<FindLooked>, notSearched: Array<FindNotSearched>, };
+
+export type FindFilters = { kinds: Array<FindKind>, states: Array<FindState>, 
+/**
+ * Modules, by SACM id: held in one, or in one within it.
+ */
+modules: Array<string>, 
+/**
+ * Languages, by a tag. The words are then looked for in texts of these,
+ * and in what is in no language, such as an identifier.
+ */
+languages: Array<string>, 
+/**
+ * Elements, by SACM id: it stands below one, to the end of the argument,
+ * through away elements into other modules.
+ */
+under: Array<string>, };
+
+export type FindKind = NodeKind | FindItemKind;
+
+export type FindItemKind = "term" | "caseModule" | "line" | "claimPoint" | "patternPackage" | "finding" | "proposal" | "problem";
+
+export type FindProblems = { 
+/**
+ * The document's revision the list is of: of another, it is not looked
+ * through.
+ */
+revision: number, problems: Array<FindProblem>, };
+
+export type FindProblem = { 
+/**
+ * Its place in the problem list, which its result gives as its id.
+ */
+place: number, code: string, severity: ProblemSeverity, text: string, 
+/**
+ * The SACM ids of the elements it is about.
+ */
+elements: Array<string>, };
+
+export type FindLooked = { what: FindThings, count: number, };
+
+export type FindThings = "elements" | "terms" | "modules" | "lines" | "claimPoints" | "patterns" | "findings" | "proposals" | "problems";
+
+export type FindStanding = "open" | "resolved" | "withdrawn" | "stale" | "accepted" | "rejected" | "defeated" | "error" | "warning" | "info";
+
+export type FindPoint = { 
+/**
+ * The relationship it is on, whose ends are the hit's `on`.
+ */
+line: string, 
+/**
+ * Its claim is a text of its own, which no diagram draws.
+ */
+isDescription: boolean, };
+
+export type FindState = "undeveloped" | "supportedByContract" | "uninstantiated" | "defeated";
+
+export type FindLists = { 
+/**
+ * The kinds and states the case has.
+ */
+kinds: Array<FindKindOffered>, states: Array<FindStateOffered>, 
+/**
+ * Every module of the case, each after the one that holds it.
+ */
+modules: Array<FindModuleOffered>, 
+/**
+ * The languages of its texts, by their first tag. One alone is no choice.
+ */
+languages: Array<FindLanguageOffered>, 
+/**
+ * The element asked for, then those chosen that the case still has.
+ */
+under: Array<FindUnderOffered>, };
+
+export type FindKindOffered = { kind: FindKind, count: number, };
+
+export type FindStateOffered = { state: FindState, count: number, };
+
+export type FindModuleOffered = { module: FindNode, 
+/**
+ * The SACM id of the module that holds it.
+ */
+holder: string | null, count: number, };
+
+export type FindLanguageOffered = { language: string, count: number, };
+
+export type FindUnderOffered = { element: FindNode, count: number, };
+
+export type FindGroup = { kind: FindGroupKind, 
+/**
+ * How many there are, however many `hits` holds.
+ */
+count: number, 
+/**
+ * The first of them, as many as were asked for.
+ */
+hits: Array<FindHit>, };
+
+export type FindGroupCount = { kind: FindGroupKind, count: number, };
+
+export type FindGroupKind = "identifier" | "cites" | "allWords" | "someWords" | "similar" | "patterns" | "filtered";
+
+export type FindThrough = { how: FindHow, typed: string, found: string, };
+
+export type FindHow = "form" | "glossary" | "similar";
+
+export type FindHit = { 
+/**
+ * What it is opened by, with its kind: a SACM id, the id of a finding or
+ * a proposal, or a problem's place.
+ */
+id: string, kind: FindKind, 
+/**
+ * As the diagram of the whole case shows it; what it is called for a term,
+ * a module or a pattern, and a problem's code.
+ */
+identifier: string, name: string | null, nameLanguage: string | null, 
+/**
+ * The module that holds it.
+ */
+module: FindNode | null, 
+/**
+ * The pattern that holds it, or that it is, by its package.
+ */
+pattern: FindNode | null, 
+/**
+ * The elements it is about, for what is no element: a line's ends.
+ */
+on: Array<FindNode>, 
+/**
+ * The glossary a term is in, by its name.
+ */
+within: string | null, 
+/**
+ * Of an assurance claim point, where it is.
+ */
+point: FindPoint | null, 
+/**
+ * How a finding, a proposal or a problem stands, or that the case has it
+ * as defeated.
+ */
+standing: FindStanding | null, 
+/**
+ * What it stands under: what it supports, is in the context of or
+ * challenges. The first few, and how many more there are.
+ */
+parents: Array<FindNode>, moreParents: number, 
+/**
+ * The text that shows best why it was found; `None` when it has none.
+ */
+excerpt: FindExcerpt | null, 
+/**
+ * Of `someWords`, the words it does not have, as typed; of `similar`,
+ * those it has nothing like either.
+ */
+lacks: Array<string>, 
+/**
+ * What it has in place of words typed.
+ */
+through: Array<FindThrough>, 
+/**
+ * Of an element, the ways it is connected, in the order they are offered,
+ * each with to how many (`Core::connections`).
+ */
+connected: Array<FindConnected>, };
+
+export type FindConnected = { relation: FindRelation, count: number, };
+
+export type FindRelation = "challengedBy" | "challenges" | "supports" | "supportedBy" | "context" | "inContextOf" | "cites" | "citedBy" | "sameDocument";
+
+export type FindConnections = { relation: FindRelation, to: Array<FindConnection>, };
+
+export type FindDrawn = { 
+/**
+ * With all that was looked for.
+ */
+whole: Array<string>, 
+/**
+ * With some of the words alone, or with one only spelled nearly so.
+ */
+part: Array<string>, };
+
+export type FindConnection = { to: FindConnectedTo, 
+/**
+ * Of a challenge of a line, the end of the line that is not the
+ * element's own, by its identifier.
+ */
+line: string | null, isDefeated: boolean, 
+/**
+ * The line between them is, by which it is then connected no longer.
+ */
+isLineDefeated: boolean, };
+
+export type FindConnectedTo = { "type": "element", id: string, kind: FindKind, identifier: string, name: string | null, nameLanguage: string | null, 
+/**
+ * Of one with no name, what it states.
+ */
+statement: string | null, statementLanguage: string | null, module: FindNode | null, 
+/**
+ * The pattern package that holds it, by its SACM id.
+ */
+pattern: string | null, } | { "type": "module", id: string, identifier: string, } | { "type": "document", name: string | null, language: string | null, version: string | null, date: string | null, } | { "type": "location", address: string, };
+
+export type FindNode = { 
+/**
+ * The SACM id.
+ */
+id: string, identifier: string, };
+
+export type FindExcerpt = { field: FindField, 
+/**
+ * The text's `lang`, or `None` when it has none. A term's may be `""`,
+ * one that says it has none.
+ */
+language: string | null, 
+/**
+ * Text was left out before it, and after it.
+ */
+startsLate: boolean, endsEarly: boolean, pieces: Array<FindPiece>, };
+
+export type FindPiece = { text: string, 
+/**
+ * It is what was looked for.
+ */
+found: boolean, 
+/**
+ * What it is of a document cited, for the interface to say.
+ */
+part: FindPart | null, };
+
+export type FindPart = "version" | "date";
+
+export type FindField = "identifier" | "name" | "statement" | "description" | "cited" | "location";
+
+export type FindNotSearched = "linkedContents" | "uncited" | "assessments" | "problems" | "notDrawn" | "theCase";
 
 export type Overview = { 
 /**
@@ -1386,7 +1697,12 @@ label: string,
  * Why the line's ACP cannot name it (`AF-EDIT-033`, `AF-EDIT-034`, or
  * what refuses the line), or null when it can.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * The module references that would stand for a goal more once it is
+ * linked: it is then no longer an ACP's own (W36, V16, #1827).
+ */
+references: Array<RemovalCiter>, };
 
 export type AcpChoices = { revision: number, 
 /**
@@ -1758,7 +2074,18 @@ statement: string | null,
  * The `lang` of each, which the dialog's text takes (WCAG 3.1.2,
  * #1190). Null for one in no language.
  */
-nameLanguage: string | null, statementLanguage: string | null, };
+nameLanguage: string | null, statementLanguage: string | null, 
+/**
+ * Why an away goal may not repeat this goal in support, where it may as
+ * context: it would close a circle through another module
+ * (`AF-EDIT-018`) or a confidence argument (`AF-EDIT-122`). Null where
+ * it may.
+ */
+refusal: string | null, 
+/**
+ * The same as context, where it may in support.
+ */
+contextRefusal: string | null, };
 
 export type AwayModule = { 
 /**
@@ -1780,11 +2107,18 @@ elements: Array<AwayCandidate>,
  */
 interface: boolean, 
 /**
- * A module reference under the node may name it (W68): it is not the
- * parent's module, does not hold it, and its module references do not
- * lead back to either (`AF-EDIT-076`).
+ * Why a module reference under the node may not name it in support
+ * (W68), or null: `AF-EDIT-076`, it is the parent's module or holds
+ * it, or its module references lead back to either; `AF-EDIT-018`, it
+ * would support the node through itself (AF-GSN-025); `AF-EDIT-122`,
+ * the node is in the confidence argument of what it stands for
+ * (AF-GSN-035).
  */
-referable: boolean, 
+referenceRefusal: string | null, 
+/**
+ * The same for a module reference joined as context.
+ */
+referenceContextRefusal: string | null, 
 /**
  * It holds modules (MX21 a): a module of modules, whose elements are
  * its contained modules', each listed by itself. The away dialog
@@ -1927,9 +2261,15 @@ element: string, kind: NodeKind, identifier: string, name: string | null, statem
  */
 nameLanguage: string | null, statementLanguage: string | null, 
 /**
- * The module that declares it.
+ * The participant module it is cited through, or else the one that
+ * declares it: what a goal is required or addressed by.
  */
-module: ContractTableModule, };
+module: ContractTableModule, 
+/**
+ * The module that declares it: the participant module holding it, or
+ * else the argument package holding it.
+ */
+declared: ContractTableModule, };
 
 export type ContractTableMatch = { required: ContractTableElement, 
 /**
@@ -1984,7 +2324,12 @@ module: string,
  * The away elements in other modules that then cite what it does not
  * publish, in the order the diagram draws them.
  */
-affected: Array<RemovalCiter>, };
+affected: Array<RemovalCiter>, 
+/**
+ * The module references whose goals this changes (V16), to it, to a
+ * module in it or to one around it, in the order the diagram draws them.
+ */
+references: Array<RemovalCiter>, };
 
 export type PublicModule = { 
 /**
@@ -2019,6 +2364,11 @@ narrowing: Array<PublicNarrowing>,
  * node is no longer public here, as `publicWidening`.
  */
 widening: Array<string>, 
+/**
+ * The away elements that cite what is not public once the node is no
+ * longer public here, and did not before (AF-GSN-016).
+ */
+unpublished: Array<RemovalCiter>, 
 /**
  * The identifiers of the goal's context promoted, or no longer
  * promoted, with it.
@@ -2092,7 +2442,12 @@ identifier: string,
  * contract module the view draws; false for a binding R15 keeps out
  * (`AF-VIEW-022`).
  */
-opens: boolean, };
+opens: boolean, 
+/**
+ * The SACM ids of the goals it stands for (V16), in the diagram's
+ * order: those the module's interface publishes, else its top goals.
+ */
+goals: Array<string>, };
 
 export type RemovalNode = { 
 /**
@@ -2153,6 +2508,11 @@ sharedAgain: Array<string>,
  */
 described: Array<string>, 
 /**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * With `AF-EDIT-015`, the line it is refused for when that is what the
  * line holds (#940); null otherwise.
  */
@@ -2195,7 +2555,12 @@ nodes: Array<RemovalNode>,
  * Why it cannot be deleted with the ACP (`AF-EDIT-015`), or null when it
  * can. The ACP alone may still be removed.
  */
-refusal: string | null, };
+refusal: string | null, 
+/**
+ * With `AF-EDIT-015`, the line it is refused for when that is what the
+ * line holds (#940); null otherwise.
+ */
+held: HeldLine | null, };
 
 export type AcpRemoval = { revision: number, 
 /**
@@ -2215,6 +2580,12 @@ description: RemovalNode | null,
  */
 argument: ConfidenceArgument | null, 
 /**
+ * The module references that would stand for a goal more were the ACP
+ * removed and its goal kept: one made for the ACP, and no longer an
+ * ACP's own (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
+/**
  * Why it cannot be removed (`AF-EDIT-031`), or null when it can. The
  * frontend words it.
  */
@@ -2227,6 +2598,11 @@ export type LineRemoval = { revision: number,
  * argument in a package of its own stays.
  */
 acps: Array<string>, 
+/**
+ * The module references that would stand for a goal more: one
+ * made for an ACP that goes with the line, which stays (V16, #1827).
+ */
+references: Array<RemovalCiter>, 
 /**
  * Why it cannot be removed (`AF-EDIT-005`, `AF-EDIT-015`, `AF-EDIT-036`
  * to `AF-EDIT-039`), or null when it can. The frontend words it.
@@ -2361,7 +2737,14 @@ away: string | null,
  * With `AF-EDIT-143`: the identifier of a module reference that would
  * stand for other goals, which the reason names; null otherwise.
  */
-reference: string | null, };
+reference: string | null, 
+/**
+ * The away elements the move would leave citing what is not public,
+ * which AF-GSN-016 then reports, in the order the diagram draws them:
+ * the user is asked before the move is made (W105, #1771). Empty when
+ * it cannot be made.
+ */
+unpublished: Array<RemovalCiter>, };
 
 export type ModuleTargets = { revision: number, 
 /**
@@ -2599,7 +2982,7 @@ text: string,
 texts: LangText, 
 /**
  * The GSN identifiers of the other evidence citing the same `Resource`
- * (EV8).
+ * (EV8), the first twenty.
  */
 sharedWith: Array<string>, };
 
@@ -3161,13 +3544,33 @@ element: string | null,
 /**
  * The SACM ids the command created, changed and deleted.
  */
-created: Array<string>, changed: Array<string>, deleted: Array<string>, } | { "result": "refused", code: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
+created: Array<string>, changed: Array<string>, deleted: Array<string>, 
+/**
+ * The marks of passes that found nothing the change took away (PK7,
+ * #1854): a counter goal gone, as by Undo, opens its challenge
+ * again. Absent for none.
+ */
+unmarked?: Array<Unmarked>, 
+/**
+ * The proposals whose accept Undo took back, open again, in the
+ * order they were made (#1949). Absent for none, and where Redo had
+ * edits to make again, which opening them would lose: they were
+ * made after the accept, on what it left.
+ */
+reopened?: Array<string>, } | { "result": "refused", code: string, } | { "result": "refused", code: string, finding: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
 export type History = { revision: number, 
 /**
  * Of what is shown: while a proposal is open, its own changes (PP3).
  */
 canUndo: boolean, canRedo: boolean, 
+/**
+ * The finding whose last decision Undo takes back next, before any
+ * change of the case, with `take_back_finding` (#1929): of those
+ * confirmed together, which it takes back in one step, the first;
+ * absent for none, and while a proposal is open.
+ */
+takesBack?: string, 
 /**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again
@@ -3304,7 +3707,7 @@ suggestions: number,
  */
 reviewOfOtherFile: boolean, } | { "result": "unreadable", code: string, };
 
-export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "skipped" } | { "result": "refused", code: string, };
+export type KeepResult = { "result": "kept" } | { "result": "setAside" } | { "result": "removed" } | { "result": "notRemoved", name: string, } | { "result": "skipped" } | { "result": "refused", code: string, };
 
 export type Problems = { revision: number, 
 /**
@@ -3369,6 +3772,10 @@ export type ProblemSeverity = "error" | "warning" | "info";
 export type ProblemSource = "gsn" | "sacm" | "read" | "diagram" | "evidence" | "glossary" | "guidelines" | "review";
 
 export type Review = { 
+/**
+ * Data supplied for each packet set in review order.
+ */
+snapshots?: Array<ReviewSnapshot>, 
 /**
  * Goes up with every change to the findings or proposals, or to which
  * proposal is open, and only then.
@@ -3516,7 +3923,8 @@ export type FiledText = { lang: string | null, text: string, };
 
 export type FindingStatus = { "status": "open" } | { "status": "withdrawn", at: number, } | { "status": "resolved", at: number, by: string | null, note: string | null, 
 /**
- * How a challenge ended (CR7); absent for a finding with no doubt.
+ * How a challenge ended (CR7), and `noLongerApplies` for a finding
+ * with no doubt confirmed so (#1929); absent for any other.
  */
 outcome?: ChallengeOutcome, 
 /**
@@ -3530,7 +3938,45 @@ counterGoal?: string,
  * challenge recorded in the case (CR8), challenging the line of
  * `counterGoal`, which is marked defeated; absent for any other.
  */
-counteredBy?: string, };
+counteredBy?: string, 
+/**
+ * True where the person confirmed an agent's word that it no longer
+ * applies (#1929), kept as `noLongerApplies`: also a challenge's
+ * that is `fixed`. Absent for any other.
+ */
+confirmed?: boolean, 
+/**
+ * How many were confirmed as no longer applying together, in one
+ * step, this one with them (#1929); absent for one decided alone.
+ */
+together?: number, };
+
+export type FindingShown = { 
+/**
+ * The node's SACM id.
+ */
+node: string, guidelines: Array<string>, problem: string, repair: string | null, doubt: Doubt | null, 
+/**
+ * How it was resolved, null while it was open: resolved by another
+ * since, it is another's decision that would be written over.
+ */
+resolved: ResolvedShown | null, 
+/**
+ * An agent's word that it no longer applies, null for none: checked by
+ * what confirms that word or takes it away (#1929).
+ */
+noLongerApplies: WordShown | null, };
+
+export type FindingRead = { id: string, shown: FindingShown, };
+
+export type ResolvedShown = { by: string | null, note: string | null, outcome: ChallengeOutcome | null, };
+
+export type WordShown = { at: number, by: string | null, client: string | null, reason: string, 
+/**
+ * `against` of the word shown, what tells the element it was said of;
+ * null for a word with none.
+ */
+against: string | null, };
 
 export type StillApplies = { 
 /**
@@ -3562,7 +4008,18 @@ client: string | null,
 /**
  * Why it no longer applies, as the agent wrote it.
  */
-reason: string, };
+reason: string, 
+/**
+ * What tells the element it was said of from another, not to be shown:
+ * given back in `WordShown`. Null for a word that kept none.
+ */
+against: string | null, 
+/**
+ * Whether it is of the element as it is now (#1929).
+ */
+standing: WordStanding, };
+
+export type WordStanding = "current" | "outOfDate" | "unknown";
 
 export type Amendment = { 
 /**
@@ -3584,7 +4041,12 @@ export type ReviewResult = { "result": "done", revision: number, finding: string
  * (PK7): a finding filed, edited, reopened or confirmed in a marked
  * pass, or a mark removed.
  */
-unmarked: Array<Unmarked>, } | { "result": "refused", code: string, arguments: Array<string>, };
+unmarked: Array<Unmarked>, 
+/**
+ * How many findings `take_back_finding` took back (#1929); absent
+ * for any other change.
+ */
+takenBack?: number, } | { "result": "refused", code: string, arguments: Array<string>, };
 
 export type ReviewMark = { node: ProblemElement, 
 /**
@@ -3638,6 +4100,15 @@ state: FindingState,
  */
 profile: string | null, };
 
+export type ReviewSnapshot = { node: string, sccgVersion: string, packages: Array<SuppliedPackage>, notPerformed: string | null, 
+/**
+ * The passes judged from it that count now, in the profile's order;
+ * null for that of a profile with none (#1834).
+ */
+passes: Array<string | null>, };
+
+export type SuppliedPackage = { id: string, state: string, omitted: { [key in string]: number }, };
+
 export type AssessmentCode = "finding" | "no_finding" | "not_applicable" | "cannot_judge";
 
 export type NodeCoverage = { 
@@ -3652,7 +4123,12 @@ profile: string,
 /**
  * In the profile's order.
  */
-passes: Array<PassCoverage>, };
+passes: Array<PassCoverage>, 
+/**
+ * Its passes were judged from different packets (#1834): said, and
+ * nothing is stale by it.
+ */
+differentData: boolean, };
 
 export type PassCoverage = { 
 /**
@@ -3666,7 +4142,7 @@ guidelines: Array<GuidelineCoverage>, completed: boolean, clean: boolean, };
 
 export type GuidelineCoverage = { guideline: string, assessed: AssessmentCode | null, };
 
-export type AssessGuideline = { guideline: string, code: string, package?: string, packageState?: string, reason?: string, };
+export type AssessGuideline = { guideline: string, code: string, package?: string, reason?: string, };
 
 export type KeptDecision = { 
 /**
@@ -3750,7 +4226,8 @@ data: Record<string, unknown> | null,
 reason: PacketReason | null, 
 /**
  * For a `partial` package, how many items each list cut at the
- * catalogue's `max_items` left out, by the field's name.
+ * catalogue's `max_items` left out, by the field's name, and how many
+ * terms of the glossary were too long to be looked for (PK3).
  */
 omitted: Record<string, number>, };
 
@@ -3768,9 +4245,9 @@ export type ReviewProposal = {
  */
 id: string, 
 /**
- * The finding it answers, if any.
+ * The findings it answers: none, one or several (#1929).
  */
-answers: string | null, 
+answers: Array<string>, 
 /**
  * Its commands, in order, for the interface to say in words (PP10).
  */
@@ -4025,14 +4502,17 @@ texts: Array<string>,
  * writes it in, a name renamed in the language the rename leaves it
  * in. Null for a text in no language: an identifier, a version, a
  * date, a term's text, or a module's name added, which is written
- * untagged.
+ * untagged. A `removeDescription`'s place has that of `replaced`.
  */
 textLanguages: Array<string | null>, 
 /**
- * The text a line's description held in the language it is set in
- * (W109), which the change replaces or, with an empty text, removes:
- * no diagram shows it. Null where it held none, and for every other
- * change.
+ * The text a line's description (W109), or a node's further one a
+ * `setDescriptionText` names by its place (#1750), held in the
+ * language it is set in, which the change replaces or, with an empty
+ * text, removes; and that of the description a `removeDescription`
+ * removes, as read in the interface's language: no diagram shows it.
+ * Null where it held none, or where what the proposal was made on is
+ * not known, and for every other change.
  */
 replaced: string | null, 
 /**
@@ -4069,7 +4549,11 @@ export type ProposalHeld = { code: string, arguments: Array<string>, };
 
 export type ProposalRenamed = { was: string, is: string, wasIdentifier: string | null, isIdentifier: string | null, };
 
-export type Proposing = { revision: number, id: string, answers: string | null, 
+export type Proposing = { revision: number, id: string, 
+/**
+ * The findings it answers.
+ */
+answers: Array<string>, 
 /**
  * How many commands it holds.
  */
@@ -4182,6 +4666,14 @@ reads: boolean,
  */
 files: boolean, 
 /**
+ * It may save the case and its review, in some session (SG7).
+ */
+saves: boolean, 
+/**
+ * It may read the files the case cites, in some session (#1025).
+ */
+citedFiles: boolean, 
+/**
  * It may read the user's pattern library, in some session: the user
  * included it when they allowed reading (TP15, #900).
  */
@@ -4225,10 +4717,15 @@ pickedUp: number,
  */
 last: number, 
 /**
- * The SACM id of the request's node the last `review_packet` or
- * filing named; null before one did.
+ * The SACM id of the last request node named by a packet, filing or file read.
  */
-node: string | null, };
+node: string | null, 
+/**
+ * How the last call indicated a cited file read for this node.
+ */
+reading: FileReading | null, };
+
+export type FileReading = "requested" | "reported";
 
 export type AgentFiled = { 
 /**
@@ -4290,7 +4787,7 @@ export type RequestKind = "review" | "challenge";
 
 export type Doubt = "rebutting" | "undercutting" | "undermining";
 
-export type ChallengeOutcome = "fixed" | "refuted" | "recorded";
+export type ChallengeOutcome = "fixed" | "refuted" | "recorded" | "noLongerApplies";
 
 export type ChallengeEnding = "fixed" | "refuted";
 

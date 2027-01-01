@@ -211,10 +211,12 @@ fn a_withdrawn_finding_is_kept_withdrawn_and_is_not_open() {
         code(review.amend_by(case(&document, &shown), "F1", problem("x"), None, 3.0)),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
+    // The person can still remove it (#1853).
+    assert!(review.clone().remove_in(&shown, "F1").is_ok());
     // The person does not reopen it, and a later review does not cite it:
     // each is told it is withdrawn, not that the person acted on it.
     assert_eq!(
-        code(review.reopen("F1")),
+        code(review.reopen_in(case(&document, &shown), "F1")),
         (FINDING_WITHDRAWN, vec!["F1".to_owned()])
     );
     assert_eq!(
@@ -272,10 +274,28 @@ fn once_the_person_acted_on_a_finding_it_is_not_amended_or_withdrawn() {
         .close(&document, copy.document(), 2.5)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     let mut session = af_session::Session::new(document.clone(), 1);
-    review
-        .accept(&proposal, &mut session, "en", None, Some("Bo"), 3.0)
+    // Accepted with F1 left open, it is as any open finding (#1929).
+    let mut left = review.clone();
+    left.accept(
+        &proposal,
+        &mut af_session::Session::new(document.clone(), 1),
+        "en",
+        None,
+        Some("Bo"),
+        3.0,
+    )
+    .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(left.findings()[0].status, Status::Open);
+    left.amend_by(case(&document, &shown), "F1", problem("x"), None, 4.0)
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-    assert_eq!(review.findings()[0].status, Status::Open);
+    assert_eq!(left.findings()[0].problem, "x");
+    left.withdraw_by("F1", 4.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    // Resolved by the accept, it is the person's.
+    let note = Some("Accepted.");
+    review
+        .accept(&proposal, &mut session, "en", note, Some("Bo"), 3.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert_eq!(
         code(review.amend_by(case(&document, &shown), "F1", problem("x"), None, 4.0)),
         (FINDING_ANSWERED, vec!["F1".to_owned(), proposal.clone()])
@@ -327,5 +347,83 @@ fn an_identifier_no_node_has_is_named_and_others_are_not() {
     assert_eq!(
         unknown_identifiers(&shown, &["G1.2 differs from G1. So does Sn15."]),
         vec!["G1.2".to_owned(), "Sn15".to_owned()]
+    );
+}
+
+/// #1753: withdrawn while the person's Resolve form was open, it is not
+/// resolved, nor a challenge resolved or recorded in the case.
+#[test]
+fn issue_1753_a_withdrawn_finding_is_neither_resolved_nor_recorded() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let withdrawn = (FINDING_WITHDRAWN, vec!["F1".to_owned()]);
+    let mut review = filed(&document, &shown);
+    if let Err(refusal) = review.withdraw_by("F1", 2.0) {
+        panic!("{refusal:?}");
+    }
+    assert_eq!(code(review.resolve("F1", None, None, 3.0)), withdrawn);
+    assert_eq!(review.findings()[0].status, Status::Withdrawn { at: 2.0 });
+
+    let mut review = Review::new();
+    let content = Content {
+        guidelines: vec!["SU.1".to_owned()],
+        problem: "It may not hold.".to_owned(),
+        repair: None,
+        doubt: Some(af_review::Doubt::Rebutting),
+    };
+    let client = Some("Claude Code");
+    if let Err(refusal) = review.file_by(case(&document, &shown), "G1", content, None, client, 1.0)
+    {
+        panic!("{refusal:?}");
+    }
+    if let Err(refusal) = review.withdraw_by("F1", 2.0) {
+        panic!("{refusal:?}");
+    }
+    for ending in [
+        af_review::challenge::Ending::Fixed,
+        af_review::challenge::Ending::Refuted,
+    ] {
+        assert_eq!(
+            code(review.resolve_challenge(&shown, "F1", ending, None, Some("Why."), 3.0)),
+            withdrawn
+        );
+    }
+    assert_eq!(code(review.recordable(&shown, "F1")), withdrawn);
+    assert_eq!(
+        code(review.refutable(&shown, "F1", Some("Why."))),
+        withdrawn
+    );
+    assert_eq!(review.findings()[0].status, Status::Withdrawn { at: 2.0 });
+}
+
+/// #1853: an agent's own finding given another guideline is of the role its
+/// node has now, as one a person edits is; given other words, of the one it
+/// was filed on.
+#[test]
+fn issue_1853_a_finding_amended_to_another_guideline_is_of_the_role_its_node_has_now() {
+    let document = parse();
+    let shown = view(&document, "en");
+    let mut review = filed(&document, &shown);
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let evidence = json.replace("\"role\":\"claim\"", "\"role\":\"evidence\"");
+    assert_ne!(evidence, json, "setup: {json}");
+    review.restore(
+        serde_json::from_str(&evidence).unwrap_or_else(|error| panic!("{error}")),
+        &document,
+    );
+    let at = case(&document, &shown);
+    let mut role = |amend: Amend| {
+        review
+            .amend_by(at, "F1", amend, None, 2.0)
+            .map(|finding| finding.filed_against.role.clone())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    assert_eq!(role(problem("Other words.")), "evidence");
+    assert_eq!(
+        role(Amend {
+            guidelines: Some(vec!["CL.1".to_owned()]),
+            ..Amend::default()
+        }),
+        "claim"
     );
 }

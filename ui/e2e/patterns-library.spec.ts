@@ -1,7 +1,7 @@
 // The Patterns tab (pattern templates plan, T6; TP9): the pattern library by
 // where each pattern comes from, the pattern shipped with the application
 // first; each with its name and version, and the one chosen with its
-// identifier, intent and what is wrong with it. In the browser the user adds
+// identifier, what is wrong with it, its intent, applicability and consequences. In the browser the user adds
 // pattern files, kept as copies in this browser until they remove them; two
 // patterns with one identifier and version and other content are marked. A
 // pattern opens from it, and Use pattern… builds from it on the Goal selected.
@@ -39,8 +39,8 @@ function variant(test: string, change: (text: string) => string): string {
 }
 
 /** A new case, its one Goal, G1. */
-async function newCase(page: Page): Promise<string> {
-  await page.goto('/');
+async function newCase(page: Page, address = '/'): Promise<string> {
+  await page.goto(address);
   await page.getByTestId('welcome').getByRole('button', { name: 'New case' }).click();
   await expect.poll(() => nodes(page), { timeout: wait(15_000) }).toBe(1);
   return (await hook(page)).diagram!.diagram.nodes[0]!.id;
@@ -82,6 +82,9 @@ test('the shipped pattern is listed and used on the Goal selected, as one undo s
   const properties = page.getByTestId('patterns-properties');
   await expect(properties).toContainText('argument-over-each-item');
   await expect(properties).toContainText('Argue that a claim holds for every item of a list, with one branch for each item.');
+  // When it can be used, and what it leaves open, before it is used (#1973).
+  await expect(properties).toContainText('A claim about every item of a set that one list names in full');
+  await expect(properties).toContainText('the claim that the list is complete is to be supported');
   await expect(page.getByTestId('patterns-problems')).toHaveCount(0);
   // Shipped, it stays.
   await expect(page.getByTestId('patterns-remove')).toHaveAttribute('aria-disabled', 'true');
@@ -105,6 +108,31 @@ test('the shipped pattern is listed and used on the Goal selected, as one undo s
   expect(texts.some((text) => text.includes('open_case is acceptably secure.'))).toBe(true);
   await page.keyboard.press('ControlOrMeta+z');
   await expect.poll(() => nodes(page)).toBe(1);
+});
+
+test('a further pattern an application ships is listed with its own, and is used and opened as they are', async ({ page }) => {
+  // src/testPatterns.ts, given at `?patterns=test`.
+  const name = 'Further pattern';
+  const goal = await newCase(page, '/?patterns=test');
+  await openPatterns(page);
+  await expect(list(page).getByRole('treeitem')).toHaveText(['Shipped with Assurance Forge', /^Argument over each item/, /^Further pattern\s*1\.0$/]);
+  await row(page, name).click();
+  await expect(page.getByTestId('patterns-remove')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByTestId('patterns-remove')).toHaveAccessibleDescription('Shipped with the application');
+
+  await select(page, goal);
+  await page.getByTestId('patterns-use').click();
+  await expect(dialog(page)).toHaveAccessibleName(`Use pattern ${name}`);
+  await dialog(page).getByLabel('{list}', { exact: true }).fill('the list');
+  await dialog(page).getByLabel('{property}', { exact: true }).fill('holds');
+  await dialog(page).getByTestId('use-pattern-list-G2').fill('a');
+  await page.getByTestId('use-pattern-apply').click();
+  await expect(status(page)).toContainText(`Pattern ${name} used.`);
+  await expect.poll(() => nodes(page)).toBe(5);
+
+  await page.getByTestId('patterns-open').click();
+  await page.getByRole('button', { name: 'Don’t save' }).click();
+  await expect(page.getByTestId('pattern-mode')).toHaveText('Pattern further-pattern 1.0');
 });
 
 test('Use pattern… says why it is unavailable: a Goal with support, a pattern open', async ({ page }) => {
@@ -177,6 +205,59 @@ test('files added are kept in this browser until removed, and what is no pattern
   await expect(row(page, 'Argument over each command')).toHaveCount(0);
 });
 
+test('a pattern write rolled back after the last request is reported and can be retried', async ({ page }) => {
+  await newCase(page);
+  await openPatterns(page);
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['put']>) {
+      const request = put.apply(this, args);
+      if (this.transaction.db.name === 'assurance-forge-patterns') {
+        IDBObjectStore.prototype.put = put;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  await addFiles(page, PATTERN);
+  await expect(page.getByTestId('patterns-refused')).toHaveText('This browser could not keep pattern-use.sacm.xmi.');
+  await expect(list(page).getByRole('treeitem')).toHaveCount(2);
+  await addFiles(page, PATTERN);
+  await expect(row(page, 'Argument over each command')).toBeVisible();
+});
+
+test('a pattern removal that rolls back is announced and can be retried', async ({ page }) => {
+  await newCase(page);
+  await openPatterns(page);
+  await addFiles(page, PATTERN);
+  const pattern = row(page, 'Argument over each command');
+  await pattern.click();
+  await page.evaluate(() => {
+    const remove = IDBObjectStore.prototype.delete;
+    IDBObjectStore.prototype.delete = function (this: IDBObjectStore, ...args: Parameters<IDBObjectStore['delete']>) {
+      const request = remove.apply(this, args);
+      if (this.transaction.db.name === 'assurance-forge-patterns') {
+        IDBObjectStore.prototype.delete = remove;
+        request.addEventListener('success', () => this.transaction.abort());
+      }
+      return request;
+    };
+  });
+  const button = page.getByTestId('patterns-remove');
+  const status = page.getByTestId('patterns-refused');
+  await button.click();
+  await expect(status).toHaveText('Could not remove pattern-use.sacm.xmi from the library. Try again.');
+  await expect(pattern).toBeVisible();
+  // An add refused meanwhile is said beside it, and does not take it away.
+  await addFiles(page, NOT_A_PATTERN);
+  await expect(status.locator('p')).toHaveText(['Could not remove pattern-use.sacm.xmi from the library. Try again.', 'sacm_example_core_argument.sacm.xmi is not a pattern file.']);
+  await button.click();
+  await expect(pattern).toHaveCount(0);
+  await expect(status).toHaveText('sacm_example_core_argument.sacm.xmi is not a pattern file.');
+  await addFiles(page, PATTERN);
+  await expect(status).toBeEmpty();
+});
+
 test('a pattern this browser cannot keep is said so, and nothing is listed', async ({ page }) => {
   // The library's own database refused, as a private window or blocked site data may.
   // On the prototype, not on `indexedDB` itself: WebKit drops a property set
@@ -212,6 +293,8 @@ test('one identifier and version with other content is marked, and what is wrong
   await expect(mark(SHIPPED).first()).toHaveAccessibleName('Same identifier and version as another pattern');
   await row(page, SHIPPED).first().click();
   await expect(page.getByTestId('patterns-clash')).toHaveText(`Same identifier and version, other content: ${SHIPPED} in Added in this browser.`);
+  // In sight in the low dock, whatever the length of the description.
+  await expect(page.getByTestId('patterns-clash')).toBeInViewport({ ratio: 1 });
   await list(page).getByRole('treeitem', { name: new RegExp(`^${SHIPPED}`) }).nth(1).click();
   await expect(page.getByTestId('patterns-clash')).toHaveText(`Same identifier and version, other content: ${SHIPPED} in Shipped with Assurance Forge.`);
 

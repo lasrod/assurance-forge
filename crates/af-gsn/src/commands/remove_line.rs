@@ -24,7 +24,11 @@ use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd};
 
 use super::multiplicity::{BallGone, ball_going, going_with_line};
 use super::named::unnamed;
-use super::{AddError, Line, Refusal, deletable, package_of, placeholder};
+use super::remove_acp::released;
+use super::{
+    AddError, DrawnEnds, Line, Refusal, deletable, joins_another_file, package_of, placeholder,
+    unlinked,
+};
 use crate::view::{self, EdgeKind, NodeKind, View, can_hold_placeholder};
 
 /// What removing a line would take with it.
@@ -40,6 +44,9 @@ pub struct LineRemoval {
     /// The ball of multiplicity or optionality on the line, which goes with
     /// it, with its label (W55).
     pub ball: Option<BallGone>,
+    /// The module references that would stand for a goal more: one made for
+    /// an ACP that goes with the line, which stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// What a line's removal made.
@@ -69,6 +76,7 @@ pub fn line_removal(
     match apply(&mut trial, &plan) {
         Ok(_) => Ok(LineRemoval {
             ball: ball_going(document, view, line.to),
+            references: released(document, view, &plan.acps),
             acps: plan.acps,
             descriptions: plan
                 .descriptions
@@ -304,7 +312,11 @@ impl Plan {
         let reasoning = relationship
             .reasoning()
             .map(ElementId::as_str)
-            .filter(|reasoning| is_strategy(reasoning));
+            // One its lines do not go to as its reasoning (E8) is no
+            // Strategy of it, though a line may go to it as its target.
+            .filter(|reasoning| {
+                is_strategy(reasoning) && !unlinked(view, line.relationship, reasoning)
+            });
         // F3: SACM 2.3 §11.13 gives an inference one target, so a Strategy
         // and its Goals cannot keep their place without the Goal above.
         let to_target = relationship
@@ -390,7 +402,15 @@ impl Plan {
             return Err(Refusal::Entangled);
         }
         // W19: its ACPs go with it and are listed; a metaClaim the diagram
-        // does not draw would go unseen.
+        // does not draw, as one of a claim in another file, would go unseen.
+        if !relationship.hrefs(ReferenceEnd::MetaClaim).is_empty() {
+            return Err(Refusal::Entangled);
+        }
+        // Nor is the source it has in another file (#1830), nor a reasoning
+        // none of its lines goes to.
+        if joins_another_file(relationship) || !DrawnEnds::of(view).whole(relationship) {
+            return Err(Refusal::Entangled);
+        }
         let mut acps: Vec<(String, String)> = Vec::new();
         for claim in relationship.meta_claims() {
             let drawn = view

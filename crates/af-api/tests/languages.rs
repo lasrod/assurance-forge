@@ -486,7 +486,7 @@ fn issue_1190_every_view_gives_the_language_of_each_text_it_shows() {
     let filed = core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands: Vec::new(),
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -672,7 +672,7 @@ fn issue_1190_a_rename_is_quoted_in_the_language_the_changes_before_it_leave() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -947,6 +947,15 @@ fn state(core: &mut Core) -> String {
 }
 
 fn propose(core: &mut Core, commands: serde_json::Value) -> Result<Answer, Refusal> {
+    proposed(core, commands, true)
+}
+
+/// Previews `commands`, or files them.
+fn proposed(
+    core: &mut Core,
+    commands: serde_json::Value,
+    preview: bool,
+) -> Result<Answer, Refusal> {
     let state = state(core);
     let commands = commands
         .as_array()
@@ -958,9 +967,9 @@ fn propose(core: &mut Core, commands: serde_json::Value) -> Result<Answer, Refus
     core.answer(
         Request::Propose(af_agent::ProposeRequest {
             commands,
-            answers: None,
+            answers: Vec::new(),
             state,
-            preview: Some(true),
+            preview: Some(preview),
             reviewer: None,
             after: None,
             new_pattern: None,
@@ -1475,7 +1484,7 @@ fn issue_1222_an_agents_use_builds_in_the_cases_own_languages() {
         let answer = core.answer(
             Request::Propose(af_agent::ProposeRequest {
                 commands,
-                answers: None,
+                answers: Vec::new(),
                 state,
                 preview: Some(false),
                 reviewer: None,
@@ -1600,11 +1609,13 @@ fn a_second_language_tagged_after_another_is_the_step_refused() {
         .replace("<value content", r#"<value lang="en" content"#)
         .replace("<name content", r#"<name lang="en" content"#);
     let mut core = opened(tagged.as_bytes(), "en");
-    propose(
+    propose(&mut core, serde_json::json!([tag("fr"), tag("de")])).expect_err("they change nothing");
+    let refusal = propose(
         &mut core,
         serde_json::json!([tag("fr"), tag("de"), write("de")]),
     )
-    .expect("the case has no second language yet");
+    .expect_err("the case has no second language still");
+    assert_eq!(refusal.arguments, ["3", "AF-EDIT-127", "de", "en"]);
     // One tag, and a text in it, is a proposal.
     let mut core = opened(UNTAGGED_CASE.as_bytes(), "en");
     propose(&mut core, serde_json::json!([tag("fr"), write("fr")])).expect("it is taken");
@@ -1647,4 +1658,357 @@ fn w42_a_category_is_named_in_the_language_asked() {
     applied(core.accept_proposal(&proposal, None, None, 2.0));
     let xmi = written(&mut core);
     assert!(xmi.contains(r#"<name lang="ja" content="範囲外""#), "{xmi}");
+}
+
+/// The core gives every text a proposal writes with its language, a new
+/// Goal's statement in both of the case's two; Element Properties has both,
+/// and what is drawn the one of the language read.
+#[test]
+fn issue_1776_a_proposal_gives_a_new_statement_in_every_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    let writes = |text: &str, language: &str| {
+        serde_json::json!({ "command": "setText", "element": "$g", "field": "Statement",
+            "text": text, "language": language })
+    };
+    let commands = serde_json::json!([
+        { "command": "add", "parent": null, "kind": "Goal", "package": null, "as": "g" },
+        writes("Braking is optional.", "en"),
+        writes("制動は必須である。", "ja"),
+    ]);
+    let state = state(&mut core);
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: commands
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|command| command.as_object().cloned())
+                .map(af_agent::ProposedCommand)
+                .collect(),
+            answers: Vec::new(),
+            state,
+            preview: Some(false),
+            reviewer: None,
+            after: None,
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    assert!(matches!(filed, Ok(Answer::Proposed(_))), "{filed:?}");
+    let proposal = core.review().expect("review").proposals.remove(0);
+    let written: Vec<_> = proposal.changes[1..]
+        .iter()
+        .map(|change| {
+            (
+                change.text_languages[0].as_deref(),
+                change.texts[0].as_str(),
+            )
+        })
+        .collect();
+    let both = [
+        (Some("en"), "Braking is optional."),
+        (Some("ja"), "制動は必須である。"),
+    ];
+    assert_eq!(written, both);
+    let made = &proposal.changes[0].created[0];
+    for change in &proposal.changes[1..] {
+        assert_eq!(change.command, "setText");
+        assert_eq!(change.field, Some(af_api::contract::TextField::Statement));
+        assert_eq!(&change.elements[0].id, made);
+    }
+    let shown = core.open_proposal(&proposal.id);
+    assert!(matches!(shown, EditResult::Shown { .. }), "{shown:?}");
+    let made = core
+        .element(&proposal.changes[0].created[0])
+        .expect("the goal");
+    assert_eq!(made.statement_texts, texts(&both, Some(0)));
+    assert_eq!(made.statement.as_deref(), Some(both[0].1));
+    // In the other language, the text shown is that language's (#1779).
+    core.read_in(JA);
+    let made = core
+        .element(&proposal.changes[0].created[0])
+        .expect("the goal");
+    assert_eq!(made.statement_texts, texts(&both, Some(1)));
+    assert_eq!(made.statement.as_deref(), Some(both[1].1));
+}
+
+/// What the open case holds as the name of its one element of kind `kind`:
+/// the tag, as it is written.
+fn name_tag(core: &mut Core, kind: &str) -> String {
+    let text = written(core);
+    let at = text
+        .find(kind)
+        .unwrap_or_else(|| panic!("no {kind}: {text}"));
+    let from = at + text[at..].find("<name").unwrap_or_default();
+    text[from..=from + text[from..].find('>').unwrap_or_default()].to_owned()
+}
+
+/// #1772, decided by the maintainer on 26 December 2026: a name the
+/// application gives by itself is in the interface's language, whose words
+/// it is, and is tagged so.
+#[test]
+fn issue_1772_a_package_named_by_the_interface_is_in_its_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_term(None, "用語集", "ODD", "", "en", &[]));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_category(None, "用語集", "Risk", Some("en")));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    let with_evidence = ENGLISH_CASE.replace(
+        "  </argumentPackage>",
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"/></argumentPackage>"#,
+    );
+    let mut core = opened(with_evidence.as_bytes(), JA);
+    applied(core.set_evidence_location("Sn1", None, "証拠", "a.pdf"));
+    assert_eq!(
+        name_tag(&mut core, "<artifactPackage"),
+        r#"<name lang="ja" content="証拠" />"#
+    );
+    let mut core = opened(with_evidence.as_bytes(), JA);
+    let version = af_api::contract::ArtifactField::Version;
+    applied(core.set_evidence_artifact("Sn1", None, "証拠", version, "2", None));
+    assert_eq!(
+        name_tag(&mut core, "<artifactPackage"),
+        r#"<name lang="ja" content="証拠" />"#
+    );
+    // A pattern's glossary, made for its first parameter (W79).
+    let mut core = Core::without_fonts(Style::default(), JA);
+    let made = core.new_pattern("Shell pattern", "主論証", "shell", "0.1");
+    assert!(matches!(made, OpenResult::Opened { .. }), "setup");
+    applied(core.declare_parameter("{item}", "", "用語集"));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="ja" content="用語集" />"#
+    );
+    // A new case's own name; a module's is its identifier, in no language.
+    let mut core = Core::without_fonts(Style::default(), JA);
+    let made = core.new_case("新しいアシュアランスケース", "主論証");
+    assert!(matches!(made, OpenResult::Opened { .. }), "setup");
+    assert_eq!(
+        name_tag(&mut core, "AssuranceCasePackage"),
+        r#"<name lang="ja" content="新しいアシュアランスケース" />"#
+    );
+    assert_eq!(
+        name_tag(&mut core, "<argumentPackage"),
+        r#"<name content="主論証" />"#
+    );
+    // In an English interface, English.
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    applied(core.add_term(None, "Glossary", "ODD", "", "en", &[]));
+    assert_eq!(
+        name_tag(&mut core, "<terminologyPackage"),
+        r#"<name lang="en" content="Glossary" />"#
+    );
+}
+
+/// #1772, decided by the maintainer on 27 December 2026 (LG4): the name of a
+/// package does not count when the case's second language is worked out, so an
+/// English case with a glossary made in the Japanese interface is still an
+/// English one. The file can be read in Japanese all the same.
+#[test]
+fn issue_1772_a_packages_name_makes_no_second_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), JA);
+    applied(core.add_term(None, "用語集", "ODD", "", "en", &[]));
+    let made = written(&mut core);
+    let read = |text: &str| {
+        let output = sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default());
+        output.expect("setup: read").document().clone()
+    };
+    let document = read(&made);
+    assert_eq!(af_terms::text::languages(&document), ["en", "ja"]);
+    assert_eq!(af_terms::text::own_languages(&document), ["en"]);
+    let two = af_terms::text::EditLanguages::of(&document, "en");
+    assert_eq!((two.second, two.others), (None, Vec::new()));
+    assert_eq!(
+        af_terms::text::EditLanguages::start(&document, JA, false),
+        "en"
+    );
+    // Nor among several: one German statement and one Japanese, and three
+    // packages named in Japanese.
+    let mut several = made;
+    for (from, to) in [
+        (
+            r#"<value lang="en" content="The system is safe" />"#,
+            r#"<value lang="en" content="The system is safe" /><value lang="de" content="Sicher" /><value lang="ja" content="安全" />"#,
+        ),
+        (
+            r#"<name lang="en" content="Case" />"#,
+            r#"<name lang="ja" content="事例" />"#,
+        ),
+        (
+            r#"<name lang="en" content="P" />"#,
+            r#"<name lang="ja" content="論証" />"#,
+        ),
+    ] {
+        assert_eq!(several.matches(from).count(), 1, "setup: {from}");
+        several = several.replace(from, to);
+    }
+    let document = read(&several);
+    assert_eq!(af_terms::text::own_languages(&document), ["en", "de", "ja"]);
+    let held = af_terms::text::held_second(&document, JA);
+    assert_eq!(held, Some(("ja".to_owned(), 1)));
+    // Read in English neither is preferred: one text each, and the first used.
+    let held = af_terms::text::held_second(&document, "en");
+    assert_eq!(held, Some(("de".to_owned(), 1)));
+}
+
+/// #1772, LG4: a proposal is filed on the same terms it is accepted on. A tag
+/// that lands on a package's name alone gives the case no second language, so
+/// a later step written in it is refused at filing, by its place.
+#[test]
+fn issue_1772_a_tag_on_a_packages_name_alone_lets_no_later_step_write_in_it() {
+    let tag = serde_json::json!({ "command": "tagUntagged", "language": JA });
+    let write = serde_json::json!({ "command": "setText", "element": "G1",
+        "field": "Statement", "text": "安全", "language": JA });
+    let module = ENGLISH_CASE.replace(r#"<name lang="en" content="P"/>"#, r#"<name content="P"/>"#);
+    assert_ne!(module, ENGLISH_CASE, "setup");
+    let mut core = opened(module.as_bytes(), "en");
+    let refusal = propose(&mut core, serde_json::json!([tag, write])).expect_err("refused");
+    assert_eq!(refusal.code, "AF-REVIEW-028", "{refusal:?}");
+    assert_eq!(refusal.arguments, ["2", "AF-EDIT-127", JA, "en"]);
+    // The tag alone is filed and accepted, and so are both where the tag
+    // lands on a text of the case's own.
+    let goal = ENGLISH_CASE.replace(
+        r#"<name lang="en" content="Safe"/>"#,
+        r#"<name content="Safe"/>"#,
+    );
+    assert_ne!(goal, ENGLISH_CASE, "setup");
+    for (case, steps) in [
+        (&module, serde_json::json!([tag])),
+        (&goal, serde_json::json!([tag, write])),
+    ] {
+        let mut core = opened(case.as_bytes(), "en");
+        proposed(&mut core, steps, false).expect("filed");
+        let filed = core.review().expect("review").proposals[0].id.clone();
+        applied(core.accept_proposal(&filed, None, None, 2.0));
+    }
+}
+
+/// #1772: the glossary an earlier step makes by another command,
+/// `addGlossary`, is there for a later one, which makes none, so the language
+/// it gives for its name is of nothing.
+#[test]
+fn issue_1772_a_package_another_command_made_is_there_for_a_later_step() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let steps = serde_json::json!([
+        { "command": "addGlossary", "name": "Terms", "language": "en" },
+        { "command": "addCategory", "package": null, "newPackageName": "Glossaire",
+          "newPackageLanguage": "fr", "name": "Risk", "language": "en" },
+    ]);
+    proposed(&mut core, steps, false).expect("filed");
+    let filed = core.review().expect("review").proposals[0].id.clone();
+    applied(core.accept_proposal(&filed, None, None, 2.0));
+    let text = written(&mut core);
+    assert_eq!(text.matches("<terminologyPackage").count(), 1, "{text}");
+    assert!(!text.contains("Glossaire"), "{text}");
+}
+
+/// #1772: a step that cannot be made is the one blamed, and none after it.
+#[test]
+fn issue_1772_a_step_that_fails_is_blamed_before_a_later_ones_language() {
+    let mut core = opened(ENGLISH_CASE.as_bytes(), "en");
+    let steps = serde_json::json!([
+        { "command": "addGlossary", "name": " ", "language": "en" },
+        { "command": "addCategory", "package": null, "newPackageName": "Glossaire",
+          "newPackageLanguage": "fr", "name": "Risk", "language": "en" },
+    ]);
+    let refusal = propose(&mut core, steps).expect_err("refused");
+    assert_eq!(
+        refusal.arguments.first().map(String::as_str),
+        Some("1"),
+        "{refusal:?}"
+    );
+}
+
+/// W45, W53: the evidence package a pattern brings is its copy's (TP14), so
+/// evidence of the case's own goes in a package of the case's own: one made,
+/// named and in the language given, then that one again. By hand and in a
+/// proposal, a location and a version alike.
+#[test]
+fn w45_w53_a_patterns_evidence_package_is_not_the_cases() {
+    let pattern = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/pattern-use.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .expect("setup");
+    let holding = pattern.replace(
+        "</sacm:AssuranceCasePackage>",
+        r#"<artifactPackage xmi:id="ap_pattern"><name content="Pattern evidence"/></artifactPackage></sacm:AssuranceCasePackage>"#,
+    );
+    assert_ne!(holding, pattern, "setup");
+    let case = ENGLISH_CASE.replace(
+        "  </argumentPackage>",
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"/><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="G1"/></argumentPackage>"#,
+    );
+    let use_it = serde_json::json!({
+        "command": "usePattern", "pattern": holding, "goal": null, "package": null,
+        "values": [{ "token": "{list}", "value": "the table" }],
+        "balls": [
+            { "ball": "optional", "element": "A1", "included": true },
+            { "ball": "many", "element": "G2",
+              "instances": [[{ "token": "{command}", "value": "open_case" }]] }
+        ],
+        "takeStatement": false, "language": "en",
+    });
+    let location = serde_json::json!({ "command": "setEvidenceLocation", "evidence": "Sn1",
+        "resource": null, "newPackageName": "Evidence", "text": "a.pdf", "language": "en" });
+    let version = serde_json::json!({ "command": "setEvidenceArtifact", "evidence": "Sn1",
+        "artifact": null, "newPackageName": "Evidence", "field": "Version", "text": "2" });
+    let accepted = |steps: serde_json::Value| {
+        let mut core = opened(case.as_bytes(), "en");
+        proposed(&mut core, steps, false).expect("filed");
+        let filed = core.review().expect("review").proposals[0].id.clone();
+        applied(core.accept_proposal(&filed, None, None, 2.0));
+        core
+    };
+    // The packages of evidence, each by its name and what it holds.
+    let packages = |core: &mut Core| -> Vec<(String, usize)> {
+        let text = written(core);
+        let output = sacm::xmi::read(text.as_bytes(), &sacm::xmi::ReadOptions::default());
+        let output = output.expect("setup: read");
+        let mut found: Vec<_> = output
+            .document()
+            .elements()
+            .filter(|element| element.kind() == sacm::model::ElementKind::ArtifactPackage)
+            .map(|package| {
+                let name = package.name().map(|name| name.content().map(str::to_owned));
+                let held = package.children().filter(|child| {
+                    matches!(
+                        child.kind(),
+                        sacm::model::ElementKind::Resource | sacm::model::ElementKind::Artifact
+                    )
+                });
+                (name.flatten().unwrap_or_default(), held.count())
+            })
+            .collect();
+        found.sort();
+        found
+    };
+    let expected = |held: usize| {
+        vec![
+            ("Evidence".to_owned(), held),
+            ("Pattern evidence".to_owned(), 0),
+        ]
+    };
+    for step in [&location, &version] {
+        let mut core = accepted(serde_json::json!([use_it, step]));
+        assert_eq!(packages(&mut core), expected(1), "{step}");
+    }
+    let field = af_api::contract::ArtifactField::Version;
+    let mut core = accepted(serde_json::json!([use_it]));
+    applied(core.set_evidence_location("Sn1", None, "Evidence", "a.pdf"));
+    assert_eq!(packages(&mut core), expected(1));
+    applied(core.set_evidence_artifact("Sn2", None, "Other", field, "2", None));
+    assert_eq!(packages(&mut core), expected(2));
+    let mut core = accepted(serde_json::json!([use_it]));
+    applied(core.set_evidence_artifact("Sn1", None, "Evidence", field, "2", None));
+    applied(core.set_evidence_location("Sn2", None, "Other", "b.pdf"));
+    assert_eq!(packages(&mut core), expected(2));
 }

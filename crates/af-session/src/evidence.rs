@@ -26,7 +26,9 @@ pub fn relinked(
     use sacm::edit::SetReferences;
     use sacm::model::{Href, ReferenceEnd};
     let to = |href: &Href| -> Option<Result<Href, String>> {
-        let relinked = documents.iter().find(|each| each.from == href.document())?;
+        let relinked = documents
+            .iter()
+            .find(|each| each.from == href.document() && each.from != each.to)?;
         // The type, if any, before the URI reference, as written.
         let typed = &href.as_str()[..href.as_str().len() - href.uri().len()];
         Some(
@@ -87,6 +89,7 @@ impl Session {
             evidence: evidence.to_owned(),
             resource: place.resource.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             text: text.to_owned(),
             language: language.to_owned(),
         };
@@ -129,6 +132,7 @@ impl Session {
             evidence: evidence.to_owned(),
             artifact: place.artifact.map(str::to_owned),
             new_package_name: place.new_package_name.to_owned(),
+            new_package_language: place.new_package_language.map(str::to_owned),
             field,
             text: text.to_owned(),
             language: language.map(str::to_owned),
@@ -241,38 +245,73 @@ impl Session {
     }
 
     /// Rewrites each `href` of the document whose document part is one of
-    /// `documents`' `from` to name its `to`, in every end that holds one, as
-    /// one command undo takes back (module files plan SF8): what a save to
-    /// another folder made, so that each still names the same file. `None`
-    /// when none was rewritten: nothing is recorded.
+    /// `documents`' `from` to name its `to`, in every end that holds one
+    /// (module files plan SF8): what a save to another folder made, so that
+    /// each still names the same file. It is recorded, at a revision of its
+    /// own, but is no step undo takes back (#1765): the same is done to every
+    /// document undo and redo return to, so that each names its files from
+    /// the folder the case is in now, and the state keeps its name. `None`
+    /// when the document had none to rewrite: nothing is recorded.
+    ///
+    /// `follows` says whether every relative `href` of a document undo or
+    /// redo returns to is one `documents` tells the new name of. A document
+    /// it is not true of, or that libSACM refuses to change, would come back
+    /// naming another file or none: it is forgotten, with those only reached
+    /// through it.
     ///
     /// # Errors
     ///
-    /// libSACM's refusal, as text; the document and the revision are then
-    /// unchanged.
-    pub fn relink(&mut self, documents: &[Relinked]) -> Result<Option<ChangeRecord>, String> {
+    /// libSACM's refusal, as text; the document, its history and the
+    /// revision are then unchanged.
+    pub fn relink(
+        &mut self,
+        documents: &[Relinked],
+        follows: impl Fn(&Document) -> bool,
+    ) -> Result<Option<ChangeRecord>, String> {
         let before = self.document.clone();
         let mutation = match relinked(&mut self.document, documents) {
-            Ok(Some(mutation)) => mutation,
-            Ok(None) => return Ok(None),
+            Ok(mutation) => mutation,
             Err(error) => {
                 self.document = before;
                 return Err(error);
             }
+        };
+        let kept =
+            |document: &mut Document| follows(document) && relinked(document, documents).is_ok();
+        // From the step next undone, or redone, to the one furthest off.
+        if let Some(at) = self
+            .undo
+            .iter_mut()
+            .rposition(|step| !kept(&mut step.before))
+        {
+            // The state before the oldest step left is the one it made.
+            if let Some(last) = self.undo.drain(..=at).next_back() {
+                self.base = last.record.revision;
+            }
+        }
+        if let Some(at) = self
+            .redo
+            .iter_mut()
+            .rposition(|step| !kept(&mut step.before))
+        {
+            self.redo.drain(..=at);
+        }
+        let Some(mutation) = mutation else {
+            return Ok(None);
         };
         let ids = |list: &[sacm::model::ElementId]| {
             list.iter()
                 .map(|id| id.as_str().to_owned())
                 .collect::<Vec<_>>()
         };
-        let record = self.record(
+        let documents = documents.iter().filter(|each| each.from != each.to);
+        Ok(Some(self.record(
             Command::Relink {
-                documents: documents.to_vec(),
+                documents: documents.cloned().collect(),
             },
             Vec::new(),
             ids(mutation.changed_ids()),
             Vec::new(),
-        );
-        Ok(Some(self.step(before, record)))
+        )))
     }
 }

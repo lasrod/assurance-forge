@@ -21,6 +21,951 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-30
+
+### Upgrading
+
+- **Cases and reviews from 0.9.0 open as they are**, except a case of more than
+  200,000 lines between its elements and assurance claim points, or one whose
+  very long texts or ids would be repeated very many times. No ordinary case is
+  near either. The files a case cites are held to the same limits together. A
+  case you bring past them by hand is saved, but does not open again (#1681).
+- An away element that goes through more than 100 interfaces, one after another,
+  is drawn neutral, with a problem that says so (#1681).
+- 0.9.0 opens the cases and reviews this release saves. It shows a review pass
+  made with the newer guidelines as out of date (#1179).
+
+### Added
+
+- **A goal that may say what is required is pointed out.** A goal or a
+  counter goal whose text says "shall", "must", "is required to" or "needs to"
+  is listed under Problems as a candidate for CL.1: a goal states what holds.
+  A requirement quoted inside a longer text is not counted. It is information
+  for a reviewer, not an error (#1179).
+
+- The Assurance Forge plugin includes a build skill that proposes small
+  changes to a case for you to accept. The generated marketplace also
+  includes a local extension for Gemini CLI. (#1321)
+
+- **Add a term as context from the Glossary tab.** Select a goal or
+  strategy, then choose a term. You can now add it even when the
+  statement does not mention it. (#1328)
+
+- **Show an assurance claim point from its line.** On the diagram, press
+  Alt+↑ to select the line above a node, then Shift+F10 and choose
+  **Show ACP1** (with the label on your line). This opens the description
+  or confidence argument you would see by clicking the square (#1885).
+
+- Before sharing your screen, choose **View ▸ Hide recent files** to hide
+  the list on the start page and in **File ▸ Open Recent**. Turn it off
+  to see your files again, including copies kept in the browser. (#1899)
+
+### Changed
+
+- **Reviews follow SCCG 0.17.0.** A goal supported directly by other goals
+  is now itself asked whether the step from them to it is explained (AR.2),
+  in the structure pass; until now only a strategy was. A split that can be
+  read from the goals themselves needs no strategy. A structure pass
+  marked as having found nothing under SCCG 0.15.0 or earlier is shown as out
+  of date (#1179).
+
+- In the browser, the Agents dialog shows how to enable pairing and
+  how to avoid running two servers when installing the Claude Desktop
+  bundle. After you close the dialog, the status bar keeps the latest
+  Copy result even if an earlier request finishes later. (#1465)
+
+- **Tall dialogs keep their title and buttons in view.** In a dialog taller
+  than the window, only the text between them scrolls.
+- **A corrected search in the finding dialog stays with its results.** The list
+  no longer jumps to the guideline already chosen.
+
+- **The status bar says when an agent starts a review or challenge.**
+  It shows the node the agent is on, or reading a file for, and how long
+  ago the last activity was. A long pause no longer shows a warning
+  (#1858).
+
+- **Reviews in the application now ask agents to propose fixes by
+  default.** Look under each finding for a proposed change or what the
+  reviewer still needs. Ask for “findings only” to skip proposals.
+  Challenges and reviews on a file stay findings-only (#1860).
+
+- **Long names in lists have the whole row.** What kind of thing it is goes
+  under the name where the two do not fit side by side (#1908).
+- **VoiceOver in Safari reads the rows of trees and tables.** It said some of
+  them without their name or their cells (#1908).
+
+### Fixed
+
+- **The macOS icon is no longer coloured noise at small sizes.** On a display
+  that is not Retina, Finder drew the application's 16 and 32 px icons as
+  noise. They are now stored the way macOS reads them (#1112).
+
+- The status bar counts every error and warning hidden by the Problems
+  filters, including those on glossary entries and elements outside
+  the current diagram. (#1329)
+
+- The evidence pilot now checks that the case and its accepted baseline
+  agree on the release and the inputs each report covers. If they differ,
+  `cargo xtask assurance` names the mismatch before writing a change file.
+  (#1503)
+
+- After Undo in an open proposal, a dependent edit can no longer follow
+  a goal’s reused id to its replacement. Make again also protects a
+  further description whose text changed since the proposal was made.
+  (#1782)
+
+- **Forge rejects a review snapshot of its own SCCG release that counts
+  items omitted from a single-valued field.** The evaluation and nightly checks also reject
+  incomplete or duplicate assessments, and the evaluation checks the
+  packet digest of every completed contract 5 pass (#1835).
+
+- **The Markdown export of a review counts what holds now.** A guideline
+  assessed before its element changed is no longer counted as assessed or as
+  one that could not be judged; it is still listed, marked "changed since"
+  (#1840).
+
+- **Desktop exports can no longer overwrite the open case's review
+  report.** When you first save a case dropped into the window, Forge
+  also checks relative links from the folder you choose so that the
+  save cannot overwrite a file the case cites (#1843).
+
+- **An agent that gives back a packet reference with a field left out is told
+  so.** The refusal names the field and says to copy the reference whole.
+  Before, it said only that `packet` was wrong, and an agent could send the
+  same again until what it had found was lost (#1849).
+
+- **The switch between Overview and Diagram is drawn whole.** Its first corner
+  was cut by the rounded edge of the diagram's panel (#1850).
+
+- **A review no longer says what does not hold after a finding is reopened,
+  confirmed or removed.** Reopening a finding takes back "nothing found" from
+  the pass its guideline is in now, also when SCCG has moved the guideline
+  since. **Still applies** is refused for a finding filed when the element was
+  of another kind, until it cites another guideline. A challenge recorded in
+  the case is not removed while its counter goal is there (#1853).
+
+- **Undo and Redo keep the review and the case together.** Undoing a counter
+  goal opens its challenge again, and now also takes back "nothing found" from
+  the pass the challenge is in; the status bar says so. A counter goal that
+  Undo or Redo brings back brings the finding it was recorded from, if that
+  was removed meanwhile (#1854).
+
+- **Saving a case on the desktop cannot overwrite its review report.**
+  Save As to the same case under another spelling of the path also keeps
+  the report you chose (#1871).
+
+- **Review evaluation checks every guideline for reviewers with `assess`.**
+  A single finding no longer completes an entire pass. Judging stops on
+  damaged records, and the nightly check rejects empty passes (#1872).
+
+- The browser reports when it could not clear recent files or add or
+  remove a library pattern. Opening a recent file whose copy is missing
+  removes the stale entry. Reopening a copy no longer restores a file
+  cleared or replaced in another tab while it opens. (#1878)
+
+- An out-of-range date no longer stops the start page from showing
+  recent files or prevents exporting findings. The unavailable date
+  is marked in the interface language. (#1880)
+
+- **Keys used to convert Japanese text stay with the input method.** While
+  entering a claim, Escape could discard the draft and F10 could move the
+  focus to the menu bar. A conversion key could also apply or save the text
+  before it was ready (#1882).
+
+- **Assurance Forge Connect reports the latest setup action.** A slow copy
+  could hide a later failure to open an editor. Switching clients now clears
+  the previous client's copy confirmation (#1884).
+
+- Cancelling a file open returns keyboard focus to **Open a file…** when
+  there is no previous welcome action. On the startup error page, a late
+  clipboard refusal no longer moves focus away from the next control or
+  replaces a newer copy result (#1888).
+
+- **Open a case by dropping it on the menu bar or status bar.** The
+  application used to ignore these drops. If you have unsaved changes,
+  it asks before opening the file. (#1890)
+
+- **Tell unnamed reports apart in the Overview.** What changed now shows
+  the report ID and the evidence items that cite it. After you decide,
+  the status bar identifies the same report. (#1892)
+
+- **The node menu stops offering an old evidence address after an edit.**
+  While the Evidence tab catches up, the menu keeps the addresses in the
+  node’s current text. It adds the new location when it arrives. (#1893)
+
+- **The keyboard stays on the diagram after a GSN import.** When a case
+  took longer to draw, the import dialog could close without giving the
+  keyboard back to the diagram (#1896).
+
+- **The zoom buttons explain when you reach the limit.** At 10% or 400%,
+  the button that would take you past the limit stays in reach of the
+  keyboard and tells you why you cannot zoom further (#1897).
+
+- **Save As… no longer replaces a file made while you save.** Where the name you
+  chose was free, and another program makes a file there before the save is
+  written, that file stays, and the save says it has changed. The same goes for
+  Save Review As… in the desktop application (#1901).
+- **A crash after an agent's save no longer brings back older work.** When the
+  case was saved and its review could not be, a new recovery copy is kept at
+  once, with the case as saved and every finding (#1901).
+- **A case opened through a link into another folder now says so.** Its
+  references to other files are read from the link's folder and may lead to the
+  wrong ones. The desktop application tells you as the case opens (#1901).
+
+### Security
+
+- **A case of a shape known to exhaust memory is no longer opened.** A file with more than
+  200,000 lines between its elements, or whose diagram and lists would repeat
+  long texts or ids too many times, is refused with a message that says so. Before,
+  such a file kept the desktop application busy for a minute or more with
+  gigabytes of memory, and could not be opened in a browser. Patterns and
+  linked files are held to the same (GHSA-32q3-jhfh-cvgx, #1681).
+- **Cancel is heard in cases with very many defeated lines or claim points on
+  very long lines**, and they are drawn much faster (#1681).
+
+## [0.9.0] - 2026-12-27
+
+### Upgrading
+
+- A glossary or an evidence package that already has a Japanese name marked as
+  English keeps it as it is (#1772).
+
+- **Cases and reviews from 0.8.0 open as they are.** The other way, 0.8.0 does
+  not open a review file with an agent's review made in this release, and does
+  not offer a recovery copy this release wrote (#1788, #1834).
+
+### Added
+
+- **A review whose passes saw different data says so.** When something around
+  an element changes between an agent's passes on it, such as the claim beside
+  it, the Checked view and the Markdown export say that its passes were judged
+  on different data, and which passes each set of data was for. Every result
+  still counts. (#1834)
+
+### Changed
+
+- **Move to Module… asks before it leaves away elements citing what is not
+  public.** When the node goes into a module whose interface does not publish
+  it, the dialog names the away elements that cite it, and moves it once you
+  confirm (#1771).
+
+- **Names that Assurance Forge gives by itself are in the interface's
+  language.** In the Japanese interface, a new case and the first glossary or
+  evidence package get their Japanese name marked as Japanese, not as English
+  (#1772).
+- **A name of a module, a glossary or the case no longer decides the case's
+  second language**: an English case with a Japanese glossary name stays an
+  English case (#1772).
+
+- **A copy of unsaved changes that this version cannot read can be discarded.**
+  The application asks whether to keep it or discard it, and deletes it only
+  when you choose Discard. Before, it said that the copy was set aside, and you
+  had to delete it by hand (#1783).
+
+- Reviews use SCCG 0.15.0. A claim's packet shows the claims beside it, so a
+  case that one of them covers is not reported as a gap. Evidence packets show
+  which claims the evidence supports and what else supports them, justification
+  packets distinguish the sources of support, and challenges include inherited
+  context. Saved agent reviews list package availability separately from the
+  reasons a reviewer could not judge. (#1788)
+- A review packet too large for one answer is no longer sent whole to an agent,
+  which might be shown only part of it: the agent is told to read it one pass at
+  a time. (#1788)
+
+### Fixed
+
+- **Agents (MCP) turned off asks nothing more.** A request that was on its
+  way as you turned it off no longer leaves a question behind (#1737).
+- **A pairing that gets no answer says so.** Where another program holds the
+  port and says nothing, the browser's dialog tells you after a minute that
+  nothing has answered, instead of waiting for ever (#1737).
+
+- **A recovery copy that cannot be read or moved no longer turns recovery
+  off.** The status says that it was left where it is, and the changes made
+  since are kept as soon as it can be moved (#1748).
+- **Save As says when it cannot rewrite the references to other files**
+  because the system does not tell what the new folder is. Nothing is
+  written then (#1748).
+- **Discarding a recovery copy after Save As over another file no longer
+  removes that other file's own copy** (#1748).
+
+- **The text size chosen last is the one shown**, also when it is changed to
+  and fro quickly in a large case (#1748).
+
+- **Five faults of challenges and findings** (#1753):
+  - A challenge is open again when the proposal that answered it is undone and
+    opened again.
+  - A challenge recorded in the case is not opened again while its counter goal
+    is there; before, recording it once more added a second counter goal.
+  - A finding its agent withdrew while its Resolve form was open is no longer
+    resolved or recorded.
+  - A new report never shows the decision made on one that was removed.
+  - What is said when a review is opened counts the elements challenged with
+    nothing found.
+
+- **Rejecting a proposal while the ones built on it are being checked** no longer
+  mixes up their elements: they are checked first, as before an accept (#1754).
+
+- **A reference to a module that holds other modules stands for what that
+  module's own interface publishes.** Goals that only the interface of a
+  module inside it publishes are no longer counted, so a claim no longer
+  seems to reach evidence through a goal the module does not publish (#1755).
+- **An away element that cites what a linked file's interface does not
+  publish is reported** (AF-GSN-016), as one of the case's own modules is
+  (#1755).
+
+- **What a module publishes is no longer mixed with what a module inside it
+  publishes.** Where a module or one around it has an interface, a reference to
+  the module stands only for the goals one of those publishes. An away element
+  that cites from outside, not through an interface, what only an inner module
+  publishes is reported and no longer offered: promote the element in the outer
+  module first. Ending a promotion names the away elements it leaves so
+  (#1755).
+
+- **GSN Metamodel files:** an away goal shows the undeveloped mark, or the
+  mark of support by contract, of the goal it cites; a cited line carries no
+  assurance claim point and says nothing about what it reaches; and the
+  import refuses a context, choice or away context with two names instead of
+  keeping one of them (#1756).
+- An artifact whose only challenge cannot be drawn is no longer drawn as a
+  Solution, but as an element of unknown kind (#1756).
+
+- **An edit no longer closes a circle of support through another module**, by
+  an away element or a module reference further down the branch: a move, a
+  connection, or an away element or module reference added is refused, and the
+  dialogs say which modules and joins would close one (#1757, #1771).
+- **Moving an away goal or a module reference that is joined to nothing asks
+  whether it is support or context**, as Connect does. The away goal was
+  always made support, and the module reference was refused (#1757).
+- Removing an element or a line is refused where it would take an assurance
+  claim point naming a goal in another file, which the diagram does not show
+  (#1757).
+- An assurance claim point whose goal rests, through another module, on the
+  line it is about is refused, and AF-GSN-035 reports one a file holds (#1757).
+- Changing a text's language to one it already has never leaves two texts of
+  one language, and removing the last alternative of a choice in a pattern
+  keeps the choice and its bound (#1757).
+
+- Removing an element is refused where a relationship the diagram does not
+  draw would go with it: it was deleted, and nothing said so (#1757).
+
+- **A linked file that is a named pipe no longer makes the application
+  wait for ever** on macOS and Linux. It is refused as a file that cannot be
+  read (#1760).
+
+- **Questions of an agent that is gone.** When an agent's session ends, a
+  question it left waiting goes away by itself, and a client that starts
+  again and again can no longer pile them up (#1761).
+- **Not now stays when agents are turned off and on.** A Not now and the
+  count of an agent's findings last until the case is closed or opened
+  again, as the question says; what you allowed for the case still goes, and Always for
+  this client stays until you withdraw it (#1761).
+
+- **Connecting an AI tool shows no key of an address.** Of a server that has an
+  address the host is shown and the rest is named, its arguments too, as they
+  can hold a key. The arguments of a server that is a program are still shown.
+  An entry with an address is never taken for Assurance Forge's own, and its
+  arguments are not carried over when it is replaced (#1764).
+- **Connect does what you confirmed, or nothing.** It is refused when another
+  settings file than the one you were shown is in use by then, or when the
+  tool's own bundle or plugin was switched on or off, so that the entry would be
+  replaced where you confirmed its removal, or the other way round (#1764).
+- **Copies of a tool's settings.** On macOS and Linux you alone can read them.
+  Two made at the same moment no longer share a file. One that was not needed,
+  or could not be written whole, is deleted, and where it cannot be you are told
+  where it is, as it may hold keys (#1764).
+- **Claude Code's own command that does not end.** Connect no longer waits for
+  it without limit, and says that it may still be running (#1764).
+
+- **Undo after Save As to another folder keeps the links to other files
+  working.** It takes back your last edit, as you would expect, and the links
+  go on naming the same files from the new folder. Before, it brought back the
+  links as they were in the old folder, and the next save wrote them. Undo
+  goes no further back than to an earlier version of the case with a link that
+  cannot be written from the new folder, for example because its file is gone
+  or you saved the case over it (#1765).
+
+- **A finding is kept against a crash at once.** One made while the diagram
+  waited for its Japanese font was in no recovery copy until something else
+  changed. A copy whose keeping fails is now tried again, and said when that
+  fails too, however steadily you work (#1767).
+- **Ctrl+S from a field whose text is refused saves nothing**, also in the
+  browser with linked files, where the earlier text could be saved and said
+  to be saved, and just after a file has opened (#1767).
+- **A saved case is not called unsaved** after a change of language whose
+  font came late (#1767).
+
+- **Adding another description no longer takes the cursor out of the one
+  before**, nor applies it half typed (#1769).
+- **A new description you remove at once is not added all the same**, nor is
+  one whose text you clear at once (#1769).
+- **Mark as another language takes the name you typed last**, also when you
+  typed it just after choosing the command (#1769).
+- **A text you undo before it is drawn no longer stays in its field.** It
+  could with the first Japanese text in the browser (#1769).
+- **Element Properties and the Glossary tab stay where you are working** when
+  the answer to a removal, an added category or a change of language comes
+  after you have gone on to another term or field (#1769).
+- **A covered item whose version is not known says so** in place of an empty
+  field (#1769).
+
+- **A placeholder in the description of a line is asked for** when a pattern
+  is used, and one left unfilled there is a warning, as in a node. A line above
+  a list is made once for all its instances, so a placeholder that each
+  instance fills differently stays in it, with that warning (#1770).
+- **The notes and tags on a pattern's lines are built with them** when it is
+  used or instantiated, where they were lost without a word: the record that
+  lets a line's defeat be cleared is one. A participant description and a
+  constraint stay with the pattern, as a node's do (#1770).
+- **A pattern is refused when a line of it holds a text a use cannot build**:
+  one that names another element, or a placeholder that would stay in the case
+  with no warning to say so. The dialog names the line (#1770).
+- **Two identical lines in a list keep their own answers** in Use pattern…
+  when one of them is removed (#1770).
+- **Use pattern… says so when it could not work out what a pattern asks**,
+  where a click could do nothing before (#1770).
+- Two patterns that differ only in how their parts are nested, or in the
+  glossary term a name is, are no longer taken for the same pattern (#1770).
+- **Removing a pattern with several top goals is refused** while a goal of the
+  case names one of them. Its links were cleared before (#1770).
+- **An alternative that is chosen and then left out no longer counts** towards
+  the number a choice asks for, so a pattern asking for two of three is not
+  built with one (#1770).
+
+- **Files from other tools keep what they hold.** Adding or linking an
+  assurance claim point keeps a claim the line names in another file, and a
+  confidence module that holds an element of another file, or content
+  Assurance Forge does not read, is no longer deleted with its assurance
+  claim point (#1771).
+- **Making a module's first element public names the module references whose
+  goals it changes**, beside the away elements reported (#1771).
+- A context line that takes the place of a wrong support line keeps that
+  line's name, and the repair is refused when that would lose or change the
+  name of either. A confidence argument's module needs a name no other module
+  has. A line with premises in two modules goes with the last of its ends to
+  leave. The contract table no longer counts a solution of the contract
+  module's own as evidence (#1771).
+
+- **A contract cites the module you chose.** When a module and one around it
+  both publish an element, an away element added in a contract module goes
+  through the interface of the module it was chosen in, where the first one
+  was always taken. An agent names it with `module` (#1771).
+- **A contract is read by its own participants.** The contract table names the
+  module an element was cited through, a participant named by its module lends
+  only what that module's own interface publishes, and a reference to a contract
+  does not stand for a goal of the contract's own (#1771).
+
+- **Change impact no longer leaves out a goal above a Strategy** when an away
+  goal in the Strategy's context rests on the changed report, or the answer to
+  a challenge of the Strategy does. Evidence whose challenge was
+  answered is also no longer listed as a repeat of the answer's evidence
+  (#1772).
+- **The version a report was made for is kept.** Where another report is
+  recorded as covering an artifact at its version, giving, changing or
+  clearing that version is refused, as it would change what the other report examined (#1772).
+- **An input that another tool added something to is no longer deleted** when
+  the last report stops covering it (#1772).
+- **A text whose glossary term is missing from the file is no longer replaced**
+  when another text is moved to its language (#1772).
+- **A text shown from `en-GB` or another regional tag is the one edited** when
+  an empty text tagged `en` is beside it: clearing it, typing over it and
+  moving another text to English no longer leave it hidden (#1772).
+- **Evidence whose citation of one file is written twice takes a new
+  location** without being asked which file is meant (#1772).
+- **A term, category or glossary whose name is a glossary term shows that
+  name**, and counter-evidence far down a long chain of challenges is listed
+  with its claim (#1772).
+- **A document number that only a pattern's copy names is listed** among the
+  acronyms the glossary does not define (#1772).
+
+- **Evidence can be given a location, a version or a date after a pattern
+  that brings its own evidence package is used.** It was refused when the case
+  had no evidence package of its own; one is now made for the case (#1772).
+
+- **A split export says where a counter goal's argument is.** A counter goal
+  that challenges two of the diagrams is whole with what it challenges first,
+  and repeated in the other with the mark that names the diagram its argument is
+  in. Before, it could look undeveloped there, as could a goal it challenges
+  (#1773).
+- **The website kit keeps what the reader chose** when the page changes an
+  attribute of the diagram: the node selected by a link, the place moved to,
+  the rows collapsed and the details closed. `view` and `selected` set together
+  work in either order (#1773).
+- **The website kit leaves the page's own alone**: its titles are never
+  headings, and the page's state of its history stays when a node is selected
+  (#1773).
+- **Pressing a term again closes its definition** in an exported page (#1773).
+
+- **Closing the browser's tab asks about what you are still typing**, in a
+  case that is otherwise saved (#1775).
+- **The file or pattern asked for last is the one that opens**, when the one
+  before it was slow to be read. Use Pattern keeps the goal it was asked on
+  (#1775).
+- **A preview still waiting for its font holds up nothing in the next file**,
+  and the element of a proposal being previewed is brought into view once it
+  is drawn (#1775).
+- **A finding, or an element marked as looked at, is taken after the edits
+  made just before it** (#1775).
+- **A text that could not be applied is no longer lost without a question**
+  when another file is opened, or the file or window is closed. **Go back**
+  returns to its field, with the text and why it was refused. A refused text
+  on one line, such as a glossary term's, now also stays in its field (#1775).
+
+- **The changes of a proposal say more exactly what they do.** A later change
+  names a node the proposal adds by the line that adds it. A new element's name
+  and statement are marked as such. A text with nothing visible in it is no
+  longer quoted as an empty line, and a new pattern's name stays on one line.
+  Removing the label of a choice says that every language of it goes, and how
+  many alternatives must be supported (#1779)
+
+- **What was said of an undone goal is not said of the next one.** When the
+  next goal got the internal id of the one undone, as a Strategy's first goal
+  does, a proposal or a finding on the undone goal was taken to be on the new
+  one. The proposal is now outdated and cannot be accepted, and the finding
+  says that its element is no longer in the case (#1782).
+
+- **A copy of unsaved changes that another tab of the browser keeps is not
+  lost.** Closing or saving a file removes only the copy this tab wrote or
+  restored itself, and a copy of another tab found in its place is set aside
+  and offered when the file is next opened. Nothing is kept while a copy is
+  still being looked for (#1783, #1748).
+- **Copies set aside in the browser before 0.8.0 are offered** as their file
+  is opened, those that can be read (#1783).
+- **What could not be done with a kept copy is said**: a Discard that failed,
+  and a damaged copy that could not be set aside, after which the changes made
+  since are kept as soon as it can be (#1783).
+- **A decision on a proposal is of the review you were looking at**, not of a
+  report opened while its question was open or while it waited, and one made
+  twice in haste is sent once (#1783).
+
+- **A double click on Discard discards one copy of unsaved changes, the one
+  shown.** When the next copy was asked about at the same place, the second
+  click discarded that one too, unseen (#1783).
+
+- **Saving a file that had gone from the disk no longer replaces one that
+  another program makes there at the same moment.** You are told that the file
+  has changed, as for any other. On a drive formatted as FAT or exFAT, as many
+  USB sticks are, a very short moment is left in which it is still replaced
+  (#1783).
+
+- **A text typed again is sent, whatever became of the first one.** Typed
+  while an earlier, equal text was refused, or after an Undo took it back, it
+  could be marked as refused, replaced by another, or left out without a
+  word (#1784).
+- **Why a text is refused is said also where its field has become read-only**
+  meanwhile (#1784).
+
+- Reviews now list direct contexts, assumptions and justifications in argument
+  order, so the first ones stay in the packet when a list reaches its limit. (#1788)
+
+- **A case that names other files is not saved through a link to a file in
+  another folder.** Save As… onto a symbolic link wrote references that named
+  other files, or none, once the file itself was opened. The application now
+  says so and writes nothing: choose the file itself (#1795).
+- **A copy of changes that could not be deleted is said to be there still**, a
+  Discard that failed among them, and the application tries again as you go
+  on. Before, changes you had undone or discarded could be offered again
+  without a word (#1795, #1783).
+- **Undoing, saving or closing deletes only this window's own copy of the
+  changes**, never one that another window of the application has written for
+  the same file since (#1795).
+- **The copy that holds your unsaved review stays until another place holds
+  it.** Where the case was saved, its review was not, and the new copy could
+  not be written, the application deleted the copy from before the save
+  (#1795).
+
+- **What was silent is said** (#1799):
+  - Closing the browser's tab right after an edit or a change of the review
+    asks first, as it does for other changes not saved.
+  - Rejecting a proposal with those built on it says which one was not
+    rejected, and why.
+  - Accepting a proposal says so when it could not be compared what modules
+    share, so away elements may be affected.
+  - A pattern the application fails to read says that it could not be read.
+
+- **A decision is on the finding you read** (#1800):
+  - A finding its agent changed, or somebody else resolved, while you had it
+    open to edit, resolve or record is left as it is; the form says so and
+    keeps what you typed.
+  - Opening another review closes such a form, which is never sent to the
+    other review.
+  - Pressing Resolve twice resolves once.
+  - Reopening an accepted proposal no longer reopens a finding you resolved
+    yourself.
+  - A challenge that removes the mark of an element challenged with no doubt
+    found says so in its own words, not as a check's mark.
+
+- **A review the browser keeps after Save is not lost to another tab or to a
+  save that was refused.** Save Review, Discard and Open Review remove only
+  the review they are of, and where the save of the review is refused, the one
+  kept before it is there again (#1803).
+- **Choosing a proposal waits for every decision on its way**, one on another
+  proposal and the accept of a pattern too, so that no decision is refused
+  because another proposal is open (#1803).
+
+- **A document's version no longer hides a level the glossary does not
+  define.** With a document named "SIL-2.1", "SIL-2" in a statement is listed
+  again among the acronyms to define (#1804).
+- **A new glossary lists the acronyms to define from the start**, while it is
+  still empty (#1804).
+
+- **Importing a GSN Metamodel file says what it cannot carry.** A line that
+  holds an assurance claim point or an identifier the import would drop, a
+  line to an element the file does not hold, a Strategy's line to an element
+  of another file, and a name or description of another tool's are refused,
+  each named. A description keeps its id (#1808).
+- Moving an element, or making a Strategy the reasoning of its line, is refused
+  where the line also names an element of another file, which the edit would
+  drop or carry to another line unseen (#1808).
+
+- **What you type in a name or statement you have just marked as another
+  language, or moved to one, stays yours.** Typed before the answer came, it
+  was applied in the old language, and could replace the name just marked
+  (#1811).
+- **A text you undo at once is sent when you type it again, and does not come
+  back on Escape**, in a further description, a covered version, a location,
+  a module's description and a pattern's parameter too (#1812).
+- **A description you empty and type in again at once is kept**, and one whose
+  emptying you undo is back in the same field (#1812).
+- **Mark as another language takes the newest name**, also after the window
+  has changed its layout (#1812).
+- **A text the application did not answer for stays in its field**,
+  marked, with why, and is sent again as you edit it or press Enter
+  (#1784, #1812).
+
+- **Agents in the browser.** What an agent filed just before its connection
+  closed is shown in the Review tab at once. Agents (MCP) no longer stops
+  looking for your agent when a program on its port takes the connection and
+  says nothing, nor goes on showing that a server refused the page after
+  nothing has answered for a minute (#1815).
+- **For this session ends with the session.** What you allowed an agent **For
+  this session** ends when Assurance Forge notices that its session has ended,
+  and the Agents dialog no longer shows the agent as reading or filing because
+  of it. With more than eight sessions at once, or an earlier af-mcp, the end
+  can go unnoticed: the permission then stays with that session alone, until
+  you open another case or turn off Agents (MCP). A question shows the name
+  the asking session gave (#1815).
+
+- **The Agents dialog shows all that an agent may do.** It also says when an
+  agent may save, or read the files the case cites, and an agent you allowed
+  something is always listed, also before its first listed request (#1815).
+
+- **A change of a proposal has one number everywhere.** In a proposal's
+  detail, a new element and the texts set on it are one line, now numbered by
+  every change it says, such as "1–3". So "Change 4 can no longer be made" is
+  the line with the 4, as in the report. Several nodes added by one change,
+  such as a pattern's, are told apart. Removing a text is no longer said as
+  setting it where its language, or what it said, is not known (#1816)
+
+- **A challenge is never recorded by a goal of your own.** After more than 100
+  edits, a challenge whose counter goal you had undone could be shown as
+  recorded in the case, by a goal you had made that got the counter goal's
+  internal id (#1817). A proposal built on another can still be accepted when
+  that id is one the proposals were to give.
+
+- **Connecting an AI tool shows where each argument ends.** A quotation mark in
+  an argument, as in a folder's name, no longer makes one argument look like
+  two (#1819).
+
+- **The reviews that two browser tabs keep from Save for one case are both
+  there afterwards.** A later Save took the place of the review the other tab
+  had kept. When the case is opened again, one question lists them all by the
+  time each was saved: open one, or discard any. A review stays in the list
+  until it is gone, and a Discard that fails is said there (#1821).
+- **The question about a review kept from Save has a Not now button.** It, and
+  Escape, close the question and keep every review, and you are asked again
+  when the case is next opened. Escape used to open the review (#1821).
+- **A kept review that you were not asked about is not removed by the next
+  Save**, for example when you restored unsaved changes first (#1821).
+- **When the browser does not answer whether it keeps a review, the
+  application says so** and looks for it again when the file is next opened,
+  instead of saying that it is no longer kept (#1821).
+- **Open Review… of another review no longer lets the next save remove the one
+  the browser kept before it** (#1821).
+
+- **A review report or an export is never written over the case**, nor over
+  a case file it links to, whether you chose that file or the report is saved
+  by Save Review, by File ▸ Save or by an agent. Save As… does not replace a
+  file that the case links to by an absolute path or a `file:` address
+  either. An export made of a case that has changed, or is no longer open, is
+  not written (#1823).
+- **Save As to another folder handles more references correctly.** The part
+  of a reference after "?" is kept. A reference that Assurance Forge cannot
+  read as a path, or a cited file that cannot be read, refuses the save and
+  is named. A cited file that was read twice, and changed between, is asked
+  for again (#1823).
+- **Importing a GSN Metamodel file with a reference that Assurance Forge
+  cannot read as a path** is refused outside the file's own folder, as with
+  any other relative reference, instead of leaving it to name another file.
+  Such a file that was dropped, and so has no known folder, cannot be
+  imported (#1823).
+- **A file that a case links to through a link on disk to another computer** is
+  not opened in the desktop application: reading it says that it could not be
+  read, and Save As to another folder is refused, says why, and what you can do. A case kept on
+  a shared folder still opens the linked files on that share (#1823).
+- **A proposal that cites a file with no name from the folder you save to** is
+  not checked against the case again, and says why, instead of coming to cite
+  another file of that name (#1823).
+- **Recovery copies and a review report beside a file, behind a link on disk to
+  another computer,** are not used in the desktop application, which says so
+  once when the file opens. A link to a folder on the same computer works as
+  before (#1823).
+
+- **An assurance claim point no longer changes what a module reference stands
+  for.** The goal made for one, in the module or in a module of its own inside
+  it, counted as one of the module's top goals, so another module's argument
+  came to rest on it without a word. When its last claim point goes and the goal
+  stays, or the goal is linked to another, it counts, and a change made by hand
+  names the references that then stand for it. A goal made in a module of its own before this
+  version counts as it did (#1827).
+
+- **Two windows with the same case open each keep their own copy of your
+  unsaved changes.** One wrote over the other's, so the changes of the window
+  that stopped first could be lost. What each leaves in a crash is offered,
+  one after another, when the case is next opened. While a window is open, its
+  copy is not offered in another, nor removed by it; the other says that
+  there are changes not saved. The same goes for two tabs of the browser. On a
+  drive where that cannot be told, a copy is offered, and one you restore
+  stays until you discard it (#1828).
+
+- **A save on Windows is tried again when the file is in use for a moment**,
+  as while a virus scanner looks at it, for up to two seconds. A file that
+  another program changed meanwhile is not replaced (#1828).
+
+- **Removing an element or a line no longer removes support held in another
+  file.** A line with one source in the open file and another in a file it
+  links to was deleted whole, and nothing said so; the removal is now refused
+  with a reason, as it is for a line that joins something in this file it is
+  not drawn to. A confidence argument with such a line, or with a solution
+  whose artifact is in another file, is kept when its assurance claim point is
+  removed (#1830).
+
+- **A refused removal names the hidden element that refuses it.** Where a line
+  refers to a Strategy the diagram does not show there, removing the element
+  or the line says which Strategy it is and which line refers to it, and so
+  does the menu for an ACP and its argument. An agent whose proposal is
+  refused for it is told the same. Where the Strategy is also what the line
+  starts from, the removal was made and the reference lost; it is now refused
+  too (#1830).
+
+### Security
+
+- **A safety case no longer leads Assurance Forge to another computer** through
+  a link or a disguised path.
+  Looking up a file on another computer can make Windows offer it your sign-in.
+  In af-mcp, some ways of writing a path in a case got past its check when an
+  agent read a cited file. The desktop application followed a link on disk to
+  another computer where a case's recovery copies, its review report or the
+  files it names are looked for, in the folders of the pattern library, and at
+  the recent files. Both now check where each link in such a path leads before
+  they follow it. A network drive you have connected is still used as a drive
+  of this computer. Update both, and restart your agent's application (GHSA-8pc4-5vmj-c8c6).
+
+## [0.8.0] - 2026-12-26
+
+### Added
+
+- **F8 swaps between a case's two languages.** The diagram, the Argument
+  Navigator and every panel change together, from wherever you are, also
+  while typing: what you have typed is applied, and you go on in the same
+  text in the other language. The language switch in the panels now changes
+  the diagram too, and the diagram no longer follows the language of the
+  menus once a case is open. An export of the diagram is in the language
+  shown (#1690).
+
+### Changed
+
+- **The braking example says what it does not show.** The backup is now also
+  timed when the pedal switch brings it on, in a test table of its own, and
+  the assumption that it works says that what its check at start finds is not
+  yet shown (#1671).
+
+### Fixed
+
+- **Cancel stops an open while its diagram is being laid out**, on the desktop
+  too. It waited until the layout had ended, which can take long for a very
+  large case (#1681).
+
+- **A case of some thousand goals, each under the one before, opens.** It left
+  the window blank. The Argument Navigator nests 1,000 levels, and lists what is
+  deeper at the last of them, each with its level (#1681).
+
+- **The Legend explains the architecture view.** With the diagram of modules
+  open, it lists what is drawn: modules, contract modules, interface
+  connectors, and each arrow between them, the double arrow among them. It
+  was empty there. The exported page and the website kit list them too, and
+  an element or a line that is not drawn as GSN has its entry (#1683).
+
+- **A line of the architecture view says what it is.** Select a line between
+  two modules, and Element Properties names both, says what runs each way
+  (supported by, in context of, or both) and which interfaces it goes
+  through. It said "Nothing is selected." (#1684).
+
+- **The Overview and Diagram switch can be read in a narrow window.** The
+  controls over the diagram go onto a second row where they do not fit, instead
+  of cutting the switch to a sliver (#1703).
+
+- **A valid case file with a tab or a line break after `<?xml` opens.** It was
+  refused as malformed (#1714).
+
+- **For this session lets in one session of an agent.** When a second session
+  of the same agent asked while the question waited, your answer let it in
+  too. Each session now has its own question, which says how many are asking
+  (#1735).
+
+- **An agent lists the cases and patterns of a large folder in much less
+  time.** For a folder with 35,000 files and folders in it, on Windows, it
+  took two to three seconds and now takes less than half of one (#1736).
+
+- **An edit in Japanese is no longer lost without a question while its fonts
+  load.** In the browser, such an edit in an English interface is marked as not
+  saved at once, and kept to recover about a second later, also when the fonts
+  cannot be loaded; and Close, Open, a recent file, a dropped file and an import
+  ask about it (#1744).
+- **Three more changes are asked about before they are lost:** a text still
+  being typed when a file is dropped or the desktop window is closed; a change
+  made while the next file, the example or a pattern is still being read; and a
+  finding, yours or an agent's, filed while the question is open (#1744).
+- **A change asked for while a proposal is being closed no longer reaches the
+  case, nor the other way round.** It is refused, and can be made again on what
+  is then shown (#1744).
+
+- **A case saved to another folder can be saved again.** After Save As… of a
+  case that cites other files, Save was refused until the case was edited
+  again, saying that the case had changed (#1745).
+
+- **A review report changed by another program is no longer overwritten.** In
+  the desktop application, when the report has changed on disk since it was
+  opened or saved, Save, Save Review, an agent's save and a save on accept
+  leave it as it is and say so; Save and a save on accept still save the case.
+  Use **Review ▸ Save Review As…** for another name, or to replace it. A case
+  file or a report that is there but cannot be read, and so may have changed,
+  is not overwritten either (#1746).
+
+- **The browser no longer loses unsaved changes when its storage fails for a
+  moment.** When the copy kept against a crash could not be read as its file
+  was opened, the browser took it for no copy and deleted it. It is now read
+  again, and while it cannot be read it is kept, the status line says so, and
+  it is offered when the file is next opened. A copy set aside that is
+  damaged is said once, and kept; one of a later version is said at each
+  opening, and offered by a version that can read it (#1747).
+
+- **A proposal built on one you remove no longer changes another element.**
+  Checked against the case again, it could name another goal of yours in
+  place of the one that was never made, and accepting it wrote over that
+  goal. It now stays one that cannot be accepted, and says that the proposal
+  it was built on is gone. The same holds where you took back, in the
+  proposal it was built on, the change that made the goal and have made no
+  other there since (#1749).
+
+- **A proposal checked again no longer changes another description than it
+  meant.** One that changes or removes a further description of an element
+  names it by its number. After you removed an earlier one, **Check against
+  the case now** let it change the next one instead. It is now refused, and
+  so is one where the description it meant is no longer known. The Review tab
+  also says the text that the change replaces or removes (#1750).
+
+- **Your edit of a line's description is no longer written over by a
+  proposal.** An agent's proposal that both added a goal under a strategy and
+  described its line stayed ready to accept after you edited that
+  description, and accepting it replaced your text. It is now out of date
+  after your edit, until you check it against the case (#1751).
+
+- **The identifiers of a waiting proposal's goals no longer change places.**
+  When you accepted two other proposals first, the Review tab, and the agent
+  that made the waiting one, could be told each of its goals' new identifier
+  as another's (#1752).
+
+- **Accepting or rejecting a proposal no longer reaches another case.** When
+  another case was opened while the proposal was still being closed, the
+  accept or the rejection could reach that case's proposal of the same name,
+  as each case begins at P1. It now stops; when the open dialog is cancelled
+  or a recent file is no longer there, the case stays open and it goes on
+  (#1775).
+
+- **A proposal's changes list the statement of a new element in every
+  language.** Where a proposal added an element and wrote its statement in
+  two languages, the Review tab quoted only the last of them, so you could
+  accept a text the list never showed. Each is now quoted, and one
+  written after a text is moved to another language or removed is listed on
+  its own. A line break in a quoted text no longer joins the words around it
+  (#1776).
+
+- **Move to German no longer writes the text back in English.** A description
+  typed in one language and then moved to the other from its menu, also in
+  place of the text there, was at once written again in the first, as a second
+  edit, with nothing said: the case then held the same sentence in both. It is
+  now one edit, and the first language is left empty. The same for any second
+  language, in the case and in a proposal. If you moved a text you had just
+  typed, look at both languages of that description (#1778).
+
+### Security
+
+- **A small case file made to be slow no longer keeps the application busy for
+  minutes.** A file of a few goals that each support all the others, with one
+  very long word, with very many assurance claim points, or with one long text
+  of addresses beside many goals, kept the diagram or the problem list busy for
+  minutes or more, or took gigabytes of memory.
+  The work of drawing a diagram now has a limit, which otherwise only a case
+  with very many crossing lines can reach; past it, lines are drawn straight,
+  claim points where they first fall, and web addresses and terms without
+  their links (GHSA-6pgw-4gq8-798m, #1681).
+
+- **A case that cites very many other files, and a GSN Metamodel file with
+  very many public elements, no longer keep the application busy.** The first
+  did at each change of the case, for ten seconds in a file of 14 MB, and the
+  second when it was imported, for 18 seconds in one of 0.4 MB (GHSA-6pgw-4gq8-798m).
+
+- **An identifier that ends in the largest number the application holds no
+  longer stops it.** After `G18446744073709551615`, in a file opened or in an
+  agent's proposal not yet accepted, the next element added, or the list of
+  problems of a file where two share it, left the application refusing every
+  action until it was started again. The next element is given the lowest
+  number free (GHSA-cg74-rv8p-pwgj).
+
+- **A pattern file made to be slow no longer keeps the application busy for
+  minutes.** A pattern with very many different tokens or parameters did when
+  it was opened, and when the Patterns panel listed it without its being
+  opened; so did, for less long, a glossary of very many terms that each start
+  the next. A term of more than 1,000 characters is kept as it is, but its uses
+  in statements are no longer marked or listed (GHSA-6pgw-4gq8-798m).
+
+- **A review report numbered to the largest number can no longer spoil a
+  review.** Opened, it made the application give two findings, proposals or
+  requests one id, after which the review could not be saved, or a review
+  request not be cancelled. Such a report is refused, as a malformed one is.
+  A recovery copy kept of such a review still gives back the case's changes;
+  the review it brings back cannot be saved as a report while it holds such an
+  id (GHSA-xfcc-2xjx-6hc9).
+
+- **On Windows, the desktop's page can no longer send data out over WebRTC.**
+  WebRTC is what browsers make calls with. A script that got into the page,
+  which no known way lets it, could have sent data to another computer with
+  it. A proxy set in Windows is no longer used by the window either, which
+  needs no network. The settings of the window are carried over (#1722).
+
+- **af-mcp reads no file a browser page names.** A page in a browser cannot
+  have an agent read a file on your computer. af-mcp now holds to that by
+  itself, where it relied on the page to refuse (#1739).
+
+- **The desktop opens only the links What's New really has.** It opened any
+  address of the project on GitHub that looked like one of them. A script that
+  got into the page, which no known way lets it, could have spelt words of your
+  case in such an address. What such a script could still do is in the threat
+  model, NB5 (#1741).
+
+- **A failed setup of Claude Code no longer shows a server's keys on a command
+  line.** The older Assurance Forge server was put back with a command that
+  held all of its settings, where other programs on the computer could read
+  them for a moment. Its environment variables, headers, address and any other
+  settings are now never put there: a server that has some is not put back by
+  itself, and you are told which file its settings are in. A server that
+  another program is seen to have set up meanwhile is left as it is; one set up
+  in the moment before Claude Code's own command runs can still be taken out,
+  as that command cannot be told which server to expect. A server's program and
+  arguments are still put there, as they are whenever Claude Code starts it, so
+  do not give a key as an argument (#1742).
+
 ## [0.7.0] - 2026-12-25
 
 ### Upgrading
@@ -1774,7 +2719,10 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.7.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.10.0...main
+[0.10.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.10.0
+[0.9.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.9.0
+[0.8.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.8.0
 [0.7.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.7.0
 [0.6.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.6.0
 [0.5.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.5.0

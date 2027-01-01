@@ -42,6 +42,40 @@ impl WasmCore {
                 arguments: Vec::new(),
             },
         };
+        self.replied(reply)
+    }
+
+    /// Whether the user lets `call`, of a tool the page answers itself
+    /// (MF28), read the case, and file beside when `files`: as `agentReply`
+    /// answers, a refusal, or an answer of nothing where it may.
+    #[wasm_bindgen(js_name = agentPermit)]
+    pub fn agent_permit(&mut self, call: &str, files: bool) -> Result<String, JsError> {
+        if !self.agents_on {
+            return Err(JsError::new("agents-off"));
+        }
+        let permitted = match serde_json::from_str::<af_api::agents::Call>(call) {
+            Ok(call) => self.agents.permit(&self.core, &call, files),
+            Err(_) => Err(af_api::agents::Refusal::new(
+                af_agent_malformed(),
+                Vec::new(),
+            )),
+        };
+        let reply = match permitted {
+            Ok(()) => af_api::agents::Reply::Answer {
+                answer: serde_json::Value::Null,
+            },
+            Err(refusal) => af_api::agents::Reply::Refused {
+                code: refusal.code,
+                arguments: refusal.arguments,
+            },
+        };
+        self.replied(reply)
+    }
+}
+
+impl WasmCore {
+    /// `reply`, with what the page is to be told.
+    fn replied(&mut self, reply: af_api::agents::Reply) -> Result<String, JsError> {
         let mut replied = Replied {
             reply,
             changed: false,
@@ -57,7 +91,10 @@ impl WasmCore {
         }
         json(&replied)
     }
+}
 
+#[wasm_bindgen]
+impl WasmCore {
     /// The agents as the page shows them (DL10), with the page's own `on`,
     /// `listening` and `failed`: `Agents` as JSON.
     #[wasm_bindgen(js_name = agentsState)]
@@ -99,22 +136,8 @@ impl WasmCore {
             .map_err(|_| JsError::new(af_agent_malformed()))?;
         self.agents
             .answer_ask(id, answer, library)
+            .map(drop)
             .map_err(|refusal| JsError::new(&refusal.code))
-    }
-
-    /// When an agent may challenge (CR11 of the challenge round):
-    /// `whenAsked`, `whileBuilding` or `never`, as the page keeps it per user
-    /// beside the Agents (MCP) setting (DL14), held by the core.
-    ///
-    /// # Errors
-    ///
-    /// `core-serialize` for another word; nothing changes.
-    #[wasm_bindgen(js_name = setAgentChallenges)]
-    pub fn set_agent_challenges(&mut self, setting: &str) -> Result<(), JsError> {
-        let setting = af_api::ChallengeSetting::from_word(setting)
-            .ok_or_else(|| JsError::new("core-serialize"))?;
-        self.core.set_agent_challenges(setting);
-        Ok(())
     }
 
     /// How many findings an agent files on the case before the
@@ -140,6 +163,15 @@ impl WasmCore {
     #[wasm_bindgen(js_name = withdrawAgentAlways)]
     pub fn withdraw_agent_always(&mut self, client: &str) {
         self.agents.withdraw_always(client);
+    }
+
+    /// af-mcp's session `session` ended (#1761): what it asked and the user
+    /// has not answered is withdrawn, and what was allowed it alone ends
+    /// (#1815); the page reads the agents again
+    /// (`agentsState`).
+    #[wasm_bindgen(js_name = agentSessionEnded)]
+    pub fn agent_session_ended(&mut self, session: &str) {
+        self.agents.session_ended(session);
     }
 
     /// The user's active review request (`ReviewAsk` as JSON, or none), the

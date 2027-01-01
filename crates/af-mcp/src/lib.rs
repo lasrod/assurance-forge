@@ -21,22 +21,25 @@ use std::time::Instant;
 use af_agent::{Call, Cases, Of, Opened, Refusal, Request, Saved, Status, codes};
 use af_api::contract::{self as contract, LinkedState, OpenResult, ReviewOpened, ReviewWrite};
 use af_api::{AgentContext, Core};
+use af_files::paths;
 use af_layout::Style;
 use rmcp::ServerHandler;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, GetPromptRequestParams,
-    GetPromptResponse, GetPromptResult, Implementation, ListPromptsResult,
-    ListResourceTemplatesResult, ListResourcesResult, ListToolsResult, PaginatedRequestParams,
-    Prompt, PromptArgument, PromptMessage, ReadResourceRequestParams, ReadResourceResponse,
-    ReadResourceResult, Resource, ResourceContents, ResourceTemplate, Role, ServerCapabilities,
-    ServerConfig, Tool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, CustomRequest,
+    CustomResult, ErrorCode, GetPromptRequestParams, GetPromptResponse, GetPromptResult,
+    Implementation, ListPromptsResult, ListResourceTemplatesResult, ListResourcesResult,
+    ListToolsResult, PaginatedRequestParams, Prompt, PromptArgument, PromptMessage,
+    ReadResourceRequestParams, ReadResourceResponse, ReadResourceResult, RequestId, Resource,
+    ResourceContents, ResourceTemplate, Role, ServerCapabilities, ServerConfig, Tool,
+    ToolAnnotations,
 };
 use rmcp::service::{MaybeSendFuture, RequestContext, RoleServer};
 use serde_json::Value;
 
 mod cited;
 pub mod log;
-mod paths;
+mod output;
+pub mod run;
 pub mod web;
 
 /// AF-SAVE-005: the system refused to write the file (the desktop's code
@@ -84,6 +87,14 @@ const CASE_TOO_LARGE: &str = "SACM-SEC-003";
 /// The case file names `cases` lists: SACM's.
 const CASE_SUFFIXES: [&str; 4] = [".sacm.xmi", ".sacm.xml", ".sacm", ".xmi"];
 
+/// What an entry of a folder is, as the folder lists it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Entry {
+    File,
+    Folder,
+    Link,
+}
+
 /// The case open on a file, and the report beside it.
 struct OnFile {
     /// Resolved: inside an allowed folder.
@@ -118,6 +129,13 @@ pub struct Server {
     /// The connection to the application that the call under way was given
     /// or made ([`Server::call_over`]); none between calls.
     link: Option<af_link::Link>,
+    /// The connection the application's last question was asked on, kept
+    /// open and called on no more ([`af_link::Stays`], #1761): this
+    /// process gone, it closes, and the application withdraws the question.
+    asked: Option<af_link::Link>,
+    /// What paths are found on in a test; in the program, the system.
+    #[cfg(test)]
+    disk: &'static (dyn paths::Disk + Sync),
 }
 
 impl Server {
@@ -139,7 +157,21 @@ impl Server {
             open: None,
             web: web::Web::new(web::DEFAULT_PORT, &[], instance),
             link: None,
+            asked: None,
+            #[cfg(test)]
+            disk: &paths::System,
         }
+    }
+
+    /// What paths are found on: the system's own files, in the program always.
+    #[cfg(not(test))]
+    fn disk(&self) -> &'static dyn paths::Disk {
+        &paths::System
+    }
+
+    #[cfg(test)]
+    fn disk(&self) -> &'static dyn paths::Disk {
+        self.disk
     }
 
     /// The server listening for the web page on `port` once paired, and
@@ -155,17 +187,6 @@ impl Server {
     #[must_use]
     pub fn with_instances(mut self, dir: Option<PathBuf>) -> Self {
         self.instances = dir;
-        self
-    }
-
-    /// The server taking an agent's challenge on a file as `setting` says
-    /// (`--challenges`; CR11 of the challenge round). On a file no review
-    /// request is asked, so with `whenAsked`, the default, no challenge is
-    /// taken there; with `whileBuilding`, one is at any time. Over a link
-    /// the application's own setting holds.
-    #[must_use]
-    pub fn with_challenges(mut self, setting: af_agent::ChallengeSetting) -> Self {
-        self.core.set_agent_challenges(setting);
         self
     }
 
@@ -260,7 +281,7 @@ impl Server {
             let located = self.dispatch(name, arguments, call, client, at)?;
             let located: af_agent::CitedLocation = serde_json::from_value(located)
                 .map_err(|_| Refusal::new(codes::NO_CASE, Vec::new()))?;
-            return to_value(&cited::read(&self.allowed, located, &asked)?);
+            return to_value(&cited::read(self.disk(), &self.allowed, located, &asked)?);
         }
         // A pattern file in an allowed folder is af-mcp's to read, in any
         // mode (MF3; TP15): the application is allowed no folder.
@@ -386,14 +407,14 @@ impl Server {
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match link.call(&message) {
             Ok(reply) => {
-                self.link = Some(link);
+                self.leave(link, &reply);
                 replied(reply)
             }
             Err(_) if !reads => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
             Err(_) => match self.instances.as_deref().map(af_link::find) {
                 Some(af_link::Found::One(mut again)) => match again.call(&message) {
                     Ok(reply) => {
-                        self.link = Some(again);
+                        self.leave(again, &reply);
                         replied(reply)
                     }
                     Err(_) => Err(Refusal::new(codes::LINK_CLOSED, Vec::new())),
@@ -407,6 +428,18 @@ impl Server {
         // The application's status, which names the case once it lets this
         // client read it (DL6), with af-mcp's own folders.
         answer.map(|answer| self.with_own_status(status, answer))
+    }
+
+    /// Leaves `link`, which `reply` came over: to the call under way, or,
+    /// when the application asked its user something, kept open until it asks
+    /// again, in the place of the one kept before, or this process ends
+    /// (#1761). An application of an earlier version keeps no account of it.
+    fn leave(&mut self, mut link: af_link::Link, reply: &af_link::Reply) {
+        if !reply.asks() {
+            self.link = Some(link);
+        } else if link.stay(&self.instance).is_ok_and(|stays| stays) {
+            self.asked = Some(link);
+        }
     }
 
     /// A call answered by the web page connected (WL7), as the desktop's
@@ -427,6 +460,7 @@ impl Server {
             return Err(Refusal::new(codes::APPLICATION_DECIDES, Vec::new()));
         }
         let status = matches!(call, Call::Status);
+        let cited = matches!(call, Call::CitedFile(_));
         let message = self.message(name, arguments, client, at);
         let reads = af_agent::tool(name).is_some_and(|tool| tool.read_only);
         let answer = match self.web.call(&message) {
@@ -443,7 +477,67 @@ impl Server {
                 .and_then(replied),
             Err(_) => return self.dispatch(name, arguments, call, client, at),
         };
+        // The page is asked, so that it lists the request as refused (DL10),
+        // but names no file: a location it gave would be read here, on the
+        // word of a page that cannot have asked its user (DL22).
+        if cited && answer.is_ok() {
+            return Err(Refusal::new(codes::BROWSER_CANNOT_READ_FILES, Vec::new()));
+        }
         answer.map(|answer| self.with_own_status(status, answer))
+    }
+
+    /// The answer to `name`, a tool of the build and not of af-mcp's own
+    /// (MF28), by the web page connected, or else the one application found:
+    /// as it is, for no file is behind it. Sent once: only the application
+    /// knows what it does, whatever the build's hint says (AF-MCP-014).
+    ///
+    /// # Errors
+    ///
+    /// A [`Refusal`]: the application's, that there is none to ask, or that
+    /// af-mcp holds a review of a file, which the application does not have.
+    pub fn pass(
+        &mut self,
+        name: &str,
+        arguments: Option<&Value>,
+        client: Option<&Client>,
+        at: f64,
+    ) -> Result<Value, Refusal> {
+        // af-mcp's own have checks of their own before the application's.
+        if af_agent::tool(name).is_some() {
+            return Err(Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]));
+        }
+        let only_open = || Refusal::new(codes::ONLY_OPEN, Vec::new());
+        // As for af-mcp's own (DL3): the case the agent works on is then the
+        // file, and the application's could be another.
+        if self.open.is_some() && self.core.history().review_modified {
+            return Err(only_open());
+        }
+        let message = self.message(name, arguments, client, at);
+        let closed = |_| Refusal::new(codes::LINK_CLOSED, Vec::new());
+        if self.web.connected() {
+            match self.web.call(&message) {
+                // Never sent: the page went first.
+                Err(error) if error.kind() == std::io::ErrorKind::NotConnected => {}
+                answered => return answered.map_err(closed).and_then(replied),
+            }
+        }
+        let found = self
+            .instances
+            .as_deref()
+            .map_or(af_link::Found::None, af_link::find);
+        match found {
+            af_link::Found::None => Err(only_open()),
+            af_link::Found::Several(count) => {
+                Err(Refusal::new(codes::SEVERAL, vec![count.to_string()]))
+            }
+            af_link::Found::One(mut link) => {
+                let reply = link.call(&message).map_err(closed)?;
+                self.leave(link, &reply);
+                // One for this call alone: only a question keeps it.
+                self.link = None;
+                replied(reply)
+            }
+        }
     }
 
     /// The call `name` as an application is sent it, from this session.
@@ -618,20 +712,22 @@ impl Server {
         };
         let mut missing = false;
         for candidate in candidates {
-            match paths::resolve(&candidate, &self.allowed) {
+            match paths::resolve_on(self.disk(), &candidate, &self.allowed) {
                 paths::Resolved::Found(resolved) if self.allowed_holds(&resolved) => {
                     return Ok((candidate, resolved));
                 }
                 // Outside, or on the way to another computer: not followed.
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {}
+                paths::Resolved::Found(_)
+                | paths::Resolved::Unreachable(_)
+                | paths::Resolved::TooManyLinks => {}
                 // Nothing there: inside a folder allowed, it is a path
                 // that cannot be read, not one outside.
                 // Told by the nearest folder there on its way, links
                 // followed, as for a cited file: a link inside to a file
                 // outside is outside whether or not that file is there, so
                 // nothing is said of what lies outside (MF3).
-                paths::Resolved::Missing(nearest) => {
-                    missing |= paths::canonical(&nearest, &self.allowed)
+                paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
+                    missing |= paths::canonical_on(self.disk(), &nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                 }
             }
@@ -661,11 +757,12 @@ impl Server {
             let Some(target) = af_api::linked_path(folder, &file.document) else {
                 continue;
             };
-            let code = match paths::resolve(&target, &self.allowed) {
+            let code = match paths::resolve_on(self.disk(), &target, &self.allowed) {
                 // The case's own file is never read beside it as another
                 // (#970).
                 paths::Resolved::Found(resolved)
-                    if paths::canonical(path, &self.allowed).is_some_and(|own| own == resolved) =>
+                    if paths::canonical_on(self.disk(), path, &self.allowed)
+                        .is_some_and(|own| own == resolved) =>
                 {
                     contract::LINKED_OWN_FILE
                 }
@@ -683,14 +780,14 @@ impl Server {
                 }
                 // Outside, or on the way to another computer, not followed
                 // (MC16).
-                paths::Resolved::Found(_) | paths::Resolved::Unreachable => {
-                    contract::LINKED_NOT_ALLOWED
-                }
+                paths::Resolved::Found(_)
+                | paths::Resolved::Unreachable(_)
+                | paths::Resolved::TooManyLinks => contract::LINKED_NOT_ALLOWED,
                 // Nothing there: missing only when where it would be is
                 // inside an allowed folder, by the nearest folder on its way
                 // that is there; anywhere else is not allowed.
-                paths::Resolved::Missing(nearest) => {
-                    let inside = paths::canonical(&nearest, &self.allowed)
+                paths::Resolved::Missing(nearest, ..) | paths::Resolved::Unresolved(nearest) => {
+                    let inside = paths::canonical_on(self.disk(), &nearest, &self.allowed)
                         .is_some_and(|folder| self.allowed_holds(&folder));
                     if inside {
                         contract::LINKED_MISSING
@@ -722,7 +819,7 @@ impl Server {
     /// link; [`NOT_WRITABLE`], naming it as `save_review` does, for a
     /// folder no longer there.
     fn report_at(&self, report: &Path) -> Result<PathBuf, Refusal> {
-        match paths::beside(report, &self.allowed) {
+        match paths::beside_on(self.disk(), report, &self.allowed) {
             paths::Beside::At(at) => Ok(at),
             paths::Beside::Outside | paths::Beside::Link => {
                 Err(Refusal::new(codes::NOT_ALLOWED, vec![shown(report)]))
@@ -737,12 +834,7 @@ impl Server {
     /// case files `cases` would list are looked at; `true` when there are
     /// more.
     fn pattern_files(&self) -> (Vec<af_agent::PatternListed>, bool) {
-        let mut found = Vec::new();
-        for folder in &self.allowed {
-            self.walk(folder, folder, 0, &mut found);
-        }
-        found.sort();
-        found.dedup();
+        let mut found = self.listed();
         let more = found.len() > CASES_MAX;
         found.truncate(CASES_MAX);
         let files = found
@@ -788,15 +880,29 @@ impl Server {
         if self.allowed.is_empty() {
             return Err(Refusal::new(codes::NOT_ALLOWED, Vec::new()));
         }
-        let mut cases = Vec::new();
-        for folder in &self.allowed {
-            self.walk(folder, folder, 0, &mut cases);
-        }
-        cases.sort();
-        cases.dedup();
+        let mut cases = self.listed();
         let more = cases.len() > CASES_MAX;
         cases.truncate(CASES_MAX);
         Ok(Cases { cases, more })
+    }
+
+    /// The case files in the allowed folders, each once, as [`Server::walk`]
+    /// finds them. Each folder is resolved again (`paths`, MC16): one that,
+    /// since it was allowed, leads out of the folders allowed or to another
+    /// computer, or is on such a way, is not listed.
+    fn listed(&self) -> Vec<String> {
+        let mut cases = Vec::new();
+        for folder in &self.allowed {
+            if let paths::Resolved::Found(resolved) =
+                paths::resolve_on(self.disk(), folder, &self.allowed)
+                && self.allowed_holds(&resolved)
+            {
+                self.walk(folder, &resolved, 0, &mut cases);
+            }
+        }
+        cases.sort();
+        cases.dedup();
+        cases
     }
 
     /// The case files under `folder`, in the order of their names, so a
@@ -805,21 +911,26 @@ impl Server {
     /// allowed folder: an entry in it that is no link is resolved as it
     /// lies, and a link is resolved a part at a time (`paths`, MC16).
     fn walk(&self, folder: &Path, resolved: &Path, depth: usize, cases: &mut Vec<String>) {
-        let Ok(entries) = std::fs::read_dir(resolved) else {
+        let Ok(entries) = self.disk().read_dir(resolved) else {
             return;
         };
-        // Each entry's name and whether it is a link, as the folder lists
-        // it: never followed to find out.
-        let mut entries: Vec<(std::ffi::OsString, bool)> = entries
+        // Each entry's name and what it is, as the folder lists it: never
+        // followed to find out, and not asked for one by one, which took
+        // most of the time in a large folder (#1736).
+        let mut entries: Vec<(std::ffi::OsString, Entry)> = entries
             .filter_map(Result::ok)
             .map(|entry| {
-                // What cannot be told is taken for a link, and checked.
-                let link = entry.file_type().map_or(true, |kind| kind.is_symlink());
-                (entry.file_name(), link)
+                let is = match entry.file_type() {
+                    Ok(kind) if kind.is_dir() => Entry::Folder,
+                    Ok(kind) if !kind.is_symlink() => Entry::File,
+                    // What cannot be told is taken for a link, and checked.
+                    _ => Entry::Link,
+                };
+                (entry.file_name(), is)
             })
             .collect();
         entries.sort();
-        for (entry, link) in entries {
+        for (entry, is) in entries {
             let path = folder.join(&entry);
             if cases.len() > CASES_MAX {
                 return;
@@ -833,15 +944,16 @@ impl Server {
             }
             // A link out of an allowed folder, or to another computer, is
             // not followed.
-            let here = if link {
+            let (here, folder) = if is == Entry::Link {
                 let Ok((_, here)) = self.resolve(&path, "") else {
                     continue;
                 };
-                here
+                let folder = here.is_dir();
+                (here, folder)
             } else {
-                resolved.join(&entry)
+                (resolved.join(&entry), is == Entry::Folder)
             };
-            if here.is_dir() {
+            if folder {
                 if depth + 1 < CASES_DEPTH {
                     self.walk(&path, &here, depth + 1, cases);
                 }
@@ -890,24 +1002,31 @@ impl Server {
         // A new core: one that refuses leaves the case open as it was. Its
         // language is the case's, set once the case is read.
         let mut core = Core::without_fonts(Style::default(), af_terms::text::DEFAULT_LANGUAGE);
-        core.set_agent_challenges(self.core.agent_challenges());
         let nodes = match core.open(&bytes) {
             OpenResult::Opened { nodes, .. } => nodes,
             // The reader's code alone: its arguments quote the file, such as
             // a value it does not know, and a refusal carries ids and codes,
             // never a case's text (MF10). AF-OPEN-006's are an id and a
             // code: the line that cannot be turned round, and libSACM's
-            // code of why (#1027), which follow it.
+            // code of why (#1027), which follow it. So do the two
+            // counts of AF-OPEN-008 and AF-OPEN-009: what the file has, and
+            // the most there may be.
             OpenResult::Refused(refusal) => {
                 let mut why = Vec::new();
-                if refusal.code == af_api::gsn_metamodel::LINE_NOT_TURNED {
-                    why.extend(refusal.arguments.into_iter().filter_map(|argument| {
-                        match argument.value {
-                            af_api::contract::ArgumentValue::Text(text) => Some(text),
-                            af_api::contract::ArgumentValue::Count(_) => None,
+                let turned = refusal.code == af_api::gsn_metamodel::LINE_NOT_TURNED;
+                let counted = [
+                    af_api::contract::TOO_MANY_LINES,
+                    af_api::contract::TOO_MUCH_REPEATED,
+                ]
+                .contains(&refusal.code.as_str());
+                why.extend(refusal.arguments.into_iter().filter_map(
+                    |argument| match argument.value {
+                        af_api::contract::ArgumentValue::Text(text) => turned.then_some(text),
+                        af_api::contract::ArgumentValue::Count(count) => {
+                            counted.then(|| count.to_string())
                         }
-                    }));
-                }
+                    },
+                ));
                 why.insert(0, refusal.code);
                 return Err(not_a_case(why));
             }
@@ -1141,6 +1260,74 @@ fn shown(path: &Path) -> String {
 
 // ===== MCP =====
 
+/// What a build of af-mcp is called, and the tools it has beside
+/// [`af_agent::TOOLS`], which the application at the other end of the link
+/// answers (MF28).
+#[derive(Clone, Debug)]
+pub struct Build {
+    /// As MCP's `serverInfo` and `--version` give it.
+    pub name: String,
+    pub version: String,
+    /// One by the name of one of af-mcp's own, or of one before it, is left
+    /// out ([`Mcp::of_build`]).
+    pub tools: Vec<BuildTool>,
+    /// What each code its tools are refused with means, beside
+    /// [`af_agent::meanings`].
+    pub meanings: Vec<(String, String)>,
+    /// Said to the agent after [`af_agent::INSTRUCTIONS`]; empty for none.
+    pub instructions: String,
+}
+
+/// A tool of a [`Build`]. Its arguments go to the application as they came:
+/// the application checks them, and says in its answer which case it is of,
+/// as the user may have opened another since.
+#[derive(Clone, Debug)]
+pub struct BuildTool {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    /// Its arguments, as a JSON Schema object.
+    pub input: serde_json::Map<String, Value>,
+    /// Whether it changes nothing, as the agent is told.
+    pub reads: bool,
+}
+
+impl BuildTool {
+    fn listed(&self) -> Tool {
+        let hints = if self.reads {
+            ToolAnnotations::new().read_only(true)
+        } else {
+            ToolAnnotations::new().read_only(false)
+        };
+        Tool::new(
+            self.name.clone(),
+            self.description.clone(),
+            Arc::new(self.input.clone()),
+        )
+        .with_title(self.title.clone())
+        .with_annotations(hints)
+    }
+}
+
+impl Default for Build {
+    fn default() -> Self {
+        Self {
+            name: "af-mcp".to_owned(),
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            tools: Vec::new(),
+            meanings: Vec::new(),
+            instructions: String::new(),
+        }
+    }
+}
+
+impl Build {
+    /// Its own tool `name`.
+    fn tool(&self, name: &str) -> Option<&BuildTool> {
+        self.tools.iter().find(|tool| tool.name == name)
+    }
+}
+
 /// af-mcp's MCP side: each call handed to the [`Server`] (MF2). Its log
 /// goes to stderr, a line of JSON for each call with its client, tool,
 /// code and time, never a case's text ([`log`], MF12).
@@ -1149,6 +1336,7 @@ pub struct Mcp {
     server: Arc<Mutex<Server>>,
     /// af-mcp's session, as its log lines name it.
     session: String,
+    build: Arc<Build>,
 }
 
 impl Mcp {
@@ -1156,7 +1344,19 @@ impl Mcp {
         Self {
             session: server.instance.clone(),
             server: Arc::new(Mutex::new(server)),
+            build: Arc::default(),
         }
+    }
+
+    /// Of the build `build` (MF28).
+    #[must_use]
+    pub fn of_build(mut self, mut build: Build) -> Self {
+        let mut named = std::collections::HashSet::new();
+        build
+            .tools
+            .retain(|tool| af_agent::tool(&tool.name).is_none() && named.insert(tool.name.clone()));
+        self.build = Arc::new(build);
+        self
     }
 }
 
@@ -1219,9 +1419,139 @@ fn replied(reply: af_link::Reply) -> Result<Value, Refusal> {
     }
 }
 
+/// How many bytes `value` is as JSON, counted without holding them.
+fn json_bytes(value: &impl serde::Serialize) -> usize {
+    struct Count(usize);
+    impl std::io::Write for Count {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0 = self.0.saturating_add(bytes.len());
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut count = Count(0);
+    // What cannot be written as JSON is never sent: too large, to be safe.
+    serde_json::to_writer(&mut count, value).map_or(usize::MAX, |()| count.0)
+}
+
+/// The size and the limit of the message that answers the request `id` with
+/// `result`, when it is larger than [`af_agent::ANSWER_BYTES_MAX`] (MC7): the
+/// whole line, so what the text and the structured content repeat is counted
+/// twice, as it is sent.
+fn too_large(result: &impl serde::Serialize, id: &RequestId) -> Option<Vec<String>> {
+    const AROUND: usize = "{\"jsonrpc\":\"2.0\",\"id\":,\"result\":}\n".len();
+    let size = json_bytes(result)
+        .saturating_add(json_bytes(id))
+        .saturating_add(AROUND);
+    (size > af_agent::ANSWER_BYTES_MAX)
+        .then(|| vec![size.to_string(), af_agent::ANSWER_BYTES_MAX.to_string()])
+}
+
+/// `result`, the answer of a resource or a prompt, where it is no larger than
+/// what is sent (MC7).
+fn fits<T: serde::Serialize>(result: T, id: &RequestId) -> Result<T, Refusal> {
+    match too_large(&result, id) {
+        None => Ok(result),
+        Some(sizes) => Err(Refusal::new(codes::ANSWER_TOO_LARGE, sizes)),
+    }
+}
+
+/// Whether the call of `name` with `arguments` changes nothing: a tool that
+/// only reads, or a preview of `propose`, which files nothing.
+fn only_reads(name: &str, arguments: Option<&Value>) -> bool {
+    af_agent::tool(name).is_some_and(|tool| tool.read_only)
+        || matches!(
+            af_agent::call(name, arguments),
+            Ok(Call::Propose(asked)) if asked.preview == Some(true)
+        )
+}
+
+/// The result of a call that `answer` answers, and what is logged of it: of
+/// an answer too large to send (MC7), that alone. `reads` says that the call
+/// changed nothing: one that may have is said to be done (AF-MCP-056), never
+/// refused, as the agent would then make it again. `say` words a refusal.
+fn sent(
+    answer: Result<Value, Refusal>,
+    reads: bool,
+    id: &RequestId,
+    say: impl Fn(&Refusal) -> Value,
+) -> (CallToolResult, Result<Value, Refusal>) {
+    let refused = |refusal: &Refusal| refused_result(&held(say(refusal)));
+    let result = match &answer {
+        Ok(value) if value.is_object() => CallToolResult::structured(value.clone()),
+        // Structured content is an object: a build's tool may answer with
+        // anything.
+        Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        // A refusal is not the tool's answer, so it is not structured
+        // content, which the tool's output schema describes: its code and
+        // arguments are the text.
+        Err(refusal) => refused(refusal),
+    };
+    let Some(sizes) = too_large(&result, id) else {
+        return (result, answer);
+    };
+    let instead = match &answer {
+        Ok(_) if reads => Refusal::new(codes::ANSWER_TOO_LARGE, sizes),
+        Ok(_) => Refusal::new(codes::DONE_NOT_SENT, sizes),
+        // Held to its size above: it is the request's own id that is long.
+        Err(_) => return (result, answer),
+    };
+    (refused(&instead), Err(instead))
+}
+
+/// What a refusal says, with what a build adds to it: a meaning that makes it
+/// very long is left out, and it says so; then its arguments, where they still
+/// make it so. Its code is kept. One as long, which no build has a use for, is
+/// cut and said to be.
+fn held(mut said: Value) -> Value {
+    const MOST: usize = af_agent::ANSWER_BYTES_MAX / 4;
+    if json_bytes(&said) > MOST
+        && let Some(object) = said.as_object_mut()
+        && object.remove("meaning").is_some()
+    {
+        said["meaning_left_out"] = Value::Bool(true);
+    }
+    if json_bytes(&said) > MOST
+        && let Some(arguments) = said["arguments"].as_array_mut()
+        && !arguments.is_empty()
+    {
+        arguments.clear();
+        said["arguments_left_out"] = Value::Bool(true);
+    }
+    // Long still, and nothing else is left that can be: its code is.
+    if json_bytes(&said) > MOST
+        && let Some(code) = said["code"].as_str()
+        && let short = log::cut(code, 64)
+        && short != code
+    {
+        said["code"] = Value::String(short);
+        said["code_cut"] = Value::Bool(true);
+    }
+    said
+}
+
+fn refused_result(said: &Value) -> CallToolResult {
+    CallToolResult::error(vec![ContentBlock::text(said.to_string())])
+}
+
 /// A refusal as it is sent: its code and arguments, and what they mean
-/// (MF15).
+/// (MF15). Arguments that would make it very long, such as a name as the
+/// agent gave it, are left out whole and it says so (MC7); its code, which
+/// tells the agent what to do, is always sent. As text in a message it is at
+/// most twice as long, so it is held to a quarter of an answer's limit.
 fn refusal_value(refusal: &Refusal) -> Value {
+    let said = refusal_said(refusal);
+    if refusal.arguments.is_empty() || json_bytes(&said) <= af_agent::ANSWER_BYTES_MAX / 4 {
+        return said;
+    }
+    let mut said = refusal_said(&Refusal::new(&refusal.code, Vec::new()));
+    said["arguments_left_out"] = Value::Bool(true);
+    said
+}
+
+fn refusal_said(refusal: &Refusal) -> Value {
     let mut value = serde_json::json!({ "code": refusal.code, "arguments": refusal.arguments });
     if let Some(meaning) = af_agent::refusal_meaning(refusal) {
         value["meaning"] = Value::String(meaning);
@@ -1266,6 +1596,8 @@ pub fn outcome_line(
 ) -> log::Line {
     let code = match (answer, panicked) {
         (_, Some(_)) => log::codes::PANICKED,
+        // Done, and only its answer not sent (MC7): not a refusal.
+        (Err(refusal), None) if refusal.code == codes::DONE_NOT_SENT => log::codes::CALL_ANSWERED,
         (Ok(_), None) => log::codes::CALL_ANSWERED,
         (Err(_), None) => log::codes::CALL_REFUSED,
     };
@@ -1417,8 +1749,15 @@ impl ServerHandler for Mcp {
                 .enable_prompts()
                 .build(),
         )
-        .with_server_info(Implementation::new("af-mcp", env!("CARGO_PKG_VERSION")))
-        .with_instructions(af_agent::INSTRUCTIONS)
+        .with_server_info(Implementation::new(
+            self.build.name.clone(),
+            self.build.version.clone(),
+        ))
+        .with_instructions(
+            format!("{}\n{}", af_agent::INSTRUCTIONS, self.build.instructions)
+                .trim_end()
+                .to_owned(),
+        )
     }
 
     fn list_tools(
@@ -1426,7 +1765,9 @@ impl ServerHandler for Mcp {
         _request: Option<PaginatedRequestParams>,
         _context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<ListToolsResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
-        std::future::ready(Ok(ListToolsResult::with_all_items(tools())))
+        let mut all = tools();
+        all.extend(self.build.tools.iter().map(BuildTool::listed));
+        std::future::ready(Ok(ListToolsResult::with_all_items(all)))
     }
 
     fn call_tool(
@@ -1440,7 +1781,8 @@ impl ServerHandler for Mcp {
         let client = context.client_info().map(Client::from);
         let arguments = request.arguments.map(Value::Object);
         async move {
-            if af_agent::tool(&name).is_none() {
+            let of_build = self.build.tool(&name);
+            if af_agent::tool(&name).is_none() && of_build.is_none() {
                 // A tool there is not is the protocol's error, not the tool's.
                 let refusal = Refusal::new(codes::ARGUMENT, vec!["name".to_owned()]);
                 // The name is the agent's text, not a tool's: cut, and
@@ -1477,8 +1819,15 @@ impl ServerHandler for Mcp {
             // The connection to the application, one for the whole wait.
             let mut link = None;
             let answer = loop {
-                let (answer, caught) = ask_once(&self.server, |server| {
-                    server.call_over(&mut link, &name, arguments.as_ref(), client.as_ref(), now())
+                let (answer, caught) = ask_once(&self.server, |server| match of_build {
+                    Some(_) => server.pass(&name, arguments.as_ref(), client.as_ref(), now()),
+                    None => server.call_over(
+                        &mut link,
+                        &name,
+                        arguments.as_ref(),
+                        client.as_ref(),
+                        now(),
+                    ),
                 });
                 if caught.is_some() {
                     panicked = caught;
@@ -1503,21 +1852,26 @@ impl ServerHandler for Mcp {
                 }
                 tokio::time::sleep(left.min(POLL)).await;
             };
+            // A build's tool is never taken to only read, whatever its hint
+            // says: only the application knows what it does (`Server::pass`).
+            let reads = of_build.is_none() && only_reads(&name, arguments.as_ref());
+            let (result, answer) = sent(answer, reads, &context.id, |refusal| {
+                let mut said = refusal_value(refusal);
+                let mut own = self.build.meanings.iter();
+                if of_build.is_some()
+                    && said.get("meaning").is_none()
+                    && let Some((_, meaning)) = own.find(|(code, _)| *code == refusal.code)
+                {
+                    said["meaning"] = Value::String(meaning.clone());
+                }
+                said
+            });
             let elapsed = started.elapsed().as_millis();
             log::Line {
                 client: client.as_ref().map(|client| client.name.clone()),
                 ..outcome_line(&name, &answer, panicked.as_ref(), elapsed).in_session(&self.session)
             }
             .write();
-            let result = match answer {
-                Ok(value) => CallToolResult::structured(value),
-                // A refusal is not the tool's answer, so it is not structured
-                // content, which the tool's output schema describes: its code
-                // and arguments are the text.
-                Err(refusal) => CallToolResult::error(vec![ContentBlock::text(
-                    refusal_value(&refusal).to_string(),
-                )]),
-            };
             Ok(result.into())
         }
     }
@@ -1563,11 +1917,14 @@ impl ServerHandler for Mcp {
     ) -> impl Future<Output = Result<ReadResourceResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
     {
         let client = context.client_info().map(Client::from);
-        std::future::ready(match af_api::agent_resource(&request.uri) {
-            Ok(text) => Ok(ReadResourceResult::new(vec![
+        let read = af_api::agent_resource(&request.uri).and_then(|text| {
+            let read = ReadResourceResult::new(vec![
                 ResourceContents::text(text, request.uri).with_mime_type("application/json"),
-            ])
-            .into()),
+            ]);
+            fits(read, &context.id)
+        });
+        std::future::ready(match read {
+            Ok(read) => Ok(read.into()),
             Err(refusal) => {
                 log::Line {
                     client: client.map(|client| client.name),
@@ -1612,10 +1969,24 @@ impl ServerHandler for Mcp {
         std::future::ready(Ok(ListPromptsResult::with_all_items(prompts)))
     }
 
+    /// A method there is not: said in words of af-mcp's own, not with the
+    /// method's name, which may be of any length (MC7).
+    fn on_custom_request(
+        &self,
+        _request: CustomRequest,
+        _context: RequestContext<RoleServer>,
+    ) -> impl Future<Output = Result<CustomResult, rmcp::ErrorData>> + MaybeSendFuture + '_ {
+        std::future::ready(Err(rmcp::ErrorData::new(
+            ErrorCode::METHOD_NOT_FOUND,
+            "af-mcp has no such method",
+            None,
+        )))
+    }
+
     fn get_prompt(
         &self,
         request: GetPromptRequestParams,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> impl Future<Output = Result<GetPromptResponse, rmcp::ErrorData>> + MaybeSendFuture + '_
     {
         let mut arguments = BTreeMap::new();
@@ -1629,19 +2000,18 @@ impl ServerHandler for Mcp {
             };
             arguments.insert(name, value);
         }
-        std::future::ready(match af_agent::prompt(&request.name, &arguments) {
-            Ok(text) => {
-                let description = af_agent::PROMPTS
-                    .iter()
-                    .find(|prompt| prompt.name == request.name)
-                    .map(|prompt| prompt.description)
-                    .unwrap_or_default();
-                Ok(
-                    GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
-                        .with_description(description)
-                        .into(),
-                )
-            }
+        let prompt = af_agent::prompt(&request.name, &arguments).and_then(|text| {
+            let description = af_agent::PROMPTS
+                .iter()
+                .find(|prompt| prompt.name == request.name)
+                .map(|prompt| prompt.description)
+                .unwrap_or_default();
+            let prompt = GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)])
+                .with_description(description);
+            fits(prompt, &context.id)
+        });
+        std::future::ready(match prompt {
+            Ok(prompt) => Ok(prompt.into()),
             Err(refusal) => Err(rmcp::ErrorData::invalid_params(
                 refusal.code.clone(),
                 Some(refusal_value(&refusal)),
@@ -1685,21 +2055,31 @@ impl From<rmcp::model::Implementation> for Client {
 }
 
 #[cfg(test)]
+#[path = "../tests/folder/mod.rs"]
+mod folder;
+#[cfg(all(test, windows))]
+#[path = "../../af-files/tests/common/real_links.rs"]
+mod real_links;
+#[cfg(test)]
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 #[cfg(test)]
 mod tests {
-    use super::{Read, Server, ask_once, log, outcome_line, read_report, read_resolved};
+    use super::{
+        Read, Refusal, RequestId, Server, ask_once, codes, json_bytes, log, outcome_line,
+        read_report, read_resolved, refusal_value, sent,
+    };
     use crate::tried::tried;
     use af_api::contract::LinkedState;
+
+    mod away;
 
     #[test]
     fn a_linked_file_is_read_only_inside_an_allowed_folder() {
         // Modular-files plan SF2, SF6: beside the case, inside the folder
         // allowed, it is read; outside it, or missing, it is not, and the
         // core says why.
-        let root = std::env::temp_dir().join(format!("af-mcp-linked-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = crate::folder::Folder::new("linked");
         let allowed = root.join("allowed");
         let outside = root.join("outside");
         assert!(std::fs::create_dir_all(&allowed).is_ok());
@@ -1755,7 +2135,6 @@ mod tests {
                 ),
             ]
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -1805,6 +2184,111 @@ mod tests {
     }
 
     #[test]
+    fn a_tool_that_may_change_something_is_never_refused_for_its_answers_size() {
+        // MC7, of every tool: told that a change was refused, an agent makes
+        // it again.
+        let long = serde_json::json!({ "text": "a".repeat(af_agent::ANSWER_BYTES_MAX) });
+        let mut changing = 0;
+        for tool in af_agent::TOOLS {
+            let (result, logged) = sent(
+                Ok(long.clone()),
+                tool.read_only,
+                &RequestId::Number(1),
+                refusal_value,
+            );
+            let code = if tool.read_only {
+                codes::ANSWER_TOO_LARGE
+            } else {
+                changing += 1;
+                codes::DONE_NOT_SENT
+            };
+            assert_eq!(logged.err().map(|r| r.code), Some(code.to_owned()));
+            assert_eq!(result.is_error, Some(true), "{}", tool.name);
+            assert!(result.structured_content.is_none(), "{}", tool.name);
+            assert!(json_bytes(&result) < 4_096, "{}", tool.name);
+        }
+        assert!(changing > 5, "{changing}");
+    }
+
+    #[test]
+    fn a_refusal_keeps_its_code_whatever_the_length_of_the_requests_id_or_its_meaning() {
+        let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+        let id = RequestId::String(long.as_str().into());
+        let refused = || Err(Refusal::new(codes::NO_CASE, Vec::new()));
+        let told = |result: &rmcp::model::CallToolResult| {
+            let content = serde_json::to_value(result).unwrap_or_default();
+            let text = content["content"][0]["text"].as_str().unwrap_or_default();
+            serde_json::from_str::<serde_json::Value>(text).unwrap_or_default()
+        };
+        // What the client gave as the id is the client's, and beside this.
+        let (result, logged) = sent(refused(), true, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert_eq!(
+            logged.err().map(|r| r.code),
+            Some(codes::NO_CASE.to_owned())
+        );
+        assert!(json_bytes(&result) < 4_096);
+        let (result, _) = sent(Ok(serde_json::json!({})), false, &id, refusal_value);
+        assert_eq!(told(&result)["code"], codes::DONE_NOT_SENT);
+        assert!(json_bytes(&result) < 4_096);
+        // A code no build has a use for is cut, and nothing else made of it.
+        let (result, _) = sent(
+            Err(Refusal::new(&long, Vec::new())),
+            true,
+            &RequestId::Number(1),
+            refusal_value,
+        );
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": format!("{}...", "a".repeat(64)), "arguments": [], "code_cut": true
+            })
+        );
+        assert_eq!(result.is_error, Some(true));
+        // The refusal made in place of an answer is held to its size as well.
+        let worded = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["meaning"] = serde_json::Value::String(long.clone());
+            said
+        };
+        for (reads, code) in [
+            (true, codes::ANSWER_TOO_LARGE),
+            (false, codes::DONE_NOT_SENT),
+        ] {
+            let answer = Ok(serde_json::json!({ "text": long }));
+            let (result, _) = sent(answer, reads, &RequestId::Number(1), worded);
+            assert_eq!(told(&result)["code"], code);
+            assert_eq!(told(&result)["meaning_left_out"], true);
+            assert!(json_bytes(&result) < 4_096, "{code}");
+        }
+        // Just at its size without the meaning, so that the word of its being
+        // left out is too much: the arguments go, and a code of 80 stays whole.
+        let code = "b".repeat(80);
+        let most = af_agent::ANSWER_BYTES_MAX / 4;
+        let bare = json_bytes(&serde_json::json!({ "code": code, "arguments": [""] }));
+        let argument = "c".repeat(most - bare);
+        let refusal = Refusal::new(&code, vec![argument]);
+        assert_eq!(json_bytes(&refusal_value(&refusal)), most, "setup");
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), worded);
+        assert_eq!(
+            told(&result),
+            serde_json::json!({
+                "code": code, "arguments": [], "meaning_left_out": true, "arguments_left_out": true
+            })
+        );
+        // A short code is never said to be cut, whatever else is long.
+        let more = |refusal: &Refusal| {
+            let mut said = refusal_value(refusal);
+            said["more"] = serde_json::Value::String(long.clone());
+            said
+        };
+        let refusal = Refusal::new(codes::NO_CASE, Vec::new());
+        let (result, _) = sent(Err(refusal), true, &RequestId::Number(1), more);
+        assert_eq!(told(&result)["code"], codes::NO_CASE);
+        assert!(told(&result)["code_cut"].is_null());
+    }
+
+    #[test]
     fn after_a_call_panicked_every_call_is_refused_and_none_runs() {
         // #1144: the panic may have left the open case or review half
         // changed, so nothing acts on the server after it, a read or a
@@ -1839,12 +2323,17 @@ mod tests {
     /// link to another computer's share, or a junction to a link to one:
     /// refused before it is followed, within 2 s (MC16, #1123). 192.0.2.0/24
     /// is kept for documentation, so a folder followed there waits for its
-    /// connection to time out.
+    /// connection to time out. In CI alone (`real_links`); `tests/away.rs` tries it
+    /// everywhere.
     #[cfg(windows)]
     #[test]
     fn a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed() {
-        let root = std::env::temp_dir().join(format!("af-mcp-report-share-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        if !crate::real_links::made_here(
+            "a_reports_folder_linked_to_another_computer_is_refused_before_it_is_followed",
+        ) {
+            return;
+        }
+        let root = crate::folder::Folder::new("report-share");
         let allowed = root.join("allowed");
         let hop = root.join("hop");
         assert!(std::fs::create_dir_all(&allowed).is_ok());
@@ -1895,7 +2384,6 @@ mod tests {
         if tried(junction, "a junction to a link") {
             ways.push(("a junction to a link", not_refused_at_once()));
         }
-        let _ = std::fs::remove_dir_all(&root);
         let wrong: Vec<_> = ways.iter().filter(|(_, wrong)| wrong.is_some()).collect();
         assert!(wrong.is_empty(), "{wrong:?}");
     }
@@ -1905,9 +2393,7 @@ mod tests {
     /// (MC16, #1123).
     #[test]
     fn a_file_resolved_is_read_where_it_is_never_through_a_link() {
-        let folder =
-            std::env::temp_dir().join(format!("af-mcp-read-resolved-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = crate::folder::Folder::new("read-resolved");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         let case = folder.join("brake.sacm.xmi");
         assert!(std::fs::write(&case, b"<case/>").is_ok());
@@ -1925,16 +2411,13 @@ mod tests {
         if tried(made, "a link") {
             assert_eq!(read_resolved(&linked, 64), Read::Link);
         }
-        let _ = std::fs::remove_dir_all(&folder);
     }
 
     #[test]
     fn a_report_that_is_a_link_when_it_is_read_is_refused() {
         // Checked by `report_at` just before, then swapped for a link: the
         // read itself refuses it, and reads nothing through it (#693).
-        let folder =
-            std::env::temp_dir().join(format!("af-mcp-read-report-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
+        let folder = crate::folder::Folder::new("read-report");
         assert!(std::fs::create_dir_all(&folder).is_ok());
         let report = folder.join("prechecks.review.json");
         assert!(matches!(read_report(&report, &report), Ok(Ok(None))));
@@ -1950,6 +2433,5 @@ mod tests {
                 .map(|refusal| refusal.code);
             assert_eq!(refused.as_deref(), Some("AF-MCP-002"));
         }
-        let _ = std::fs::remove_dir_all(&folder);
     }
 }

@@ -102,8 +102,13 @@ pub const LINKED_NOT_SACM: &str = "AF-LINKED-007";
 /// beside it as another.
 pub const LINKED_OWN_FILE: &str = "AF-LINKED-008";
 
+/// AF-LINKED-009: the file has more lines, or would have more text repeated,
+/// in it or in the case that cites it, than one is opened with
+/// (`af_gsn::lines`; FL2 of the threat model).
+pub const LINKED_TOO_MUCH: &str = "AF-LINKED-009";
+
 /// Every `AF-LINKED-*` code, in order.
-pub const LINKED_CODES: [&str; 8] = [
+pub const LINKED_CODES: [&str; 9] = [
     LINKED_MISSING,
     LINKED_NOT_ALLOWED,
     LINKED_UNREADABLE,
@@ -112,6 +117,7 @@ pub const LINKED_CODES: [&str; 8] = [
     LINKED_NO_FOLDER,
     LINKED_NOT_SACM,
     LINKED_OWN_FILE,
+    LINKED_TOO_MUCH,
 ];
 
 /// What opening a review report did (RR6).
@@ -276,13 +282,15 @@ pub enum SaveResult {
     },
     /// Nothing was saved, and the file on disk is as it was. `code` is an
     /// `AF-SAVE-*` code: those of [`WriteResult`], the file changed on disk
-    /// since it was opened or saved (`AF-SAVE-004`), the system refused to
-    /// write it (`AF-SAVE-005`), or the document changed while it was being
-    /// saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
+    /// since it was opened or saved (`AF-SAVE-004`) or not read to tell
+    /// (`AF-SAVE-015`), the system refused to write it (`AF-SAVE-005`), or the document changed while it was
+    /// being saved (`AF-SAVE-006`); and of a save to another folder (SF8): a file
     /// the case cites by a relative `href` is not there to be named from the
     /// new folder (`AF-SAVE-008`), cannot be named from it (`AF-SAVE-009`),
+    /// is reached through a link to another computer (`AF-SAVE-017`),
     /// is the file chosen (`AF-SAVE-010`), a proposal is open
-    /// (`AF-SAVE-011`), or a proxy or an expression, which no edit
+    /// (`AF-SAVE-011`), the file chosen is a link to one in another folder
+    /// (`AF-SAVE-016`), or a proxy or an expression, which no edit
     /// rewrites, names it too (`AF-SAVE-012`).
     Refused {
         code: String,
@@ -364,10 +372,16 @@ pub enum FoundRecovery {
     /// A copy that cannot be read (R7): not a recovery copy this version
     /// reads (`AF-RECOVER-002`), SACM a strict read refuses
     /// (`AF-RECOVER-003`), larger than is read (`AF-RECOVER-005`, SD14), or
-    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside;
+    /// not a file that can be read at all (`AF-RECOVER-008`), each set aside,
+    /// where Discard deletes one of the first three (#1783);
     /// not read now, held open by another program or its access refused for
     /// a moment (`AF-RECOVER-007`), left in place to be offered again (I5);
-    /// `AF-RECOVER-001` when nothing is open.
+    /// not known to be all, as where they are could not be listed
+    /// (`AF-RECOVER-010`); of another window or tab at work, whose it is
+    /// (`AF-RECOVER-011`, #1828); `AF-RECOVER-001` when nothing is open. On the
+    /// desktop also what is beside the file behind a link to another computer,
+    /// which is not followed, and so not used: its copies (`AF-RECOVER-013`),
+    /// or its review's report (`AF-REPORT-020`), each said once.
     Unreadable { code: String },
 }
 
@@ -378,20 +392,25 @@ pub enum FoundRecovery {
 pub enum KeepResult {
     /// The copy is written.
     Kept,
-    /// The copy is written, after the copy an earlier session left beside
-    /// the file, that file's own unsaved work, was set aside whole as
-    /// `recovery.earlier-<time>.json` (#1062), which the status says
-    /// (#1088). The desktop's alone: the browser meets no other file's copy.
+    /// The copy is written, aside from another copy of the file: a window
+    /// open on it too, or an earlier session, has unsaved work there, which
+    /// is left as it is (#1062, #1828), which the status says, once while
+    /// the file is open (#1088).
     SetAside,
     /// There are no changes that are not saved: the copy is removed, or there
     /// was none.
     Removed,
+    /// As `Kept` or `Removed`, and a copy of changes to the file `name` that
+    /// were saved, undone or given up could not be deleted (#1795): said
+    /// once, tried again at each keep, and offered when the file is opened in
+    /// a later run if it is there still. The desktop's alone.
+    NotRemoved { name: String },
     /// Nothing was done: the document is no longer at the revision asked
     /// for, or a copy found on open is still to be decided (R5).
     Skipped,
-    /// No copy could be written (`AF-RECOVER-004`, R8), or the core made
-    /// none; or the copy found on open could not be read and is still held
-    /// open (`AF-RECOVER-009`, I5), so this session's copy is not written
-    /// over it until it can be set aside whole.
+    /// No copy could be written (`AF-RECOVER-004`, R8), or its folder beside
+    /// the file is behind a link to another computer, which is not followed
+    /// (`AF-RECOVER-013`, the desktop's alone), or the core made
+    /// none.
     Refused { code: String },
 }

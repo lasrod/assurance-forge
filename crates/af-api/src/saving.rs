@@ -92,7 +92,20 @@ pub(crate) fn reads_back_as(xmi: &str, document: &Document) -> bool {
 /// beside it, so that no element the application numbers is given one
 /// (#1094, #1536), nor one a pattern copies in (#1136).
 pub(crate) fn reserve_named(open: &mut Open) {
-    let named = open.review.ids_named();
+    let mut named = open.review.ids_named();
+    if let Some(proposed) = open.proposed.as_ref() {
+        // The review still holds the previous step list here. An id the
+        // draft just gave back or Redo can restore remains the draft's,
+        // while an agent is answered too: only its own, never the case's.
+        let draft = if proposed.answering {
+            &proposed.case
+        } else {
+            &open.session
+        };
+        for id in draft.replayable_ids() {
+            named.remove(id);
+        }
+    }
     let ids = || named.iter().map(String::as_str);
     open.session.reserve_ids(ids());
     // The case set aside: what is proposed names its elements too.
@@ -103,64 +116,47 @@ pub(crate) fn reserve_named(open: &mut Open) {
 
 /// Each finding recorded in the case (CR7, CR8) whose counter goal's id a
 /// node that is not that counter goal has in the case shown, recorded no
-/// longer, and recorded again once none has, as the session's history says
+/// longer, and recorded again once none has, as the session says
 /// what made each node (`Review::retake`, #1092). First, every id
 /// the review names is reserved, in the case and in a proposal open beside
 /// it, so that no element the application numbers is given one (#1094):
 /// on each revision, so after a recording, an undo or a redo, and when a
-/// report is opened or a recovery copy restored.
+/// report is opened or a recovery copy restored. A finding removed comes back
+/// with its counter goal, and a challenge open again takes its pass's mark
+/// (#1854).
 pub(crate) fn retake(open: &mut Open) {
     reserve_named(open);
-    let session = &open.session;
-    let origin = |id: &str| match session.made_by(id) {
-        Some(record) => af_review::Origin::Made {
-            revision: record.revision,
-            restored: matches!(record.command, af_session::Command::Restore),
-        },
-        None => af_review::Origin::Base,
+    let Ok(catalogue) = af_sccg::built_in() else {
+        return;
     };
-    if open.review.retake(&open.view, session.base(), origin) {
+    let session = &open.session;
+    let case = af_review::Case {
+        document: session.document(),
+        view: &open.view,
+        catalogue,
+    };
+    let origin = |id: &str| match session.maker(id) {
+        Some((revision, restored)) => af_review::Origin::Made { revision, restored },
+        None => af_review::Origin::File,
+    };
+    if open.review.retake(case, origin) {
         open.problems = None;
         open.sessions.as_filed(&open.review);
     }
 }
 
-/// The rewrites of a save to another folder that `command` made (SF8),
-/// each turned back when `back`, for an undo of it: none for any other.
-pub(crate) fn relink_of(
-    command: Option<&af_session::Command>,
-    back: bool,
-) -> Vec<af_session::Relinked> {
-    match command {
-        Some(af_session::Command::Relink { documents }) => documents
-            .iter()
-            .map(|each| {
-                let (from, to) = if back {
-                    (each.to.clone(), each.from.clone())
-                } else {
-                    (each.from.clone(), each.to.clone())
-                };
-                af_session::Relinked { from, to }
-            })
-            .collect(),
-        _ => Vec::new(),
-    }
-}
-
 /// The linked files read, and the proposals made with them and their
 /// citations, named by `documents`' new names (SF8, SF6): each the same
-/// file. Nothing for no rewrite.
-pub(crate) fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) {
-    if documents.is_empty() {
-        return;
-    }
-    open.linked.rename(documents);
-    let pairs: Vec<(String, String)> = documents
-        .iter()
-        .map(|each| (each.from.clone(), each.to.clone()))
-        .collect();
-    open.review.rename_linked(&pairs);
+/// file. Whether the linked files changed by it.
+fn rename_linked(open: &mut Open, documents: &[af_session::Relinked]) -> bool {
+    let changed = open.linked.rename(documents);
+    open.review.rename_linked(
+        documents,
+        |case| linked::follows(case, documents),
+        |part| !linked::from_any_folder(part),
+    );
     open.review.set_linked(open.linked.digests());
+    changed
 }
 
 /// The first file of `documents` to be named anew that an `href` of a
@@ -171,7 +167,9 @@ fn relink_blocked(document: &Document, documents: &[af_session::Relinked]) -> Op
     linked::href_counts(&xmi)
         .into_iter()
         .find(|(part, count)| {
-            documents.iter().any(|each| each.from == *part)
+            documents
+                .iter()
+                .any(|each| each.from == *part && each.from != each.to)
                 && *count > linked::end_count(document, part)
         })
         .map(|(part, _)| part)
@@ -273,13 +271,57 @@ impl Core {
         relink_blocked(open.session.document(), &relinked_of(documents))
     }
 
-    /// The shell has saved what [`Core::write_relinked`] gave at `revision`
-    /// for `documents`: the case's `href`s are rewritten as written, as one
-    /// command undo takes back, the linked files read are kept under their
-    /// new document parts, and the document is saved. `false`, and nothing
-    /// changed, when the document has changed since, a proposal is open or
-    /// the file is open read-only (GF-1). Saved at `at`, as
-    /// [`Core::mark_saved`].
+    /// The document part of each file the case open names by an `href`, in
+    /// the order first written, each once: of every end, proxy and
+    /// expression, as [`crate::href_documents`] reads them of what a save
+    /// writes.
+    pub fn cited_documents(&self) -> Vec<String> {
+        self.open
+            .as_ref()
+            .map(|open| linked::parts_in(open.case().document()))
+            .unwrap_or_default()
+    }
+
+    /// The document part of each file named by what is kept beside the case
+    /// open (#1765): by the documents Undo and Redo return to, the proposals
+    /// and the linked files read. Each once, whether the case names it too
+    /// or not. A save to another folder tells [`Core::mark_saved_relinked`]
+    /// what each is named from there.
+    pub fn kept_documents(&self) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        let session = open.case();
+        let mut parts: Vec<String> = Vec::new();
+        let mut add = |part: &str| {
+            if !parts.iter().any(|known| known == part) {
+                parts.push(part.to_owned());
+            }
+        };
+        for document in session.past().chain(open.review.cases()) {
+            for part in linked::parts_in(document) {
+                add(&part);
+            }
+        }
+        for part in open.review.linked_parts().iter().chain(open.linked.parts()) {
+            add(part);
+        }
+        parts
+    }
+
+    /// The shell has saved to another folder what [`Core::write_relinked`]
+    /// gave at `revision`, or [`Core::write`] where the case names no file
+    /// anew. `documents` tells what each file the case, or what is kept
+    /// beside it ([`Core::kept_documents`]), names by a relative `href` is
+    /// named from there, one whose name stays the same included. The case's
+    /// `href`s are rewritten as written, and with them those of the
+    /// documents Undo and Redo return to, so that Undo takes back the user's
+    /// last edit and never the rewrite (#1765); one of those that names a
+    /// file `documents` does not tell is forgotten, with those beyond it. The
+    /// linked files read and the proposals are kept under the new document
+    /// parts, and the document is saved. `false`, and nothing changed, when
+    /// the document has changed since, a proposal is open and a name changes,
+    /// or the file is open read-only (GF-1). Saved at `at`, as [`Core::mark_saved`].
     pub fn mark_saved_relinked(
         &mut self,
         revision: u32,
@@ -287,20 +329,25 @@ impl Core {
         at: f64,
     ) -> bool {
         let documents = relinked_of(documents);
-        let record = match self.open.as_mut() {
+        // With no name changed, the case is not touched, nor a proposal open.
+        let same = documents.iter().all(|each| each.from == each.to);
+        let (record, files) = match self.open.as_mut() {
             Some(open)
-                if revision == self.revision && open.proposed.is_none() && !open.read_only =>
+                if revision == self.revision
+                    && (open.proposed.is_none() || same)
+                    && !open.read_only =>
             {
-                match open.session.relink(&documents) {
-                    Ok(record) => {
-                        rename_linked(open, &documents);
-                        record
-                    }
+                let follows = |document: &Document| linked::follows(document, &documents);
+                match open.case_mut().relink(&documents, follows) {
+                    Ok(record) => (record, rename_linked(open, &documents)),
                     Err(_) => return false,
                 }
             }
             _ => return false,
         };
+        if record.is_none() && files {
+            self.read_through();
+        }
         if let Some(record) = record {
             self.changed(&record, None);
             if let Some(open) = self.open.as_mut() {

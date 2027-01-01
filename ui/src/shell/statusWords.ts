@@ -7,7 +7,7 @@ import { citerNames, heldLineName, heldText, refusalText } from '../diagram/addM
 import { declarationWords } from '../properties/ElementProperties';
 import { linkedFileName, linkedReason } from '../modules/LinkedFilesDialog';
 import { recoveryReason, unreadableSaid } from './recoveryOffers';
-import { promotionText, sharingText } from '../modules/moduleSharing';
+import { promotionText, sharingText, withReferences } from '../modules/moduleSharing';
 import { languageName } from '../design';
 import { isExportRefusal, isMessageKey, nameList, type Language, type MessageKey } from '../i18n/messages';
 import { quoting, slot, type Quoted } from '../shared/caseText';
@@ -50,6 +50,12 @@ function ballGone(ball: BallGone, identifier: string, t: T): string[] {
   if (ball.marked) said.push(t('ballWentMarked', { identifier }));
   if (ball.labelled) said.push(t('multiplicityLabelRemoved'));
   return said;
+}
+
+/** What was answered, `said`, and what could not be read as the file opened, by its codes, after it. */
+function withUnread(said: StatusWords, unread: readonly string[] | undefined, t: T): StatusWords {
+  const also = unreadableSaid(unread ?? [], t);
+  return also === null ? said : { ...said, text: t('recoveryUnreadableBoth', { setAside: said.text, notRead: also }), tone: 'error' };
 }
 
 /** Each state the document is set to says something new: its own key, for the status line's polite region. */
@@ -121,6 +127,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     // The Welcome screen says how to start (R11).
     case 'empty':
       return { text: '' };
+    case 'recentClearFailed':
+      return { text: t('recentClearFailed'), tone: 'error' };
     case 'recentCleared':
       return { text: t('recentCleared') };
     case 'openCancelled':
@@ -154,9 +162,9 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'acpAdded':
       return { text: t('acpAdded', { identifier: state.identifier }) };
     case 'acpLinked':
-      return { text: t('acpLinked', { label: state.label }) };
+      return { text: withReferences(t('acpLinked', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'acpRemoved':
-      return { text: t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }) };
+      return { text: withReferences(t(state.withArgument ? 'acpRemovedWithArgument' : 'acpRemoved', { label: state.label }), citerNames(state.references ?? [], t), t) };
     case 'lineRemoved': {
       const said = [
         state.acps.length > 0
@@ -165,7 +173,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       ];
       // The ball on it went with it, and its label (W37, W55).
       if (state.ball) said.push(...ballGone(state.ball, state.to, t));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'challenged':
       return { text: t(state.added === 'solution' ? 'counterEvidenceAdded' : 'counterGoalAdded', { identifier: state.identifier }) };
@@ -217,7 +225,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       for (const module of state.sharedAgain) said.push(t('moduleSharedAgain', { module }));
       // A line that lost it as a premise keeps its description (#929).
       if (state.described.length > 0) said.push(t('removedKeptDescription', { identifiers: state.described.join(t('listSeparator')) }));
-      return { text: said.join(t('sentenceJoin')) };
+      return { text: withReferences(said.join(t('sentenceJoin')), citerNames(state.references ?? [], t), t) };
     }
     case 'moved': {
       const said = [
@@ -275,9 +283,15 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'publicSet':
       if (state.promotion) return { text: promotionText(state.identifier, state.isPublic, state.promotion, t) };
       if (state.module !== undefined && state.isPublic && state.cited)
-        return { text: t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }) };
+        return { text: withReferences(t('madePublicNarrowedCited', { identifier: state.identifier, module: state.module, names: state.cited }), state.references, t) };
       if (state.module !== undefined)
-        return { text: t(state.isPublic ? 'madePublicNarrowed' : 'clearedPublicShared', { identifier: state.identifier, module: state.module }) };
+        return {
+          text: withReferences(
+            t(state.isPublic ? 'madePublicNarrowed' : 'clearedPublicShared', { identifier: state.identifier, module: state.module }),
+            state.isPublic ? state.references : undefined,
+            t,
+          ),
+        };
       return { text: t(state.isPublic ? 'madePublic' : 'clearedPublic', { identifier: state.identifier }) };
     case 'multiplicitySet': {
       // What the ball did, then what came with it: the mark (PT6), the label gone.
@@ -462,7 +476,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'changesClosed':
       return { text: t('changesClosed') };
     case 'restored':
-      return { text: t('restored') };
+      return withUnread({ text: t('restored') }, state.unread, t);
     case 'findingsRestored':
       return { text: t('findingsRestored') };
     case 'proposalShown': {
@@ -475,7 +489,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalAccepted': {
       // What the public marks it set changed in modules' sharing, as a mark
       // made from the menu says it (MX16, #753).
-      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t))].join(t('sentenceJoin'));
+      const accepted = [t('proposalAcceptedStatus', { id: state.ids.join(t('listSeparator')) }), ...(state.modules ?? []).map((each) => sharingText(each, t)), ...(state.sharingUnread ? [t('proposalSharingUnread')] : [])].join(t('sentenceJoin'));
       // Saved on accept (SG9 of the agent save plan): the accept was made
       // whatever the save says, and a save refused says why, as an error.
       return state.saved ? acceptedSavedWords(accepted, state.saved, t, (code) => reportReason(code, [], t)) : { text: accepted };
@@ -483,7 +497,13 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'proposalReopened':
       return { text: t(state.ids.length > 1 ? 'proposalsReopenedStatus' : 'proposalReopenedStatus', { id: state.ids.join(t('listSeparator')) }) };
     case 'proposalRejected':
-      return { text: t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }) };
+      return {
+        text: [
+          t('proposalRejectedStatus', { id: state.ids.join(t('listSeparator')) }),
+          ...(state.refused ?? []).map(({ id, code }) => t('proposalNotRejected', { id, reason: reviewRefusal(code, [id], t) })),
+        ].join(t('sentenceJoin')),
+        tone: state.refused ? 'error' : undefined,
+      };
     case 'proposalRemoved':
       return { text: t('proposalRemovedStatus', { id: state.id }) };
     case 'proposalRemade':
@@ -500,6 +520,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('markRemovedStatus', { node: state.node, pass: state.pass }) };
     case 'markTaken':
       return { text: t('markTakenStatus', { node: state.node, pass: state.pass }) };
+    case 'challengeMarkTaken':
+      return { text: t('challengeMarkTakenStatus', { node: state.node }) };
     case 'linkedRead':
       return { text: t('linkedReadDone', { name: state.document }) };
     case 'linkedNotRead':
@@ -562,18 +584,35 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('agentsInstallAsked', { client: state.which === 'vscode' ? 'VS Code' : 'Cursor' }) };
     case 'requestCopied':
       return state.copied ? { text: t('reviewRequestCopied') } : { text: t('packetCopyFailed'), tone: 'error' };
+    case 'unappliedGone':
+      return { text: t('unappliedGone'), tone: 'error' };
+    case 'unappliedNotShown':
+      return { text: t('unappliedNotShown'), tone: 'error' };
     case 'agentsTurnedOn':
       return { text: t('agentsTurnedOn') };
-    case 'agentChallengesNotSet':
-      return { text: t('agentsChallengesNotSet'), tone: 'error' };
     case 'agentFindingsCapNotSet':
       return { text: t('agentsFindingsCapNotSet'), tone: 'error' };
+    case 'agentsKeptOff':
+      return { text: t('agentsOffWithoutCap'), tone: 'error' };
     case 'agentAlwaysStopped':
       return state.stopped
         ? { text: t('agentsAlwaysStopped', { client: state.client }) }
         : { text: t('agentsAlwaysNotStopped', { client: state.client }), tone: 'error' };
     case 'findingConfirmed':
       return { text: t('findingStillApplies', { id: state.id }) };
+    case 'findingResolved':
+      if (state.together) return { text: t('findingsNoLongerStatus', { count: state.together, left: state.left ?? 0 }) };
+      return { text: state.left === undefined ? t('findingResolvedStatus', { id: state.id }) : t('findingNoLongerStatus', { id: state.id, count: state.left }) };
+    case 'notTakenBack':
+      return { text: state.id === null ? t('notMadeStatus') : t('notTakenBackStatus', { id: state.id }), tone: 'error' };
+    case 'notUndone':
+      return { text: t('notUndoneStatus'), tone: 'error' };
+    case 'patternNotOpened':
+      return { text: t('patternNotOpenedStatus', { id: state.id }), tone: 'error' };
+    case 'notAccepted':
+      return { text: t('notAcceptedStatus', { id: state.ids.join(t('listSeparator')), changed: state.changed }), tone: 'error' };
+    case 'findingTakenBack':
+      return { text: state.together ? t('findingsTakenBackStatus', { count: state.together }) : t('findingTakenBackStatus', { id: state.id }) };
     case 'findingRemoved':
       return { text: t('findingRemovedStatus', { id: state.id }) };
     case 'proposalWhySaved':
@@ -583,15 +622,23 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'reviewRequestRefused':
       return { text: state.text, tone: 'error' };
     case 'recoveryDiscarded':
-      return { text: t('recoveryDiscarded') };
+      return withUnread({ text: t('recoveryDiscarded') }, state.unread, t);
+    case 'recoveryNotDiscarded':
+      return withUnread({ text: t('recoveryNotDiscarded'), tone: 'error' }, state.unread, t);
+    case 'unreadCopyKept':
+      return withUnread({ text: t('unreadCopyKept') }, state.unread, t);
     case 'reportDiscarded':
-      return { text: t('reportDiscarded') };
+      return withUnread({ text: t('reportDiscarded') }, state.unread, t);
+    case 'reportNotDiscarded':
+      return { text: t('reportNotDiscarded'), tone: 'error' };
     case 'recoverySetAside':
       return { text: unreadableSaid(state.codes, t) ?? '', tone: 'error' };
     case 'recoveryNotKept':
       return { text: t('recoveryNotKept', { reason: recoveryReason(state.code, t) }), tone: 'error' };
+    case 'recoveryNotRemoved':
+      return { text: t('recoveryNotRemoved', { name: state.name }), tone: 'error' };
     case 'recoveryEarlierSetAside':
-      return { text: t('recoveryEarlierSetAside') };
+      return { text: t(state.inBrowser ? 'recoveryEarlierSetAsideInBrowser' : 'recoveryEarlierSetAside') };
     case 'result': {
       const result = state.result;
       // The counts come with the problem list, after the diagram (RS7).

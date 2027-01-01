@@ -1,4 +1,4 @@
-// The setup of each client in View ▸ Agents (MCP)… (milestone 5, step 4;
+// The setup of each client in Review ▸ Agents… (milestone 5, step 4;
 // RA17; step 1 of docs/roadmap/agent-clients.md, #1321): what the user runs
 // or pastes so that their own agent starts af-mcp, and for a client that
 // has one, the link that installs it there. In the desktop af-mcp is beside

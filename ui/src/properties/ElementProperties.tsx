@@ -17,17 +17,18 @@ import { NotJudged, notJudgedIn, passStanding, standingText, usePassCommands, ty
 import { edgeKey } from '../canvas/draw';
 import { citesCell } from '../panels/EvidencePanel';
 import { IN_NO_LANGUAGE, caseText, langOf, shownLanguage } from '../shared/caseText';
+import { AddressLinks } from '../shared/AddressLinks';
 import { distinctAddresses } from '../shared/AddressText';
-import { AgentIcon, Button, Checkbox, Consequence, ExternalLink, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, Unlink, languageName } from '../design';
+import { AgentIcon, Button, Checkbox, Consequence, FieldCommand, FieldLabelRow, FieldMenu, HelpTip, MenuItem, MenuSection, Popover, PropertyGrid, PropertyRow, ReferenceLink, Section, SegmentedControl, LinkBroken, languageName } from '../design';
 import type { AddressOpener } from '../shared/openAddress';
 import { citerNames, heldLineName, publicOffered, reasonPhrase, refusalText } from '../diagram/addMenu';
-import { promotionOf, promotionSaid, promotionText, publicAfter } from '../modules/moduleSharing';
+import { promotionOf, promotionSaid, promotionText, publicAfter, withReferences } from '../modules/moduleSharing';
 import type { Promotion } from '../document/documentState';
 import { definitionOf } from '../panels/terms';
 import { codeList, codePieces } from '../shared/codeList';
 import { isMessageKey, type Language, type MessageKey } from '../i18n/messages';
 import { roleText } from '../panels/GuidelinesPanel';
-import { proposalSummary, staleTag, type TermName } from '../review/proposalWords';
+import { acceptedWords, proposalSummary, staleTag, type AcceptedProposal, type TermName } from '../review/proposalWords';
 import { findingSummary } from '../shared/findingSummary';
 import { findingMarkParts, findingTagParts } from '../review/ReviewPanel';
 import { wordCandidate } from '../i18n/candidates';
@@ -42,7 +43,7 @@ import { FurtherDescriptions, type FurtherDescriptionEdits } from './FurtherDesc
 import { PackageProperties, type PackageShown } from './PackageProperties';
 import type { LanguageAction, LanguageSource } from '../languages/languages';
 import { LANGUAGES_UNKNOWN, languagesUnknown, textFields } from '../languages/languages';
-import { FIELDS_OF } from './keptDraft';
+import { FIELDS_OF, textNamed } from './keptDraft';
 import type { TextAnswer, TextOutcome } from './textDraft';
 import { applyShortcut } from '../shell/shortcuts';
 import { choiceLabelShown, labelShown } from '../patterns/patternEditor';
@@ -55,7 +56,8 @@ import { useFreshness } from '../shell/checking';
  * marked (PT6), which the status says. `language`, one of the case's two
  * (LG2, LG7), which a name takes (LG6); `onMade` hears the revision an
  * applied edit made, for its Undo; `onRefused`, the code of a refusal as it
- * comes, answering whether the field says it (#1300): if not, the status line does.
+ * comes, or null where the core did not answer (#1812), answering whether
+ * the field says it (#1300): if not, the status line does.
  */
 export type OnText = (
   id: string,
@@ -66,7 +68,7 @@ export type OnText = (
   marks?: string,
   language?: string,
   onMade?: (revision: number) => void,
-  onRefused?: (code: string) => boolean,
+  onRefused?: (code: string | null) => boolean,
 ) => Promise<TextOutcome>;
 
 /** What the core made of a mark: applied, at the revision it made; or not. */
@@ -93,7 +95,7 @@ export type OnContract = (id: string, contract: boolean, revision: number, ident
  * elements, or all of them again (MX16); `cited`, the away elements that
  * narrowing reports, named; `atControl`, as `OnUndeveloped`'s.
  */
-export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto) => Promise<MarkOutcome>;
+export type OnPublic = (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind, module?: string, cited?: string, atControl?: boolean, into?: PublicInto, references?: string) => Promise<MarkOutcome>;
 
 /** The module, of a node's `publicIn`, its mark is set in, and what that changes (W107). */
 export interface PublicInto {
@@ -124,6 +126,8 @@ export interface Said {
   made: number;
   text: MessageKey;
   values: Record<string, string>;
+  /** After `text`: the module references it gives other goals, named (V16, #1771). */
+  references?: string;
   /** In place of `text`: its public mark set in one module of several (W107). */
   promotion?: { identifier: string; isPublic: boolean; promotion: Promotion };
 }
@@ -522,13 +526,13 @@ export interface EvidenceShown {
    * what the core made of it. `shared`, when other evidence cites the
    * Resource too: every evidence whose location it is, said with the change (EV8).
    */
-  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string) => Promise<TextOutcome>;
+  onLocation: (evidence: string, resource: string | null, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /**
    * Sets the name, the version or the date of the Artifact `artifact`, or of
    * a new one (W53), as `onLocation` the location: a name in `language`
    * (LG6), `onMade` hearing the revision it made, for Undo.
    */
-  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: (revision: number) => void) => Promise<TextOutcome>;
+  onArtifact: (evidence: string, artifact: string | null, field: ArtifactField, text: string, shared?: string[], language?: string, onMade?: OnMade) => Promise<TextOutcome>;
   /** Opens a web address a location holds (#1038, CS7). */
   opener: AddressOpener;
   /** Opens Cite existing evidence… for the Solution `evidence` (W101, #1380); none where nothing is edited. */
@@ -666,9 +670,9 @@ export function SharedWith({ citers, onShow, t, ...rest }: { citers: readonly Ci
   );
 }
 
-/** The first of `held` not in `before`: the one a set with none named made (W45, W53); null while none has appeared. */
-export function firstMade(held: readonly (string | null)[], before: ReadonlySet<string>): string | null {
-  return held.find((each): each is string => each !== null && !before.has(each)) ?? null;
+/** The first of `held` in `created`, what the edits of a set with none named created: the one it made (W45, W53); null while none has appeared. */
+export function firstMade(held: readonly (string | null)[], created: ReadonlySet<string>): string | null {
+  return held.find((each): each is string => each !== null && created.has(each)) ?? null;
 }
 
 /** A field's key: "new" for the empty field and for the one its set made, so it stays; its element's id for every other (#1380). */
@@ -743,6 +747,31 @@ export function locationFields(row: EvidenceRow, rows: readonly EvidenceRow[]): 
   }));
 }
 
+/** The element the first text for evidence citing none makes: what the texts sent for it created, and which of that the evidence was seen to cite (null until one is). */
+interface Making {
+  row: string;
+  created: Set<string>;
+  made: string | null;
+}
+
+/** What hears an applied edit's revision, and the ids it created. */
+type OnMade = (revision: number, created?: readonly string[]) => void;
+
+/**
+ * Follows a text sent for an element still to be made. Another sent before
+ * what the first made is read is of the same making. What it made is known by
+ * the ids the edit says it created, never by what is cited next: that may be
+ * another's, the text refused or its edit undone, and keeps its own fields.
+ */
+function followMaking(making: { current: Making | null }, row: string, onMade: OnMade | undefined, send: (onMade: OnMade) => Promise<TextOutcome>): Promise<TextOutcome> {
+  if (making.current?.made !== null || making.current.row !== row) making.current = { row, created: new Set(), made: null };
+  const { created } = making.current!;
+  return send((revision, ids = []) => {
+    for (const id of ids) created.add(id);
+    onMade?.(revision);
+  });
+}
+
 /**
  * The evidence a Solution is (EV10): a location for each `Resource` it
  * cites, typed in full, with the others whose location it is too (EV8);
@@ -790,33 +819,31 @@ export function EvidenceSection({
   // As a location's: the fields of evidence that cites no Artifact are keyed
   // "new", and so is the Artifact the first set makes, so the others keep
   // what is typed in them while the name, version or date makes it.
-  // Only the first Artifact to appear after it is keyed so: another cited
-  // later keeps its own key.
-  const madeArtifact = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  // Only that one is keyed so: another cited later keeps its own key.
+  const madeArtifact = useRef<Making | null>(null);
   if (madeArtifact.current && madeArtifact.current.row !== row.id) madeArtifact.current = null;
   const making = madeArtifact.current;
-  if (making && making.made === null) making.made = dated.find((pair) => pair.artifact !== null && !making.before.has(pair.artifact))?.artifact ?? null;
+  if (making && making.made === null) making.made = firstMade(dated.map((pair) => pair.artifact), making.created);
   const artifactKey = (pair: ArtifactFields) => (pair.artifact === null || pair.artifact === making?.made ? 'new' : pair.artifact);
   const setArtifact =
     (pair: ArtifactFields, field: ArtifactField) =>
     (text: string, language?: string, onMade?: (revision: number) => void) => {
-      if (pair.artifact === null) madeArtifact.current = { row: row.id, before: new Set(dated.flatMap((each) => (each.artifact ? [each.artifact] : []))), made: null };
-      return onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      const send = (onMade?: OnMade) => onArtifact(row.id, pair.artifact, field, text, shared(pair.sharedWith), language, onMade);
+      return pair.artifact === null ? followMaking(madeArtifact, row.id, onMade, send) : send(onMade);
     };
   // Each field is keyed by its Resource, so a draft never moves to another
   // Resource when one before it changes. The empty field of evidence that
-  // cites none is keyed "new", and so is the Resource it then makes, which
-  // was not cited before: the field stays, and keeps its focus.
-  // Only the first Resource to appear after it is keyed so: another, cited
-  // later with the Solution still selected, keeps its own key (#1380).
-  const made = useRef<{ row: string; before: Set<string>; made: string | null } | null>(null);
+  // cites none is keyed "new", and so is the Resource it then makes: the
+  // field stays, and keeps its focus. Only that one is keyed so: another,
+  // cited later with the Solution still selected, keeps its own key (#1380).
+  const made = useRef<Making | null>(null);
   if (made.current && made.current.row !== row.id) made.current = null;
   const makingResource = made.current;
-  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.before);
+  if (makingResource && makingResource.made === null) makingResource.made = firstMade(fields.map((field) => field.resource), makingResource.created);
   const key = (field: LocationField) => fieldKey(field.resource, makingResource?.made ?? null);
-  const commit = (field: LocationField) => (text: string, language: string) => {
-    if (field.resource === null) made.current = { row: row.id, before: new Set(fields.flatMap((each) => (each.resource ? [each.resource] : []))), made: null };
-    return onLocation(row.id, field.resource, text, shared(field.sharedWith), language);
+  const commit = (field: LocationField) => (text: string, language: string, onMade?: (revision: number) => void) => {
+    const send = (onMade?: OnMade) => onLocation(row.id, field.resource, text, shared(field.sharedWith), language, onMade);
+    return field.resource === null ? followMaking(made, row.id, onMade, send) : send(onMade);
   };
   // Stop citing (W104, #1380): the elements cited, in the order drawn, and
   // where the focus goes once the one stopped is gone from them: the next
@@ -911,7 +938,7 @@ export function EvidenceSection({
   // menu of its own holds it there instead (#1454).
   const stopCommand = (element: string, resource: boolean, still: readonly Citer[], field: string) => {
     const stop = stopOf(element, resource, still);
-    return stop && <FieldCommand label={t('stopCiting')} icon={<Unlink aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
+    return stop && <FieldCommand label={t('stopCiting')} icon={<LinkBroken aria-hidden />} onClick={stop} data-testid={`stop-citing-${field}`} />;
   };
   return (
     <Section title={t('sectionEvidence')}>
@@ -931,7 +958,7 @@ export function EvidenceSection({
               languages={languages}
               t={t}
               of={revision}
-              holds={field.resource ?? ''}
+              what={textNamed('location', field.resource)}
               waiting={waiting}
               onCommit={commit(field)}
               hint={`${t('fieldHint')} ${t('locationHint')}`}
@@ -941,13 +968,7 @@ export function EvidenceSection({
               data-testid="element-location"
             />
             {links.length > 0 && (
-              <ul className="af-location-links" aria-label={t('locationLinks', { location: label })} data-testid="location-links">
-                {links.map((link) => (
-                  <li key={link.href}>
-                    <ExternalLink href={link.href} mono {...opener.link(link.href)} />
-                  </li>
-                ))}
-              </ul>
+              <AddressLinks links={links} opener={opener} t={t} aria-label={t('locationLinks', { location: label })} data-testid="location-links" />
             )}
             {field.sharedWith.length > 0 && <SharedWith citers={field.sharedWith} onShow={onShowEvidence} t={t} data-testid="location-shared" />}
           </Fragment>
@@ -963,6 +984,7 @@ export function EvidenceSection({
             <NameInLanguages
               label={dated.length > 1 ? t('artifactNameNumbered', { n: index + 1 }) : t('artifactName')}
               holds={`${row.id} ${pair.artifact ?? ''}`}
+              what={textNamed('artifact name', pair.artifact)}
               name={pair.name}
               nameLanguage={pair.nameLanguage}
               languages={languages}
@@ -981,9 +1003,9 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('versionNumbered', { n: index + 1 }) : t('propertyVersion')}
               value={pair.version}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'version')(text)}
+              what={textNamed('version', pair.artifact)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'version')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('versionHint')}`}
               mono
               data-testid="element-version"
@@ -992,9 +1014,9 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('dateNumbered', { n: index + 1 }) : t('propertyDate')}
               value={pair.date}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'date')(text)}
+              what={textNamed('date', pair.artifact)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'date')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('dateHint')}`}
               placeholder={t('datePlaceholder')}
               mono
@@ -1004,9 +1026,9 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('ownerNumbered', { n: index + 1 }) : t('propertyOwner')}
               value={pair.owner}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'owner')(text)}
+              what={textNamed('owner', pair.artifact)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'owner')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('ownerHint')}`}
               data-testid="element-owner"
             />
@@ -1015,9 +1037,9 @@ export function EvidenceSection({
               label={dated.length > 1 ? t('statusNumbered', { n: index + 1 }) : t('propertyStatus')}
               value={pair.status}
               of={revision}
-              holds={pair.artifact ?? ''}
               waiting={waiting}
-              onCommit={(text) => setArtifact(pair, 'status')(text)}
+              what={textNamed('status', pair.artifact)}
+              onCommit={(text, _takes, onMade) => setArtifact(pair, 'status')(text, undefined, onMade)}
               hint={`${t('fieldHint')} ${t('statusHint')}`}
               action={
                 waiting ? undefined : (
@@ -1104,6 +1126,8 @@ export interface GuidelinesShown {
   onPropose: (() => void) | null;
   /** The open proposals that touch the node: a change names it, or it answers one of its findings (PP9). */
   proposals: readonly ReviewProposal[];
+  /** The accepted proposals a change of which names or made the node, the newest accept first (#1947). */
+  accepted: readonly AcceptedProposal[];
   /** Show a proposal in the Review tab. */
   onShowProposal: (id: string) => void;
   /** A term or category's name, for a change in words. */
@@ -1440,7 +1464,8 @@ export function ElementPass({
  * finding…, Propose…, and the review packet in Development mode), and,
  * while an agent can be reached (DL16), what is handed to it, each with the
  * agent's mark. The catalogue's names are English, as published (SG8). A
- * node SCCG has no profile for has no section, unless proposals touch it.
+ * node SCCG has no profile for has no section, unless proposals touch it
+ * or have changed it, each then saying who accepted it and when (#1947).
  */
 function ReviewSection({
   details,
@@ -1460,7 +1485,7 @@ function ReviewSection({
   if (!catalogue || catalogue === 'unavailable') return null;
   const sccg = details.sccg;
   const profile = sccg?.profile ? catalogue.profiles.find((each) => each.id === sccg.profile) : undefined;
-  if ((!sccg || !profile) && guidelines.proposals.length === 0) return null;
+  if ((!sccg || !profile) && guidelines.proposals.length === 0 && guidelines.accepted.length === 0) return null;
   // While a proposal is previewed, findings wait: they are filed on the case (PP8).
   const previewing = guidelines.onPropose === null;
   const interpretations = [
@@ -1620,6 +1645,24 @@ function ReviewSection({
           </ul>
         </div>
       )}
+      {guidelines.accepted.length > 0 && (
+        <div className="af-element-pass" data-testid="element-review-accepted">
+          <h4>{t('proposalsAcceptedCount', { count: guidelines.accepted.length })}</h4>
+          <ul className="af-element-findings">
+            {guidelines.accepted.map((proposal) => (
+              <li key={proposal.id} className="af-element-finding">
+                <ReferenceLink mono onClick={() => guidelines.onShowProposal(proposal.id)}>
+                  {proposal.id}
+                </ReferenceLink>{' '}
+                {proposalSummary(proposal, t, guidelines.termName)}
+                <span className="af-element-finding-marks af-finding-tag" data-testid="element-review-accepted-by">
+                  {acceptedWords(proposal.status, t, language)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {sccg && profile && (
         <p className="datum-meta" lang={language}>
           {t('sccgVersion', { version: catalogue.sccgVersion })}
@@ -1712,24 +1755,27 @@ function ElementSection({
   // Every text is written in the language its field is in (LG2, LG7): an
   // identifier is in none, and goes as English, which the core accepts.
   const heldElsewhereOnly = (texts: LangText | null | undefined) => onlyElsewhere(texts, languages);
-  const set = (field: TextField) => (text: string, language: string = languages.english) =>
-    onText(details.id, field, text, details.kind, undefined, language);
+  const set = (field: TextField) => (text: string, language: string = languages.english, onMade?: (revision: number) => void) =>
+    onText(details.id, field, text, details.kind, undefined, language, onMade);
   // The ID and the name say a refusal at their field, which keeps what was
   // typed until it is changed or Escape puts the text back (#1300), when the
   // field says, as the refusal comes, that it will (`takes`); otherwise the
   // status line says it.
-  const refusedAt = async (send: (onRefused: (code: string) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
-    let code: string | null = null;
+  const refusedAt = async (send: (onRefused: (code: string | null) => boolean) => Promise<TextOutcome>, takes: () => boolean): Promise<TextAnswer> => {
+    let code: string | null | undefined;
     let taken = false;
     const outcome = await send((refused) => {
       code = refused;
       taken = takes();
       return taken;
     });
-    return outcome === 'refused' && code !== null ? { outcome, reason: refusalText(code, details.kind, t), said: taken } : outcome;
+    // Not heard here, the refusal is the status line's.
+    if (outcome !== 'refused' || code === undefined) return outcome;
+    // With no code, the core did not answer: said at the field, never put back unsaid (#1812).
+    return { outcome, reason: code === null ? t('textNotAnswered') : refusalText(code, details.kind, t), said: taken };
   };
-  const setIdentifier = (text: string, takes: () => boolean) =>
-    refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, undefined, onRefused), takes);
+  const setIdentifier = (text: string, takes: () => boolean, onMade: (revision: number) => void) =>
+    refusedAt((onRefused) => onText(details.id, 'identifier', text, details.kind, undefined, languages.english, onMade, onRefused), takes);
   const setName = (text: string, language: string, onMade: (revision: number) => void, takes?: () => boolean) =>
     takes
       ? refusedAt((onRefused) => onText(details.id, 'name', text, details.kind, undefined, language, onMade, onRefused), takes)
@@ -1933,6 +1979,7 @@ function ElementSection({
     const pending = isPublic !== details.public;
     const module = (to !== pending ? publicOffer.narrowing?.module : publicOffer.widening) ?? undefined;
     const cited = to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.affected, t) : '';
+    const references = (to && !pending && publicOffer.narrowing ? citerNames(publicOffer.narrowing.references, t) : '') || undefined;
     const changed =
       module === undefined
         ? null
@@ -1940,8 +1987,9 @@ function ElementSection({
             at: 'public' as const,
             text: (to ? (cited ? 'madePublicNarrowedCited' : 'madePublicNarrowed') : 'clearedPublicShared') as MessageKey,
             values: { identifier, module, names: cited },
+            references,
           };
-    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null), changed);
+    mark(setPublicMarking, to, () => marks.onPublic(id, to, revision, identifier, kind, module, cited || undefined, changed !== null, undefined, references), changed);
   };
   /** Its mark set in the module at `at` of its `publicIn`, and so in those between or around (W107). */
   const setPublicIn = (at: number, to: boolean) => {
@@ -1974,7 +2022,7 @@ function ElementSection({
       action={said ? { label: t('undo'), onClick: () => onUndo(said.made) } : undefined}
       onDismiss={() => setSaid(null)}
     >
-      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : t(said.text, said.values))}
+      {said?.at === at && (said.promotion ? promotionText(said.promotion.identifier, said.promotion.isPublic, said.promotion.promotion, t) : withReferences(t(said.text, said.values), said.references, t))}
     </Consequence>
   );
 
@@ -2030,6 +2078,7 @@ function ElementSection({
                   languages={languages}
                   t={t}
                   of={revision}
+                  what={textNamed('statement')}
                   waiting={behind}
                   onCommit={set('statement')}
                   hint={t('fieldHint')}
@@ -2063,6 +2112,7 @@ function ElementSection({
                   texts={details.statementTexts}
                   languages={languages}
                   t={t}
+                  what={textNamed('statement')}
                   onCommit={set('statement')}
                   hint=""
                   readOnly
@@ -2126,6 +2176,7 @@ function ElementSection({
                   texts={details.statementTexts.values.length > 0 ? details.statementTexts : { values: [{ lang: null, text: details.statement }], shown: 0 }}
                   languages={languages}
                   t={t}
+                  what={textNamed('statement')}
                   onCommit={set('statement')}
                   hint=""
                   multiline
@@ -2140,6 +2191,7 @@ function ElementSection({
                 label={t('propertyId')}
                 value={details.identifier}
                 of={revision}
+                what={textNamed('identifier')}
                 waiting={behind}
                 onCommit={setIdentifier}
                 errorLabel={t('severityError')}
@@ -2184,6 +2236,7 @@ function ElementSection({
                 key={details.id}
                 label={t('propertyName')}
                 holds={details.id}
+                what={textNamed('name')}
                 name={details.name}
                 nameLanguage={details.nameLanguage}
                 languages={languages}
@@ -2202,6 +2255,7 @@ function ElementSection({
                 languages={languages}
                 t={t}
                 of={revision}
+                what={textNamed('statement')}
                 waiting={behind}
                 onCommit={set('statement')}
                 hint={term ? `${t('statementHint', { apply: applyShortcut() })} ${t('termContextHint')}` : t('statementHint', { apply: applyShortcut() })}
@@ -2230,13 +2284,7 @@ function ElementSection({
               from here as from the canvas (CS6; DATUM's Diagram canvas, "An
               address out of the product"). */}
           {textLinks.length > 0 && (
-            <ul className="af-location-links" data-under="prose" aria-label={t('textLinks')} data-testid="text-links">
-              {textLinks.map((link) => (
-                <li key={link.href}>
-                  <ExternalLink href={link.href} mono {...evidence.opener.link(link.href)} />
-                </li>
-              ))}
-            </ul>
+            <AddressLinks links={textLinks} opener={evidence.opener} t={t} data-under="prose" aria-label={t('textLinks')} data-testid="text-links" />
           )}
           {/* Its descriptions after the statement (#1364): here only, never
               on the diagram (T3, the 9 December rule); read only where its
@@ -2270,6 +2318,7 @@ function ElementSection({
               languages={languages}
               t={t}
               of={revision}
+              what={textNamed('participant')}
               waiting={behind}
               onCommit={set('participant')}
               hint={t('statementHint', { apply: applyShortcut() })}
@@ -2283,6 +2332,7 @@ function ElementSection({
               texts={details.participantTexts}
               languages={languages}
               t={t}
+              what={textNamed('participant')}
               onCommit={set('participant')}
               hint=""
               help={<HelpTip label={t('participantAbout')} text={t('participantTip')} data-testid="element-participant-tip" />}
@@ -2462,8 +2512,8 @@ function MultiplicityLabel({
 }) {
   // The status says that a label marks its element uninstantiated (PT6); a
   // choice's mark is its ball's and not drawn (W91), so it is not said.
-  const set = (text: string, language: string) =>
-    onText(details.id, 'multiplicityLabel', text, details.kind, !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language);
+  const set = (text: string, language: string, onMade?: (revision: number) => void) =>
+    onText(details.id, 'multiplicityLabel', text, details.kind, !details.uninstantiated && details.kind !== 'choice' && text.trim() !== '' ? details.identifier : undefined, language, onMade);
   const remove = (
     <Button onClick={() => !behind && onText(details.id, 'multiplicityLabel', '', details.kind, undefined, languages.english)} data-testid="element-multiplicity-label-remove">
       {t('removeLabel')}
@@ -2476,6 +2526,7 @@ function MultiplicityLabel({
         texts={details.multiplicityLabelTexts}
         languages={languages}
         t={t}
+        what={textNamed('multiplicity label')}
         onCommit={set}
         hint=""
         readOnly
@@ -2504,6 +2555,7 @@ function MultiplicityLabel({
         languages={languages}
         t={t}
         of={revision}
+        what={textNamed('multiplicity label')}
         waiting={behind}
         onCommit={set}
         hint={t('multiplicityLabelHint')}
@@ -2689,8 +2741,9 @@ function RelationshipSection({
               languages={languages}
               t={t}
               of={selected.revision}
+              what={textNamed('description')}
               waiting={behind}
-              onCommit={(text, language) => onText(details.id, 'statement', text, null, undefined, language)}
+              onCommit={(text, language, onMade) => onText(details.id, 'statement', text, null, undefined, language, onMade)}
               hint={t('statementHint', { apply: applyShortcut() })}
               multiline
               readOnly={details.descriptionRefusal !== null}

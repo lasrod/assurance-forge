@@ -7,6 +7,7 @@
 // its repairs unavailable, as the status bar's counts say "Checkingâ€¦".
 
 import { expect, test, type Page } from '@playwright/test';
+import { holdWorkerQueue } from './holdWorkerQueue';
 import { exactly, testTime, wait } from './waits';
 
 // Each derived read holds the core this long.
@@ -53,11 +54,16 @@ test('an edit waits only for the check already sent, and the checks of the revis
   await page.evaluate(() => {
     window.__assuranceForgeSent = [];
   });
+  const release = await holdWorkerQueue(page, 'problems', 2);
   await rename(page, 'First name');
   await expect.poll(() => revision(page)).toBe(2);
-  // At once, while the checks of revision 2 are being made.
-  const asked = Date.now();
+  await expect.poll(() => sent(page)).toContain('second:problems');
   await rename(page, 'Second name');
+  // Both edits must reach the first lane even with the worker held.
+  // Time the real queue once released, excluding the artificial hold.
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'first:setText')).toHaveLength(2);
+  const asked = Date.now();
+  await release();
   // Looked at closely: the moment revision 3 is on screen.
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW), intervals: [20] }).toBe(3);
   const answered = Date.now() - asked;
@@ -75,6 +81,7 @@ test('an edit waits only for the check already sent, and the checks of the revis
   // Behind one check, not five.
   expect(answered).toBeLessThan(3 * SLOW);
 
+  await release();
   await settled(page, 3);
   // Revision 2's other checks were never sent: each derived read after the
   // second edit is revision 3's, once.
@@ -88,6 +95,7 @@ test('a problem list being made again is kept, quieter and said to be Checkingâ€
   await expect(repair).toBeEnabled();
   await expect(note(page)).toHaveCount(0);
 
+  const release = await holdWorkerQueue(page, 'problems');
   await rename(page, 'A new name');
   await expect.poll(() => revision(page)).toBe(2);
   // The list of revision 1 stays, its row chosen, marked as being checked.
@@ -102,6 +110,7 @@ test('a problem list being made again is kept, quieter and said to be Checkingâ€
   await page.waitForTimeout(200);
   expect(await revision(page)).toBe(2);
 
+  await release();
   // The list of revision 2 comes: current, nothing marked.
   await expect(counts(page)).toHaveText(/\d+ errors?, \d+ warnings?/, { timeout: wait(20 * SLOW) });
   await expect(note(page)).toHaveCount(0);
@@ -135,43 +144,43 @@ test('a check that is quick says nothing: no Checkingâ€¦, nothing quieter', asyn
 });
 
 test('a text set and taken back before the answer that held it was read shows the text taken back', async ({ page }) => {
-  await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
-  await settled(page, 1);
-  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
+  await glossaryOpened(page);
+  const release = await holdWorkerQueue(page, 'problems');
   const source = page.getByTestId('glossary-source');
   await expect(source).toHaveValue('ISO 34503:2023');
   await source.fill('ISO 21448');
   await source.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'second:problems')).toHaveLength(2);
   // Taken back at once: the glossary of revision 2, which holds the text
   // set, is dropped unsent behind revision 2's problem list.
   await source.blur();
   await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(() => sent(page)).toContain('first:undo');
+  await release();
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
+  await glossaryAt(page, 3);
   await expect(source).toHaveValue('ISO 34503:2023');
-  const sent = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'glossary').length);
+  const reads = await page.evaluate(() => (window.__assuranceForgeSent ?? []).filter((call) => call.method === 'glossary').length);
   // Read at the open and at revision 3 only.
-  expect(sent).toBe(2);
+  expect(reads).toBe(2);
 });
 
 test('a text set and typed back before the answer that held it was read is applied', async ({ page }) => {
-  await page.goto(`/?sample=terms.sacm.xmi&slowChecks=${SLOW}`);
-  await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(1);
-  await settled(page, 1);
-  await page.getByRole('button', { name: 'Glossary', exact: true }).click();
-  await page.getByTestId('glossary-list').getByRole('treeitem', { name: /^ODD/ }).click();
+  await glossaryOpened(page);
+  const release = await holdWorkerQueue(page, 'problems');
   const source = page.getByTestId('glossary-source');
   await source.fill('ISO 21448');
   await source.press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'second:problems')).toHaveLength(2);
   // The glossary still shows the text before: typed back, it is a change.
   await source.fill('ISO 34503:2023');
   await source.press('Enter');
+  await expect.poll(async () => (await sent(page)).filter((call) => call === 'first:setTermText')).toHaveLength(2);
+  await release();
   await expect.poll(() => revision(page), { timeout: wait(20 * SLOW) }).toBe(3);
-  await expect.poll(() => page.evaluate(() => window.__assuranceForgeReads?.glossary ?? null), { timeout: wait(20 * SLOW) }).toBe(3);
+  await glossaryAt(page, 3);
   await expect(source).toHaveValue('ISO 34503:2023');
 });
 
@@ -224,7 +233,7 @@ test('Escape over a text applied that no answer shows yet puts back the text app
   await expect(source).toHaveValue('B source');
 });
 
-test('a single line refused over a text applied that no answer shows yet shows the text applied, and leaving the field then sends nothing', async ({ page }) => {
+test('a single line refused over a text applied that no answer shows yet stays, Escape puts back the text applied, and leaving the field then sends nothing', async ({ page }) => {
   await glossaryOpened(page);
   const text = page.getByTestId('glossary-text');
   await text.fill('ODD2');
@@ -233,8 +242,10 @@ test('a single line refused over a text applied that no answer shows yet shows t
   // Written as another term is: refused, while the glossary still shows ODD.
   await text.fill('hazard');
   await text.press('Enter');
-  await expect(text).not.toHaveValue('hazard');
-  // Read as the refusal comes: the glossary of revision 2, when it comes, shows it too.
+  await expect(text).toHaveAttribute('aria-invalid', 'true');
+  expect(await text.inputValue()).toBe('hazard');
+  await text.press('Escape');
+  // Read at once: the glossary of revision 2, when it comes, shows it too.
   expect(await text.inputValue()).toBe('ODD2');
   await text.blur();
   await glossaryAt(page, 2);

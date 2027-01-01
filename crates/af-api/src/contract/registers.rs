@@ -132,7 +132,7 @@ pub struct EvidenceLocation {
     /// (W45, LG1).
     pub texts: LangText,
     /// The GSN identifiers of the other evidence citing the same `Resource`
-    /// (EV8).
+    /// (EV8), the first twenty.
     pub shared_with: Vec<String>,
 }
 

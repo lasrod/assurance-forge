@@ -7,8 +7,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import type { EvidenceArtifact } from '../core/Core';
 import { caseText } from '../shared/caseText';
-import { Button, FieldCommand, HelpTip, Unlink } from '../design';
+import { Button, FieldCommand, HelpTip, LinkBroken } from '../design';
 import type { MessageKey } from '../i18n/messages';
+import { typesOutside } from './LanguageFields';
+import { textNamed } from './keptDraft';
 import { TextProperty } from './TextProperty';
 import type { TextAnswer, TextOutcome } from './textDraft';
 
@@ -71,8 +73,8 @@ export interface CoversAnswer {
   publish: (() => void) | null;
 }
 
-/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it. */
-export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid) => Promise<CoversAnswer>;
+/** Records that the report `artifact` covers `key` at `version`, or with null no longer covers it; `onMade` hears the revision an applied edit made. */
+export type OnCovers = (artifact: string, key: string, version: string | null, said: CoversSaid, onMade?: (revision: number) => void) => Promise<CoversAnswer>;
 
 export function CoversFields({
   artifact,
@@ -106,7 +108,7 @@ export function CoversFields({
   // A row stopped: once it is gone, the focus goes to the next row's field,
   // else the one before it, else the button after them; the status is said a
   // frame later, so that a screen reader does not cut it short.
-  const stopped = useRef<{ gone: string; next: string | null; publish: (() => void) | null; moved: boolean } | null>(null);
+  const stopped = useRef<{ artifact: string; gone: string; next: string | null; made?: number; publish: (() => void) | null; moved: boolean } | null>(null);
   const soon = (publish: () => void) => requestAnimationFrame(() => publish());
   // Gone before the answer, another node being selected: it is said all the same.
   useEffect(
@@ -119,13 +121,21 @@ export function CoversFields({
   );
   useEffect(() => {
     const after = stopped.current;
-    if (!after || after.moved || rows.some((row) => row.id === after.gone)) return;
+    if (!after) return;
+    const there = rows.some((row) => row.id === after.gone);
+    // Of another report, or taken back before it was seen: nothing is waited for (#1812).
+    if (after.artifact !== artifact || (there && after.made !== undefined && revision !== null && revision >= after.made)) {
+      stopped.current = null;
+      after.publish?.();
+      return;
+    }
+    if (after.moved || there) return;
     after.moved = true;
     const here = group.current;
     const at = document.activeElement;
-    // Unless the person has moved on meanwhile. The field, not its command,
+    // Unless the person has moved on meanwhile, to a field of the list too. The field, not its command,
     // which a second Enter would press.
-    if (here && (!at || at === document.body || here.contains(at))) {
+    if (here && (!at || at === document.body || (here.contains(at) && !typesOutside(null)))) {
       const next = after.next === null ? null : here.querySelector<HTMLElement>(`[data-covered="${CSS.escape(after.next)}"]`);
       (next?.querySelector<HTMLElement>('input') ?? next?.querySelector<HTMLElement>('button') ?? here.querySelector<HTMLElement>('[data-testid="covers-add"]'))?.focus();
     }
@@ -146,12 +156,12 @@ export function CoversFields({
   const stop = (row: CoveredRow) => {
     if (!onCovers || row.key === null || waiting) return;
     // A second press before the answer sends nothing.
-    if (stopped.current?.gone === row.id) return;
+    if (stopped.current?.artifact === artifact && stopped.current.gone === row.id) return;
     const at = rows.findIndex((each) => each.id === row.id);
-    stopped.current = { gone: row.id, next: (rows[at + 1] ?? rows[at - 1])?.id ?? null, publish: null, moved: false };
-    void onCovers(artifact, row.key, null, said(row, 'removed', '')).then((answer) => {
-      const after = stopped.current;
-      if (!after || after.gone !== row.id) {
+    const after: NonNullable<typeof stopped.current> = { artifact, gone: row.id, next: (rows[at + 1] ?? rows[at - 1])?.id ?? null, publish: null, moved: false };
+    stopped.current = after;
+    void onCovers(artifact, row.key, null, said(row, 'removed', ''), (revision) => (after.made = revision)).then((answer) => {
+      if (stopped.current !== after) {
         answer.publish?.();
         return;
       }
@@ -160,15 +170,17 @@ export function CoversFields({
         stopped.current = null;
         soon(answer.publish);
       } else after.publish = answer.publish;
+    }, () => {
+      if (stopped.current === after) stopped.current = null;
     });
   };
   const commit =
     (row: CoveredRow) =>
-    async (text: string, takes: () => boolean): Promise<TextAnswer> => {
+    async (text: string, takes: () => boolean, onMade: (revision: number) => void): Promise<TextAnswer> => {
       if (!onCovers || row.key === null) return 'refused';
       // The core reads no version as "covers it no longer", which a field emptied must not do.
       if (text === '') return takes() ? { outcome: 'refused', reason: t('coversVersionMissing') } : 'refused';
-      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text));
+      const answer = await onCovers(artifact, row.key, text, said(row, 'version', text), onMade);
       answer.publish?.();
       return answer.outcome;
     };
@@ -197,23 +209,26 @@ export function CoversFields({
       </div>
       {rows.map((row) => {
         const command =
-          onCovers && row.key !== null ? <FieldCommand label={t('stopCovering')} icon={<Unlink aria-hidden />} onClick={() => stop(row)} data-testid="stop-covering" /> : undefined;
+          onCovers && row.key !== null ? <FieldCommand label={t('stopCovering')} icon={<LinkBroken aria-hidden />} onClick={() => stop(row)} data-testid="stop-covering" /> : undefined;
         // At two versions, or with no key to change it by, it is shown and not typed in.
         const several = row.versions.length + (row.unknown ? 1 : 0) > 1;
         const readOnly = !onCovers || row.key === null || several;
-        const versions = several && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
+        // Where it is typed in, that no version is known is the empty field's placeholder.
+        const versions = readOnly && row.unknown ? [...row.versions, t('coversVersionUnknown')] : row.versions;
         return (
-          <div className="af-contents af-covered" key={row.id} data-covered={row.id} data-testid="covered-row">
+          // Keyed by the report too: a version typed for one is never another's (#1812).
+          <div className="af-contents af-covered" key={`${artifact}|${row.id}`} data-covered={row.id} data-testid="covered-row">
             <TextProperty
               label={named(row)}
               value={versions.join(t('listSeparator'))}
               of={revision}
-              holds={`${artifact}|${row.id}`}
+              what={textNamed('covered version', artifact, row.id)}
               waiting={waiting}
               readOnly={readOnly}
               onCommit={commit(row)}
               errorLabel={t('severityError')}
               hint={readOnly ? t('coversVersionHint') : `${t('fieldHint')} ${t('coversVersionHint')}`}
+              placeholder={row.unknown ? t('coversVersionUnknown') : undefined}
               mono
               action={command}
               data-testid="covered-version"

@@ -34,7 +34,8 @@
 //!
 //! A client is what MCP's `clientInfo` names it: nothing proves a name, so
 //! **Always for this client** trusts that name and no more (DL7). A
-//! session is one af-mcp process: **Once** lasts as long as it does.
+//! session is one af-mcp process: **Once** lasts as long as it does, and goes
+//! when its end is heard ([`Grants::session_ended`]).
 //!
 //! Pure: no clock, no storage. The shell gives the time, keeps what is
 //! kept per user, and tells the user what is asked.
@@ -47,6 +48,27 @@ use crate::{Refusal, codes};
 
 /// How many requests of each client the application lists (DL10).
 pub const LOGGED: usize = 20;
+
+/// How many questions of one client wait at once, its sessions together
+/// (#1761): one more takes the oldest away. Most often one left by a session
+/// that ended unheard. A session can have several, to read, file, save and
+/// read files, so with many at work it can be one an agent waits on: that is
+/// told `refused`, and asks again at its next call.
+pub const WAITING_PER_CLIENT: usize = 16;
+
+/// How many ended questions of one client are kept, the latest to end, for
+/// `outcome` and `review_changes` (#1815). One goes sooner when the last of
+/// its sessions is heard to end, as no other is told of it: these are most
+/// often of sessions that ended unheard. More than can end at once, so an
+/// answer just given is kept; one can still go before its agent asks, once
+/// so many later ones of the same client's name have ended.
+pub const ENDED_PER_CLIENT: usize = 64;
+const _: () = assert!(ENDED_PER_CLIENT > WAITING_PER_CLIENT);
+
+/// How many sessions one question names, the latest to ask: only
+/// [`Need::MoreFindings`] has several, and one whose end was not heard would
+/// stay among them (#1815).
+pub const SESSIONS_PER_QUESTION: usize = 64;
 
 /// How many findings an agent files on a case before the user is
 /// asked whether it may file more, unless the user set another (#1151).
@@ -107,7 +129,8 @@ pub struct Ask {
     /// `A1`, `A2`, …: what the agent's refusal names.
     pub id: String,
     pub client: String,
-    /// The sessions it was handed to: **Once** is for them.
+    /// The session that asked, for which **Once** is (#1735); for
+    /// [`Need::MoreFindings`], each that did, its batch being the client's.
     pub sessions: Vec<String>,
     pub need: Need,
     pub outcome: Outcome,
@@ -115,6 +138,10 @@ pub struct Ask {
     /// on the case when it was asked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub filed: Option<u32>,
+    /// For [`Need::MoreFindings`], how many it asked to file at once, the
+    /// most of any call that waits on it (#1924).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count: Option<u32>,
     /// For [`Need::MoreFindings`], the batch the user is asked to allow:
     /// the cap when it was asked, which the question says and an answer
     /// that allows grants, whatever the cap is set to meanwhile.
@@ -140,6 +167,11 @@ impl Batch {
     /// allowed, or the cap if that is higher.
     fn limit(&self, cap: u32) -> u32 {
         self.until.map_or(cap, |until| until.max(cap))
+    }
+
+    /// Whether `count` more findings stay within it.
+    fn lets(&self, count: u32, cap: u32) -> bool {
+        self.filed.saturating_add(count) <= self.limit(cap)
     }
 }
 
@@ -187,9 +219,18 @@ pub struct Grants {
     findings_cap: Option<u32>,
     /// What each client filed on the case open, by its name (#1151).
     batches: BTreeMap<String, Batch>,
+    /// The questions that wait, and those that ended, as long as they are
+    /// kept ([`ENDED_PER_CLIENT`]).
     asks: Vec<Ask>,
+    /// The ids of those that ended, per client, in the order they did.
+    ended: BTreeMap<String, VecDeque<String>>,
     last_ask: u32,
     log: BTreeMap<String, VecDeque<Logged>>,
+}
+
+/// Whether `grants`, a client's of one kind, let it in some session.
+fn holds(grants: Option<&Vec<Grant>>) -> bool {
+    grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
 }
 
 impl Grants {
@@ -202,9 +243,17 @@ impl Grants {
     }
 
     /// The clients always allowed to file are `always`, as the shell keeps
-    /// them.
-    pub fn set_always(&mut self, always: impl IntoIterator<Item = String>) {
-        self.always = always.into_iter().collect();
+    /// them. One taken out is withdrawn as [`Grants::withdraw_always`] does
+    /// it, its grants to file on the case open with it (#1761): those, for
+    /// the shell to log (SD13).
+    pub fn set_always(&mut self, always: impl IntoIterator<Item = String>) -> Vec<String> {
+        let always: BTreeSet<String> = always.into_iter().collect();
+        let taken_out: Vec<String> = self.always.difference(&always).cloned().collect();
+        for client in &taken_out {
+            self.withdraw_always(client);
+        }
+        self.always = always;
+        taken_out
     }
 
     /// The clients always allowed to file, for the shell to keep.
@@ -262,18 +311,18 @@ impl Grants {
             Need::CitedFiles => codes::ASKED_TO_READ_FILES,
             Need::MoreFindings => codes::FINDINGS_BATCH,
         };
-        // One question per client and need: a session that asks while it
-        // waits is handed it too, and its answer is for each of them.
-        if let Some(waiting) = self
-            .asks
-            .iter_mut()
-            .find(|ask| ask.client == client && ask.need == need && ask.outcome == Outcome::Waiting)
-        {
-            if !waiting.sessions.iter().any(|given| given == session) {
-                waiting.sessions.push(session.to_owned());
-            }
+        // One question per session and need: handed to another session that
+        // asks while it waits, **Once** would let in one the user was not
+        // told of (#1735).
+        if let Some(waiting) = self.asks.iter().find(|ask| {
+            ask.client == client
+                && ask.need == need
+                && ask.outcome == Outcome::Waiting
+                && ask.sessions.iter().any(|given| given == session)
+        }) {
             return Err(Refusal::new(code, vec![waiting.id.clone()]));
         }
+        self.make_room(client);
         self.last_ask += 1;
         let id = format!("A{}", self.last_ask);
         self.asks.push(Ask {
@@ -283,17 +332,106 @@ impl Grants {
             need,
             outcome: Outcome::Waiting,
             filed: None,
+            count: None,
             batch: None,
         });
         Err(Refusal::new(code, vec![id]))
+    }
+
+    /// Takes away the oldest questions of `client` that wait, until one more
+    /// is no more than [`WAITING_PER_CLIENT`]: refused, as a question is
+    /// when the case changes, so an agent that still waits asks again.
+    fn make_room(&mut self, client: &str) {
+        let mut waiting: Vec<&mut Ask> = self
+            .asks
+            .iter_mut()
+            .filter(|ask| ask.client == client && ask.outcome == Outcome::Waiting)
+            .collect();
+        let over = (waiting.len() + 1).saturating_sub(WAITING_PER_CLIENT);
+        for ask in waiting.iter_mut().take(over) {
+            ask.outcome = Outcome::Refused;
+        }
+        self.forget_old();
+    }
+
+    /// Drops the questions that ended longest ago, but for the last
+    /// [`ENDED_PER_CLIENT`] of each client: called wherever one ends.
+    fn forget_old(&mut self) {
+        for ask in &self.asks {
+            if ask.outcome == Outcome::Waiting {
+                continue;
+            }
+            let ended = self.ended.entry(ask.client.clone()).or_default();
+            if !ended.contains(&ask.id) {
+                ended.push_back(ask.id.clone());
+            }
+        }
+        for ended in self.ended.values_mut() {
+            while ended.len() > ENDED_PER_CLIENT {
+                let oldest = ended.pop_front();
+                self.asks.retain(|ask| Some(&ask.id) != oldest.as_ref());
+            }
+        }
+    }
+
+    /// The session `session` ended (#1761): the questions it alone waited on
+    /// are withdrawn, as no one is there for the answer, and how those that
+    /// ended before did is dropped (#1815). One withdrawn is still told to
+    /// it: the browser can only guess that a session ended (WL8), and an
+    /// agent that waits is then to ask again. One that other sessions asked
+    /// too, [`Need::MoreFindings`], stays for them. What was granted to it
+    /// alone (**Once**) goes with it, the library too (decided by the
+    /// maintainer on 27 December 2026, #1815); what every session of the
+    /// client has, a **Not now** and the count of its findings stay. Whether a
+    /// question that waits or a grant changed.
+    pub fn session_ended(&mut self, session: &str) -> bool {
+        let mut changed = false;
+        for grants in [
+            &mut self.read,
+            &mut self.file,
+            &mut self.library,
+            &mut self.save,
+            &mut self.cited,
+        ] {
+            grants.retain(|_, given| {
+                let before = given.len();
+                given.retain(|grant| !matches!(grant, Grant::Session(its) if its == session));
+                changed |= given.len() < before;
+                !given.is_empty()
+            });
+        }
+        let ended = &mut self.ended;
+        self.asks.retain_mut(|ask| {
+            if !ask.sessions.iter().any(|given| given == session) {
+                return true;
+            }
+            if ask.outcome == Outcome::Waiting {
+                changed = true;
+                if ask.sessions.len() == 1 {
+                    ask.outcome = Outcome::Refused;
+                    return true;
+                }
+            }
+            ask.sessions.retain(|given| given != session);
+            if ask.sessions.is_empty()
+                && let Some(ended) = ended.get_mut(&ask.client)
+            {
+                ended.retain(|id| *id != ask.id);
+            }
+            !ask.sessions.is_empty()
+        });
+        self.ended.retain(|_, ended| !ended.is_empty());
+        self.forget_old();
+        changed
     }
 
     /// The cap the user set in the Agents (MCP) dialog (#1151), kept within
     /// [`FINDINGS_CAP_MIN`] and [`FINDINGS_CAP_MAX`]. It holds from the next
     /// finding: a client past a lowered cap is asked at its next, but a
     /// batch the user allowed runs out first; a client waiting on a question
-    /// below a raised cap is allowed, its question answered so. The
-    /// questions it answered, for the shell to log as grants (SD13).
+    /// whose findings a raised cap holds, all it asked to file at once, is
+    /// allowed, its question answered so. The questions it answered, for the
+    /// shell to log as grants (SD13).
     pub fn set_findings_cap(&mut self, cap: u32) -> Vec<Ask> {
         self.findings_cap = Some(cap.clamp(FINDINGS_CAP_MIN, FINDINGS_CAP_MAX));
         let cap = self.findings_cap();
@@ -304,12 +442,13 @@ impl Grants {
                 && ask.outcome == Outcome::Waiting
                 && batches
                     .get(&ask.client)
-                    .is_some_and(|batch| batch.filed < batch.limit(cap))
+                    .is_some_and(|batch| batch.lets(ask.count.unwrap_or(1), cap))
             {
                 ask.outcome = Outcome::Allowed;
                 answered.push(ask.clone());
             }
         }
+        self.forget_old();
         answered
     }
 
@@ -329,13 +468,36 @@ impl Grants {
     /// many as it may: the user is asked, or the ask waiting named again,
     /// handed to this session too.
     pub fn may_file_finding(&mut self, client: &str, session: &str) -> Result<(), Refusal> {
+        self.may_file_findings(client, session, 1)
+    }
+
+    /// [`Grants::may_file_finding`] for the `count` findings of one node,
+    /// filed all or none (#1924): `Ok` while they stay within the batch.
+    ///
+    /// # Errors
+    ///
+    /// As [`Grants::may_file_finding`], the user asked before the batch is
+    /// passed; AF-MCP-054 (`count`, the cap) for more than a whole batch,
+    /// which no answer of the user's would let in at once.
+    pub fn may_file_findings(
+        &mut self,
+        client: &str,
+        session: &str,
+        count: u32,
+    ) -> Result<(), Refusal> {
         let cap = self.findings_cap();
         let batch = self.batches.entry(client.to_owned()).or_default();
         if batch.refused {
             return Err(Refusal::new(codes::FINDINGS_NOT_NOW, Vec::new()));
         }
-        if batch.filed < batch.limit(cap) {
+        if batch.lets(count, cap) {
             return Ok(());
+        }
+        if count > cap {
+            return Err(Refusal::new(
+                codes::OVER_A_BATCH,
+                vec![count.to_string(), cap.to_string()],
+            ));
         }
         let filed = batch.filed;
         let arguments = |id: &str| vec![id.to_owned(), filed.to_string()];
@@ -346,11 +508,16 @@ impl Grants {
                 && ask.outcome == Outcome::Waiting
                 && ask.client == client
         }) {
-            if !waiting.sessions.iter().any(|given| given == session) {
-                waiting.sessions.push(session.to_owned());
+            // Last, as the latest to ask.
+            waiting.sessions.retain(|given| given != session);
+            if waiting.sessions.len() == SESSIONS_PER_QUESTION {
+                waiting.sessions.remove(0);
             }
+            waiting.sessions.push(session.to_owned());
+            waiting.count = waiting.count.max(Some(count));
             return Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&waiting.id)));
         }
+        self.make_room(client);
         self.last_ask += 1;
         let id = format!("A{}", self.last_ask);
         self.asks.push(Ask {
@@ -360,6 +527,7 @@ impl Grants {
             need: Need::MoreFindings,
             outcome: Outcome::Waiting,
             filed: Some(filed),
+            count: Some(count),
             batch: Some(cap),
         });
         Err(Refusal::new(codes::FINDINGS_BATCH, arguments(&id)))
@@ -367,11 +535,19 @@ impl Grants {
 
     /// `client` filed a finding on the case open (#1151), in any session.
     pub fn filed_finding(&mut self, client: &str) {
-        self.batches.entry(client.to_owned()).or_default().filed += 1;
+        self.filed_findings(client, 1);
     }
 
-    /// The user's `answer` to the ask `id`: **Once** is for the sessions it
-    /// was handed to. **Always** is for filing and **While this case is open**
+    /// `client` filed `count` findings, as [`Grants::filed_finding`].
+    pub fn filed_findings(&mut self, client: &str, count: u32) {
+        let batch = self.batches.entry(client.to_owned()).or_default();
+        batch.filed = batch.filed.saturating_add(count);
+    }
+
+    /// The user's `answer` to the ask `id`: **Once** is for the session that
+    /// asked. Any other is for the client, so it answers the same question of
+    /// its other sessions too. Gives the asks answered, `id`'s first, for the
+    /// shell to log (SD13). **Always** is for filing and **While this case is open**
     /// for reading, saving and reading cited files; either other way is
     /// taken as for every session of the client while the case is open, so
     /// saving and reading cited files are never kept past the case (SG7,
@@ -380,14 +556,14 @@ impl Grants {
     /// # Errors
     ///
     /// AF-MCP-011 (`request`) for an ask there is not, or answered already.
-    pub fn answer(&mut self, id: &str, answer: Answer) -> Result<(), Refusal> {
+    pub fn answer(&mut self, id: &str, answer: Answer) -> Result<Vec<Ask>, Refusal> {
         self.answer_with_library(id, answer, false)
     }
 
     /// The user's `answer` to the ask `id`, as [`Grants::answer`], with
     /// `library` whether they included their pattern library (TP15, #900).
-    /// Only a question to read that is allowed gives it, for the same
-    /// sessions as the reading.
+    /// Only a question to read that is allowed gives it, for as long and as
+    /// many sessions as the reading.
     ///
     /// # Errors
     ///
@@ -397,7 +573,18 @@ impl Grants {
         id: &str,
         answer: Answer,
         library: bool,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Vec<Ask>, Refusal> {
+        let answered = self.take_answer(id, answer, library);
+        self.forget_old();
+        answered
+    }
+
+    fn take_answer(
+        &mut self,
+        id: &str,
+        answer: Answer,
+        library: bool,
+    ) -> Result<Vec<Ask>, Refusal> {
         let ask = self
             .asks
             .iter_mut()
@@ -421,7 +608,7 @@ impl Grants {
             } else {
                 batch.until = Some(batch.filed + cap);
             }
-            return Ok(());
+            return Ok(vec![ask.clone()]);
         }
         let given: Vec<Grant> = match answer {
             Answer::Once => ask.sessions.iter().cloned().map(Grant::Session).collect(),
@@ -451,10 +638,20 @@ impl Grants {
             Need::Save => &mut self.save,
             Need::CitedFiles => &mut self.cited,
             // Answered above.
-            Need::MoreFindings => return Ok(()),
+            Need::MoreFindings => return Ok(vec![ask.clone()]),
         };
         grants.entry(ask.client.clone()).or_default().extend(given);
-        Ok(())
+        let mut answered = vec![ask.clone()];
+        if answer != Answer::Once {
+            let (client, need, outcome) = (ask.client.clone(), ask.need, ask.outcome);
+            for other in self.asks.iter_mut().filter(|other| {
+                other.client == client && other.need == need && other.outcome == Outcome::Waiting
+            }) {
+                other.outcome = outcome;
+                answered.push(other.clone());
+            }
+        }
+        Ok(answered)
     }
 
     /// How the ask `id` ended, told to `client` in `session` only if it
@@ -463,7 +660,8 @@ impl Grants {
     ///
     /// # Errors
     ///
-    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's.
+    /// AF-MCP-011 (`request`) for an ask there is not, or not this one's, or
+    /// one that ended too long ago ([`ENDED_PER_CLIENT`]).
     pub fn outcome(&self, id: &str, client: &str, session: &str) -> Result<Outcome, Refusal> {
         self.asks
             .iter()
@@ -476,7 +674,7 @@ impl Grants {
             .ok_or_else(|| Refusal::new(codes::ARGUMENT, vec!["request".to_owned()]))
     }
 
-    /// Every ask, answered or not, oldest first: what `review_changes`
+    /// Every ask kept, answered or not, oldest first: what `review_changes`
     /// reads for the questions answered since (AU7).
     pub fn asks(&self) -> &[Ask] {
         &self.asks
@@ -558,23 +756,25 @@ impl Grants {
         true
     }
 
-    /// What `client` holds, in some session: reading, filing.
+    /// What `client` may do, in some session: reading, filing. Filing, as
+    /// saving and reading the cited files, only while it may read, which
+    /// every such call needs first, **Always** too.
     pub fn granted(&self, client: &str) -> (bool, bool) {
-        let holds = |grants: Option<&Vec<Grant>>| {
-            grants.is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
-        };
-        (
-            holds(self.read.get(client)),
-            self.always.contains(client) || holds(self.file.get(client)),
-        )
+        let reads = holds(self.read.get(client));
+        let files = self.always.contains(client) || holds(self.file.get(client));
+        (reads, reads && files)
     }
 
     /// Whether `client`, in some session, may save: what the application
     /// shows of it (DL10).
     pub fn saves(&self, client: &str) -> bool {
-        self.save
-            .get(client)
-            .is_some_and(|grants| !grants.contains(&Grant::Refused) && !grants.is_empty())
+        self.granted(client).0 && holds(self.save.get(client))
+    }
+
+    /// Whether `client`, in some session, may read the files the case cites:
+    /// what the application shows of it (DL10).
+    pub fn reads_cited(&self, client: &str) -> bool {
+        self.granted(client).0 && holds(self.cited.get(client))
     }
 
     /// The case open changed: grants and refusals for the case go, the
@@ -589,11 +789,41 @@ impl Grants {
         self.save.clear();
         self.cited.clear();
         self.batches.clear();
+        self.end_waiting();
+    }
+
+    /// The questions waiting are refused: there is no answer to come.
+    fn end_waiting(&mut self) {
         for ask in &mut self.asks {
             if ask.outcome == Outcome::Waiting {
                 ask.outcome = Outcome::Refused;
             }
         }
+        self.forget_old();
+    }
+
+    /// Agents (MCP) turned off (DL5): everything granted for the case goes,
+    /// another batch of findings among it, and the questions waiting. A
+    /// **Not now** and the count of what each client filed stay, as they
+    /// last until the case is closed or opened again (DL6, DL7, DL23,
+    /// #1761): turned on again, a client is not asked for anew.
+    pub fn turned_off(&mut self) {
+        for grants in [
+            &mut self.read,
+            &mut self.file,
+            &mut self.save,
+            &mut self.cited,
+        ] {
+            grants.retain(|_, given| {
+                given.retain(|grant| *grant == Grant::Refused);
+                !given.is_empty()
+            });
+        }
+        self.library.clear();
+        for batch in self.batches.values_mut() {
+            batch.until = None;
+        }
+        self.end_waiting();
     }
 
     /// Records a request of `client`, answered or refused with `code`.
@@ -609,9 +839,16 @@ impl Grants {
         }
     }
 
-    /// The clients that have called, each with its latest requests, most
-    /// recent last.
+    /// The clients that have called, or may do something with the case open
+    /// (DL10), by name, each with its latest requests, most recent last. One
+    /// whose calls are not recorded, as a poll that asked to read, has none.
+    /// Whatever a client may do, it may read ([`Grants::granted`]).
     pub fn clients(&self) -> impl Iterator<Item = (&str, &VecDeque<Logged>)> {
-        self.log.iter().map(|(client, log)| (client.as_str(), log))
+        static NONE: VecDeque<Logged> = VecDeque::new();
+        let allowed = self.read.keys().filter(|client| self.granted(client).0);
+        let names: BTreeSet<&String> = self.log.keys().chain(allowed).collect();
+        names
+            .into_iter()
+            .map(|client| (client.as_str(), self.log.get(client).unwrap_or(&NONE)))
     }
 }

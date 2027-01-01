@@ -1,6 +1,6 @@
 [package]
 name = "af-files"
-description = "Writing a file whole or not at all, and reading one never through a link, for the shells that have a file system: the desktop and af-mcp."
+description = "Writing a file whole or not at all, reading one never through a link, and finding where a file really is, for the shells that have a file system: the desktop and af-mcp."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,9 +8,14 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
+[features]
+# For the tests of the crates that use this one: the system is asked of no other
+# computer, and a test that would is failed.
+no-other-computer = []
+
 [target.'cfg(unix)'.dependencies]
 # O_NOFOLLOW, a constant: a file read only where it is, never through a
-# link (MF3).
+# link (MF3). And O_NONBLOCK: a named pipe is not waited for.
 libc = "0.2.191"
 
 [target.'cfg(windows)'.dependencies]

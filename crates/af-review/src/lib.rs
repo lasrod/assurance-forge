@@ -28,11 +28,13 @@
 //! It does no I/O and has no clock: every time is given by the caller, in
 //! milliseconds since 1970.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 pub mod amend;
 pub mod assess;
+pub mod availability;
 pub mod challenge;
+pub mod confirm;
 pub mod decision;
 pub mod packet;
 pub mod proposal;
@@ -45,13 +47,14 @@ pub use amend::{
 pub use assess::{
     ASSESSMENT_CODE_UNKNOWN, ASSESSMENT_UNKNOWN, Assess, Assessed, Assessment,
     CANNOT_JUDGE_PACKAGE, CannotJudge, Code as AssessmentCode, Covered, GUIDELINE_HAS_FINDING,
-    GUIDELINE_TWICE, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage,
+    GUIDELINE_TWICE, Looked, NOTHING_ASSESSED, PACKAGE_UNKNOWN, PassCoverage, Unassessed,
 };
 pub use challenge::{
     CHALLENGE_GUIDELINE, CHALLENGE_OPEN, DOUBT_NEEDED, Doubt, NO_CHALLENGE_GUIDELINE,
     NOT_CHALLENGEABLE, OUTCOME_NOT_OF_FINDING, Origin, Outcome, RECORDED_ALREADY,
     REFUTED_WITHOUT_NOTE, Refutation, challenged,
 };
+pub use confirm::{NOT_TO_CONFIRM, RESOLVED_WITHOUT_NOTE, Said, Standing};
 pub use decision::{
     ChangedInput, DECIDED_ALREADY, DECIDED_ON_OTHER, DECISION_UNKNOWN, Decision, NOTHING_TO_DECIDE,
     SUGGESTED_WITHOUT_REASON, SUGGESTION_UNKNOWN, Suggestion, VALID_WITHOUT_REASON, Verdict,
@@ -65,10 +68,10 @@ pub use packet::{
 pub use proposal::{
     COMMAND_REFUSED, CaseNow, DESCRIPTION_KEPT, ELEMENT_UNKNOWN, Held, JudgedNow,
     LOCAL_NAME_NOTHING, LOCAL_NAME_TWICE, LOCAL_NAME_UNKNOWN, LinkedDigest, Made, NotSince,
-    PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY, PROPOSAL_LINKED_CHANGED,
-    PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_PATTERN, PROPOSAL_REACHES, PROPOSAL_STALE,
-    PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS, PROPOSING, Proposal, ProposalState, ProposalStatus,
-    Rebased, Renamed, Since, kept_descriptions,
+    PROPOSAL_CITED_UNNAMED, PROPOSAL_CONFLICT, PROPOSAL_DECIDED, PROPOSAL_EMPTY,
+    PROPOSAL_LINKED_CHANGED, PROPOSAL_NOT_MADE, PROPOSAL_OPEN, PROPOSAL_PATTERN, PROPOSAL_REACHES,
+    PROPOSAL_STALE, PROPOSAL_UNKNOWN, PROPOSAL_WHY_AGENTS, PROPOSING, Proposal, ProposalState,
+    ProposalStatus, Rebased, Renamed, Since, kept_descriptions,
 };
 pub use request::{
     REQUEST_EMPTY, REQUEST_ENDED, REQUEST_UNKNOWN, Request, RequestKind, RequestStatus,
@@ -99,6 +102,17 @@ pub const NO_GUIDELINE: &str = "AF-REVIEW-007";
 pub const NO_PROBLEM: &str = "AF-REVIEW-008";
 /// No finding with this id.
 pub const FINDING_UNKNOWN: &str = "AF-REVIEW-009";
+/// The finding says something else, or is on another node, than what was
+/// shown to who decided on it: nothing is decided until they have read it as
+/// it is (#1800). The finding is the argument.
+pub const FINDING_CHANGED: &str = "AF-REVIEW-076";
+/// Edited while resolved as confirmed no longer to apply (#1929): the word it
+/// was confirmed on is of what it said, so it is opened again first. The
+/// finding is the argument.
+pub const CONFIRMED_NOT_EDITED: &str = "AF-REVIEW-081";
+/// The finding was filed on its node as an element of another profile: it is
+/// not said to still apply (FI4, #1853).
+pub const FILED_AS_ANOTHER: &str = "AF-REVIEW-078";
 /// More than one guideline given: a finding cites one (D1 of the SCCG 0.12
 /// plan), and a finding saved citing several, from before SCCG 0.12, is
 /// edited to cite one of them (D2). The guidelines given, each once, are the
@@ -202,6 +216,15 @@ pub struct Text {
     pub text: String,
 }
 
+/// A finding an accepted proposal resolved: that proposal, and the finding
+/// before the accept and after it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct AcceptedWith {
+    pub(crate) proposal: String,
+    pub(crate) before: Finding,
+    pub(crate) after: Finding,
+}
+
 /// The node as it was when a finding was filed (FI1): what tells whether it
 /// has changed since (FI4).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -255,14 +278,19 @@ fn statement(document: &Document, id: &str) -> Vec<Text> {
 pub enum Status {
     Open,
     /// Resolved at `at`, by `by`, with an optional note of how; a
-    /// challenge with how it ended (CR7), which a finding with no `doubt`
-    /// has none of.
+    /// challenge with how it ended (CR7), and a finding with no `doubt` with
+    /// [`Outcome::NoLongerApplies`] when a person confirmed an agent's word
+    /// (#1929), or none.
     Resolved {
         at: f64,
         by: Option<String>,
         note: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         outcome: Option<Outcome>,
+        /// How many were confirmed as no longer applying together, this one
+        /// with them (#1929), at least two; `None` for one decided alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        together: Option<u32>,
     },
     /// Withdrawn at `at` by the reviewer that filed it, through the MCP
     /// client it was filed by (#997): kept, shown as withdrawn with what is
@@ -353,6 +381,11 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it: never blank.
     pub reason: String,
+    /// The element as it was when the word was given, which tells whether
+    /// the word is out of date ([`Review::standing`], #1929); `None` for a
+    /// word an earlier build recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub said_against: Option<FiledAgainst>,
 }
 
 /// What a finding says: the guidelines it cites, its problem and repair,
@@ -401,10 +434,13 @@ pub type Added = (&'static str, Option<&'static str>, &'static str);
 /// and retired none (`docs/roadmap/sccg-0.12.md`). Its SU.1 in the
 /// assumption, justification and context profiles is not here: under
 /// 0.11.0 the application added SU.1 to them itself (#1024), so their pass
-/// is as it was. SCCG 0.12.1 and 0.12.2 changed packages and pre-checks,
-/// not a pass's guidelines. A mark of a version not here is of a pass not
-/// known, so stale.
-pub const PASS_HISTORY: [(&str, &[Added]); 4] = [
+/// is as it was. SCCG 0.12.1 through 0.14.0 changed packages and text,
+/// not a pass's guidelines; 0.15.0 moved LF.5 and LF.7 from the claim's
+/// reasoning pass, which lost guidelines and so stays marked; 0.16.0 added
+/// AR.2 to its structure pass. 0.17.0 changed text alone: AR.2 asks no more
+/// of a claim than it did, so a pass that found nothing still holds. A mark
+/// of a version not here is of a pass not known, so stale.
+pub const PASS_HISTORY: [(&str, &[Added]); 8] = [
     ("0.11.0", &[]),
     (
         "0.12.0",
@@ -417,6 +453,16 @@ pub const PASS_HISTORY: [(&str, &[Added]); 4] = [
     ),
     ("0.12.1", &[]),
     ("0.12.2", &[]),
+    ("0.14.0", &[]),
+    (
+        "0.15.0",
+        &[
+            ("claim_review", Some("sufficiency"), "LF.5"),
+            ("claim_review", Some("sufficiency"), "LF.7"),
+        ],
+    ),
+    ("0.16.0", &[("claim_review", Some("structure"), "AR.2")]),
+    ("0.17.0", &[]),
 ];
 
 /// Whether the pass `pass` of `profile` holds guidelines now, in the
@@ -471,6 +517,11 @@ pub struct Mark {
     /// with no name (#965); `None` for a person's, filed in the interface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub client: Option<String>,
+    /// The packet it was judged from (#1834): the number of one of the
+    /// review's snapshots; `None` for a person's, and for one filed before
+    /// it was recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// The findings and proposals of one open case, and the revision of the
@@ -510,6 +561,8 @@ pub struct Review {
     /// written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     assessments: Vec<Assessment>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    snapshots: Vec<availability::Snapshot>,
     /// What was decided of the reports a change affects (WC9, #1489), in the
     /// order first decided. Not written when there are none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -554,20 +607,109 @@ pub struct Review {
     #[serde(skip)]
     linked_recorded: Vec<LinkedDigest>,
     /// The session revision of each counter goal's recording in this
-    /// opening, by finding and counter goal ([`Review::recording`], #1092).
-    /// Not kept, and kept across a report opened: the same finding naming
-    /// the same counter goal is the same record.
+    /// opening, by finding and counter goal ([`Review::recording`], #1092),
+    /// and when the finding was filed. Not kept, and kept across a report
+    /// opened: the same finding naming the same counter goal is the same
+    /// record.
     #[serde(skip)]
-    recordings: std::collections::BTreeMap<(String, String), u32>,
+    recordings: std::collections::BTreeMap<(String, String), (u32, f64)>,
+    /// Those of `recordings` whose counter goal is in the case, as
+    /// [`Review::retake`] last found it, whatever the finding says now: one
+    /// Undo or Redo brought back stands there still (#1753). Not kept.
+    #[serde(skip)]
+    standing: Vec<(String, String)>,
+    /// The findings resolved by accepting a proposal, each with that
+    /// proposal and what the accept made of it, until anything else resolves
+    /// them: which of them [`Review::reopen_proposal`] puts back (#1800).
+    /// Not kept, as an accept read back is not known to be undone.
+    #[serde(skip)]
+    resolved_with: std::collections::BTreeMap<String, AcceptedWith>,
     /// The findings a node not their counter goal took recorded from
     /// ([`Review::retake`]), with the status and agent's word they had.
     /// Not kept.
     #[serde(skip)]
     taken: std::collections::BTreeMap<String, (Status, Option<NoLongerApplies>)>,
+    /// The recorded challenges [`Review::retake`] last found open again,
+    /// their counter goal gone; `None` for a review read back, not yet
+    /// looked at. Not kept.
+    #[serde(skip)]
+    gone: Gone,
+    /// The findings removed in this opening that a counter goal was recorded
+    /// for, each given back by [`Review::retake`] with it (#1854). Not kept.
+    #[serde(skip)]
+    removed: Vec<Finding>,
+    /// Each counter goal a finding's status has named since the review was
+    /// read, by finding and when it was filed: one opened again, or resolved
+    /// otherwise, names it no longer (#1854). Not kept.
+    #[serde(skip)]
+    named: BTreeSet<(String, u64, String)>,
+    /// The decisions a person made on findings in this opening, the last at
+    /// the end, for [`Review::take_back`] (#1929). Not kept.
+    #[serde(skip)]
+    decided: Vec<confirm::Decided>,
+    /// The case's last change Undo can take back, by its revision, when the
+    /// next decision is made ([`Review::at_step`]). Not kept.
+    #[serde(skip)]
+    step: u32,
+}
+
+/// Which recorded challenges are open again, as last found: a new review has
+/// none, one read back is not known yet.
+#[derive(Clone, Debug, PartialEq)]
+enum Gone {
+    Unread,
+    Found(BTreeSet<String>),
+}
+
+impl Default for Gone {
+    fn default() -> Self {
+        Self::Found(BTreeSet::new())
+    }
 }
 
 fn is_zero(number: &u32) -> bool {
     *number == 0
+}
+
+/// The highest number an id of a finding, a proposal or a request ends in.
+/// Every id is one more than the last, so none is given twice; a report
+/// numbered higher is refused (RR3), or the next one would have no number of
+/// its own.
+pub const ID_MAX: u32 = 999_999_999;
+
+/// The id given after the one numbered `last`: `prefix` and one more; past
+/// [`ID_MAX`], the lowest number no id of `held` has. With it, the number
+/// that is the last then.
+fn next_id<'a>(prefix: char, last: u32, held: impl Iterator<Item = &'a str>) -> (String, u32) {
+    if let Some(next) = last.checked_add(1).filter(|next| *next <= ID_MAX) {
+        return (format!("{prefix}{next}"), next);
+    }
+    let held: HashSet<&str> = held.collect();
+    let free = (1u64..)
+        .map(|number| format!("{prefix}{number}"))
+        .find(|id| !held.contains(id.as_str()))
+        .unwrap_or_default();
+    (free, last)
+}
+
+/// The number of `id`, as every id of a finding (`F`), a proposal (`P`) or a
+/// request (`R`) is given: `prefix`, then a number from 1 to [`ID_MAX`] in
+/// digits alone, with no sign and no zero before it. `None` for any other,
+/// such as `R+5` or `R01`, which a report is refused for. It is the one
+/// reading of such an id, so none is taken in one place and not in another.
+pub fn id_number(prefix: char, id: &str) -> Option<u32> {
+    let digits = id.strip_prefix(prefix)?;
+    if digits.starts_with('0') || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok().filter(|number| *number <= ID_MAX)
+}
+
+/// The highest number of `ids`, 0 for none.
+fn highest<'a>(prefix: char, ids: impl Iterator<Item = &'a str>) -> u32 {
+    ids.filter_map(|id| id_number(prefix, id))
+        .max()
+        .unwrap_or(0)
 }
 
 impl Review {
@@ -592,6 +734,7 @@ impl Review {
         self.findings.is_empty()
             && self.marks.is_empty()
             && self.assessments.is_empty()
+            && self.snapshots.is_empty()
             && self.challenged.is_empty()
             && self.requests.is_empty()
             && self.decisions.is_empty()
@@ -650,7 +793,9 @@ impl Review {
             ));
         }
         if let Some(open) = self.findings.iter().find(|finding| {
-            finding.node == node && finding.pass.as_deref() == pass && finding.is_open_in(case.view)
+            finding.node == node
+                && (self.passes_now(case, finding).iter()).any(|each| each.as_deref() == pass)
+                && finding.is_open_in(case.view)
         }) {
             return Err(Refusal::new(PASS_HAS_FINDINGS, vec![open.id.clone()]));
         }
@@ -662,6 +807,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             client: client_of(client),
+            packet: None,
         };
         let index = match self
             .marks
@@ -717,6 +863,38 @@ impl Review {
         )
     }
 
+    /// The first of its ids that is not one the application gives
+    /// ([`id_number`]), or the count of the kind (`next.finding`,
+    /// `next.proposal`, `next.request`) that is above [`ID_MAX`].
+    fn misnumbered(&self) -> Option<String> {
+        let findings = self.findings.iter().map(|each| ('F', &each.id));
+        let proposals = self.proposals.iter().map(|each| ('P', &each.id));
+        let requests = self.requests.iter().map(|each| ('R', &each.id));
+        [
+            ("next.finding", self.last),
+            ("next.proposal", self.last_proposal),
+            ("next.request", self.last_request),
+        ]
+        .into_iter()
+        .find(|(_, last)| *last > ID_MAX)
+        .map(|(kind, _)| kind.to_owned())
+        .or_else(|| {
+            findings
+                .chain(proposals)
+                .chain(requests)
+                .find(|(prefix, id)| id_number(*prefix, id).is_none())
+                .map(|(_, id)| id.clone())
+        })
+    }
+
+    /// The id of the next proposal, counted.
+    fn new_proposal_id(&mut self) -> String {
+        let held = self.proposals.iter().map(|each| each.id.as_str());
+        let (id, last) = next_id('P', self.last_proposal, held);
+        self.last_proposal = last;
+        id
+    }
+
     /// Goes up with every change to the findings or the proposals, or to
     /// which proposal is open, and only then.
     pub fn revision(&self) -> u32 {
@@ -736,24 +914,27 @@ impl Review {
     /// recovery copy, FI12, PP11), in place of these: a change, so the
     /// revision goes up from this review's, never back to the one `kept` was
     /// written at. The next id is above every id `kept` holds, whatever it
-    /// says its last was. `case` is the case restored with it: a proposal
+    /// says its last was; or, where there is none up to [`ID_MAX`], one it
+    /// does not hold: a copy an earlier build kept of a report it should have
+    /// refused is restored, as the case's edits are in it. `case` is the case restored with it: a proposal
     /// current when the copy was made is made against it; any other is
     /// stale until made again. Nothing is open after it.
     pub fn restore(&mut self, mut kept: Review, case: &Document) {
         self.restore_proposals(&mut kept, case);
         self.linked_recorded = std::mem::take(&mut kept.linked_recorded);
         self.restore_requests(&mut kept);
-        let highest = kept
-            .findings
-            .iter()
-            .filter_map(|finding| finding.id.strip_prefix('F')?.parse::<u32>().ok())
-            .max()
-            .unwrap_or(0);
-        self.last = kept.last.max(highest).max(self.last);
+        let highest = highest('F', kept.findings.iter().map(|each| each.id.as_str()));
+        self.last = kept.last.max(highest).max(self.last).min(ID_MAX);
         self.findings = kept.findings;
         self.taken.clear();
+        self.removed.clear();
+        self.named.clear();
+        self.gone = Gone::Unread;
+        self.resolved_with.clear();
+        self.decided.clear();
         self.marks = kept.marks;
         self.assessments = kept.assessments;
+        self.snapshots = kept.snapshots;
         self.challenged = kept.challenged;
         self.decisions = kept.decisions;
         self.suggestions = kept.suggestions;
@@ -807,10 +988,11 @@ impl Review {
         if client.is_some() && content.doubt.is_none() {
             self.doubt_needed(node)?;
         }
-        let id = self.last.saturating_add(1);
-        self.last = id;
+        let held = self.findings.iter().map(|each| each.id.as_str());
+        let (id, last) = next_id('F', self.last, held);
+        self.last = last;
         self.findings.push(Finding {
-            id: format!("F{id}"),
+            id,
             node: node.to_owned(),
             guidelines,
             pass,
@@ -830,7 +1012,7 @@ impl Review {
         });
         self.revision += 1;
         let index = self.findings.len() - 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 
@@ -890,21 +1072,29 @@ impl Review {
         let finding = &self.findings[index];
         let cited: BTreeSet<&str> = finding.guidelines.iter().map(String::as_str).collect();
         let asked: BTreeSet<&str> = content.guidelines.iter().map(String::as_str).collect();
-        let (guidelines, pass, version) = if asked == cited {
+        let (guidelines, pass, version, filed_as) = if asked == cited {
             (
                 finding.guidelines.clone(),
                 finding.pass.clone(),
                 finding.sccg_version.clone(),
+                finding.filed_against.role.clone(),
             )
         } else {
             let at_node = case
                 .node(&finding.node)
                 .ok_or_else(|| Refusal::new(NODE_UNKNOWN, vec![finding.node.clone()]))?;
-            if role(case.view, at_node).is_none() {
+            let Some(role) = role(case.view, at_node) else {
                 return Err(Refusal::new(NO_PROFILE, vec![finding.node.clone()]));
-            }
+            };
             let (guidelines, pass) = checked_one(case, at_node, &content.guidelines)?;
-            (guidelines, pass, case.catalogue.sccg_version.clone())
+            // Chosen for the element it is now, as whose finding it can be
+            // said to still apply (#1853); its words are as they were.
+            (
+                guidelines,
+                pass,
+                case.catalogue.sccg_version.clone(),
+                role.as_str().to_owned(),
+            )
         };
         let problem = problem(&content.problem)?;
         let repair = text(content.repair.as_deref());
@@ -922,19 +1112,25 @@ impl Review {
         {
             return Ok(&self.findings[index]);
         }
+        if finding.confirmed() {
+            return Err(Refusal::new(CONFIRMED_NOT_EDITED, vec![id.to_owned()]));
+        }
         finding.doubt = content.doubt;
         finding.sccg_version = version;
+        finding.filed_against.role = filed_as;
         finding.guidelines = guidelines;
         finding.pass = pass;
         finding.problem = problem;
         finding.repair = repair;
         finding.edited_at = Some(at);
-        // What was said to still apply, or no longer to, is what it said
-        // before.
+        // What was said to still apply, or no longer to, is of what it said
+        // before; but not of one resolved, whose word it was resolved on.
         finding.still_applies = None;
-        finding.no_longer_applies = None;
+        if finding.status == Status::Open {
+            finding.no_longer_applies = None;
+        }
         self.revision += 1;
-        self.unmark(index);
+        self.unmark(case, index);
         Ok(&self.findings[index])
     }
 
@@ -948,7 +1144,8 @@ impl Review {
     /// # Errors
     ///
     /// `AF-REVIEW-050` for a challenge, which is resolved one of CR7's
-    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]).
+    /// ways ([`Review::resolve_challenge`], [`Review::recorded`]), and
+    /// `AF-REVIEW-056` for one its reviewer withdrew (#997, #1753).
     pub fn resolve(
         &mut self,
         id: &str,
@@ -961,12 +1158,13 @@ impl Review {
         if self.findings[index].doubt.is_some() {
             return Err(Refusal::new(OUTCOME_NOT_OF_FINDING, vec![id.to_owned()]));
         }
-        Ok(self.resolve_at(index, by, note, None, at))
+        self.not_withdrawn(index)?;
+        Ok(self.decide_at(index, by, note, None, at))
     }
 
     /// Resolves the finding at `index` with `outcome`, as
     /// [`Review::resolve`] says.
-    fn resolve_at(
+    pub(crate) fn resolve_at(
         &mut self,
         index: usize,
         by: Option<&str>,
@@ -976,15 +1174,19 @@ impl Review {
     ) -> &Finding {
         let (by, note) = (text(by), text(note));
         let finding = &mut self.findings[index];
+        // An accept's is the person's own from now, given now (#1800).
+        let accepted = self.resolved_with.remove(&finding.id).is_some();
         // Resolved already, by the same, with the same note and outcome: no
         // change.
-        if !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
+        if accepted
+            || !matches!(&finding.status, Status::Resolved { by: was_by, note: was_note, outcome: was, .. } if *was_by == by && *was_note == note && *was == outcome)
         {
             finding.status = Status::Resolved {
                 at,
                 by,
                 note,
                 outcome,
+                together: None,
             };
             finding.still_applies = None;
             self.revision += 1;
@@ -992,33 +1194,66 @@ impl Review {
         &self.findings[index]
     }
 
-    /// Opens finding `id` again.
-    pub fn reopen(&mut self, id: &str) -> Result<&Finding, Refusal> {
+    /// Refused with [`amend::FINDING_WITHDRAWN`] when the finding at `index`
+    /// was withdrawn by its reviewer (#997): it stays so, and the person
+    /// files their own if they disagree.
+    pub(crate) fn not_withdrawn(&self, index: usize) -> Result<(), Refusal> {
+        let finding = &self.findings[index];
+        match finding.status {
+            Status::Withdrawn { .. } => Err(Refusal::new(
+                amend::FINDING_WITHDRAWN,
+                vec![finding.id.clone()],
+            )),
+            _ => Ok(()),
+        }
+    }
+
+    /// Opens finding `id` again, against `case` as it is: not a
+    /// challenge recorded in it, or refuted and recorded, while its counter
+    /// goal stands there, which would be named by no finding (#1753).
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no such
+    /// finding, `AF-REVIEW-056` for one its reviewer withdrew, and
+    /// `AF-REVIEW-051` as [`Review::recordable`] says.
+    pub fn reopen_in(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
+        if self.findings[self.index(id)?].doubt.is_some() {
+            self.recordable(case.view, id)?;
+        }
+        let index = self.index(id)?;
+        let deciding = self.deciding(index);
+        self.reopen(case, id)?;
+        self.decided_on(index, deciding);
+        Ok(&self.findings[index])
+    }
+
+    /// Opens finding `id` again, whatever `case` holds of it: outside this
+    /// crate, [`Review::reopen_in`] does.
+    pub(crate) fn reopen(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        // Withdrawn by its reviewer (#997), it stays so: the person files
-        // their own finding if they disagree.
-        if matches!(self.findings[index].status, Status::Withdrawn { .. }) {
-            return Err(Refusal::new(amend::FINDING_WITHDRAWN, vec![id.to_owned()]));
-        }
+        self.not_withdrawn(index)?;
         if self.findings[index].status != Status::Open {
             self.findings[index].status = Status::Open;
             // Said no longer to apply before it was resolved: opened again,
             // the person judges it applies (#832).
             self.findings[index].no_longer_applies = None;
             self.revision += 1;
-            self.unmark(index);
+            self.unmark(case, index);
         }
         Ok(&self.findings[index])
     }
 
     /// The reviewer says finding `id` still applies to its node as it is
     /// now (FI4): it is filed against the node's present text and role. Its
-    /// guidelines are checked against that role's profile, so a finding
-    /// whose node now has another profile is refused, and must be edited or
-    /// resolved instead. An agent's word that it still applies (MF18), of
+    /// guidelines are checked against that role's profile. One filed on the
+    /// node as an element of another profile is refused, also where both
+    /// profiles have its guideline (#1853): it is given another guideline,
+    /// or resolved. An agent's word that it still applies (MF18), of
     /// the node as it was, goes; an agent's word that it no longer applies
-    /// (#832) goes whatever the node is: the person says it still does.
+    /// (#832) goes whatever the node is: the person says it still does. Not
+    /// from one resolved on that word (#1929), which it is the reason of.
     pub fn confirm(&mut self, case: Case<'_>, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
@@ -1029,7 +1264,16 @@ impl Review {
         let filed_against = FiledAgainst::read(case, at_node)
             .ok_or_else(|| Refusal::new(NO_PROFILE, vec![node.clone()]))?;
         let (guidelines, pass) = checked(case, at_node, &self.findings[index].guidelines)?;
+        let then = &self.findings[index].filed_against.role;
+        if *then != filed_against.role
+            && profile_as_filed(case.catalogue, then)
+                != profile_as_filed(case.catalogue, &filed_against.role)
+        {
+            return Err(Refusal::new(FILED_AS_ANOTHER, vec![id.to_owned()]));
+        }
+        let deciding = self.deciding(index);
         let finding = &mut self.findings[index];
+        let kept = finding.confirmed();
         let version = &case.catalogue.sccg_version;
         if finding.filed_against != filed_against
             || finding.guidelines != guidelines
@@ -1041,12 +1285,15 @@ impl Review {
             finding.pass = pass;
             finding.sccg_version = version.clone();
             finding.still_applies = None;
-            finding.no_longer_applies = None;
+            if !kept {
+                finding.no_longer_applies = None;
+            }
             self.revision += 1;
-            self.unmark(index);
-        } else if finding.no_longer_applies.take().is_some() {
+            self.unmark(case, index);
+        } else if !kept && finding.no_longer_applies.take().is_some() {
             self.revision += 1;
         }
+        self.decided_on(index, deciding);
         Ok(&self.findings[index])
     }
 
@@ -1123,11 +1370,14 @@ impl Review {
 
     /// An agent says that finding `id`, open, of `node` and in `pass`, no
     /// longer applies, and why (#832): the counterpart of
-    /// [`Review::still_applies_by`]. The finding stays open, with its text
-    /// and what it was filed against, for the person to resolve; only the
-    /// word is kept, the last time, with who said it, when and why. An
-    /// earlier word that it still applies goes. Taken while a proposal is
-    /// open, as an agent's filing is (AU5).
+    /// [`Review::still_applies_in`]. The finding stays open, with its text
+    /// and what it was filed against, for the person to confirm
+    /// ([`Review::confirm_no_longer`]) or not; only the word is kept, the
+    /// last time, with who said it, when and why, and the element as it is
+    /// in `case` (#1929). An earlier word that it still applies goes. Taken
+    /// while a proposal is open, as an agent's filing is (AU5). A challenge
+    /// recorded whose counter goal is not a node of the case is open again
+    /// (CR7), and is said so as an open one is.
     ///
     /// # Errors
     ///
@@ -1136,6 +1386,7 @@ impl Review {
     #[allow(clippy::too_many_arguments)]
     pub fn no_longer_applies_by(
         &mut self,
+        case: Case<'_>,
         id: &str,
         node: &str,
         pass: Option<&str>,
@@ -1144,44 +1395,7 @@ impl Review {
         client: Option<&str>,
         at: f64,
     ) -> Result<&Finding, Refusal> {
-        self.no_longer_applies(None, id, node, pass, reason, by, client, at)
-    }
-
-    /// As [`Review::no_longer_applies_by`], against `view`, the case as it
-    /// is: a challenge recorded whose counter goal is not a node of it is
-    /// open again (CR7), and is said no longer to apply as an open one is.
-    ///
-    /// # Errors
-    ///
-    /// As [`Review::no_longer_applies_by`].
-    #[allow(clippy::too_many_arguments)]
-    pub fn no_longer_applies_in(
-        &mut self,
-        view: &View,
-        id: &str,
-        node: &str,
-        pass: Option<&str>,
-        reason: &str,
-        by: Option<&str>,
-        client: Option<&str>,
-        at: f64,
-    ) -> Result<&Finding, Refusal> {
-        self.no_longer_applies(Some(view), id, node, pass, reason, by, client, at)
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    fn no_longer_applies(
-        &mut self,
-        view: Option<&View>,
-        id: &str,
-        node: &str,
-        pass: Option<&str>,
-        reason: &str,
-        by: Option<&str>,
-        client: Option<&str>,
-        at: f64,
-    ) -> Result<&Finding, Refusal> {
-        let index = self.said_of(view, id, node, pass)?;
+        let index = self.said_of(Some(case.view), id, node, pass)?;
         if reason.trim().is_empty() {
             return Err(Refusal::new(NO_REASON, vec![id.to_owned()]));
         }
@@ -1191,6 +1405,7 @@ impl Review {
             by: text(by),
             client: client_of(client),
             reason: reason.to_owned(),
+            said_against: FiledAgainst::now(case, node),
         });
         // The later word holds: it no longer applies.
         finding.still_applies = None;
@@ -1236,12 +1451,80 @@ impl Review {
         Ok(index)
     }
 
-    /// Removes finding `id`: one filed by mistake. Its id is not given again.
-    pub fn remove(&mut self, id: &str) -> Result<Finding, Refusal> {
+    /// Removes finding `id`: one filed by mistake. Its id is not given again
+    /// while there is a higher number to give: past [`ID_MAX`], which only a
+    /// report numbered so high by hand comes near, the lowest number that no
+    /// finding has is given, and this may be it.
+    ///
+    /// # Errors
+    ///
+    /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no such
+    /// finding, and `AF-REVIEW-051` for a challenge recorded, or refuted and
+    /// recorded, while its counter goal stands in `view`, the case as it is:
+    /// it would be explained by no finding (#1853).
+    pub fn remove_in(&mut self, view: &View, id: &str) -> Result<Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
+        self.not_standing(view, index)?;
         self.revision += 1;
-        Ok(self.findings.remove(index))
+        let finding = self.findings.remove(index);
+        // Undo or Redo may bring its counter goal back (#1854).
+        if self.recorded_as(&finding).next().is_some() {
+            self.removed.push(finding.clone());
+        }
+        Ok(finding)
+    }
+
+    /// The pass that carries `finding`'s guideline now: a release of SCCG may
+    /// have moved it since the finding was filed ([`PASS_HISTORY`]). The pass
+    /// it was filed in, where its guidelines are of no one pass now.
+    pub fn pass_now(&self, case: Case<'_>, finding: &Finding) -> Option<String> {
+        case.node(&finding.node)
+            .and_then(|node| checked(case, node, &finding.guidelines).ok())
+            .map_or_else(|| finding.pass.clone(), |(_, pass)| pass)
+    }
+
+    /// The passes `finding` is of now: [`Review::pass_now`], and for one
+    /// saved citing several guidelines, before SCCG 0.12, each that carries
+    /// one of them. Open, it is open in each (PK7).
+    fn passes_now(&self, case: Case<'_>, finding: &Finding) -> Vec<Option<String>> {
+        let mut passes = vec![self.pass_now(case, finding)];
+        let profile = case
+            .node(&finding.node)
+            .and_then(|node| role(case.view, node))
+            .and_then(|role| profile_of(case.catalogue, role));
+        for each in profile.iter().flat_map(|profile| &profile.review_passes) {
+            let pass = Some(each.id.clone());
+            if !passes.contains(&pass)
+                && (finding.guidelines.iter()).any(|id| each.guideline_ids.contains(id))
+            {
+                passes.push(pass);
+            }
+        }
+        passes
+    }
+
+    /// The pass finding `id` holds, for a reviewer who names it by `pass`,
+    /// the one that carries its guideline now ([`Review::pass_now`]);
+    /// refused as [`Review::still_applies_in`] refuses another pass.
+    pub fn pass_as_filed(
+        &self,
+        case: Case<'_>,
+        id: &str,
+        pass: Option<&str>,
+    ) -> Result<Option<String>, Refusal> {
+        let finding = &self.findings[self.index(id)?];
+        let now = self.pass_now(case, finding);
+        if now == finding.pass {
+            return Ok(pass.map(str::to_owned));
+        }
+        if now.as_deref() != pass {
+            return Err(Refusal::new(
+                CITED_ANOTHER_PASS,
+                vec![id.to_owned(), now.unwrap_or_default()],
+            ));
+        }
+        Ok(finding.pass.clone())
     }
 
     /// Finding `id` against the case as it is (FI4).
@@ -1249,18 +1532,7 @@ impl Review {
         let Some(node) = case.node(&finding.node) else {
             return State::Orphaned;
         };
-        let mut changes = Vec::new();
-        let now = FiledAgainst::read(case, node);
-        let then = &finding.filed_against;
-        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
-            changes.push(Change::Role);
-        }
-        if node.identifier != then.identifier {
-            changes.push(Change::Identifier);
-        }
-        if statement(case.document, &node.id) != then.statement {
-            changes.push(Change::Statement);
-        }
+        let mut changes = element_changes(case, node, &finding.filed_against);
         for id in &finding.guidelines {
             if case
                 .catalogue
@@ -1308,26 +1580,38 @@ impl Review {
         }
     }
 
-    /// Takes away the mark of the pass finding `index` is open in (PK7): a
-    /// pass with an open finding has not found nothing.
+    /// Takes away the mark of each pass finding `index` is open in (PK7): a
+    /// pass with an open finding has not found nothing. The pass is the one
+    /// that carries its guideline now, not the one it was filed in (#1853).
     /// A challenge open on a node takes away its mark of CR6 too.
-    fn unmark(&mut self, index: usize) {
+    pub(crate) fn unmark(&mut self, case: Case<'_>, index: usize) {
         let finding = &self.findings[index];
         if finding.status != Status::Open {
             return;
         }
-        let (node, pass) = (finding.node.clone(), finding.pass.clone());
-        let guidelines = finding.guidelines.clone();
         if finding.doubt.is_some() {
+            let node = finding.node.clone();
             self.challenged.retain(|mark| mark.node != node);
         }
+        self.unmark_passes(case, index);
+    }
+
+    /// Takes away the mark of each pass finding `index` is of, and what was
+    /// assessed of its guidelines; whether there was any. Not the mark of
+    /// CR6, which a challenge open again leaves (FI14).
+    fn unmark_passes(&mut self, case: Case<'_>, index: usize) -> bool {
+        let finding = &self.findings[index];
+        let (node, passes) = (finding.node.clone(), self.passes_now(case, finding));
+        let guidelines = finding.guidelines.clone();
+        let held = self.marks.len() + self.assessments.len();
         self.marks
-            .retain(|mark| !(mark.node == node && mark.pass == pass));
+            .retain(|mark| !(mark.node == node && passes.contains(&mark.pass)));
         // An open finding is its guideline's assessment, `finding` (D3):
         // what was assessed of it before is taken away.
         self.assessments.retain(|assessment| {
             !(assessment.node == node && guidelines.contains(&assessment.guideline))
         });
+        self.marks.len() + self.assessments.len() != held
     }
 
     fn index(&self, id: &str) -> Result<usize, Refusal> {
@@ -1336,6 +1620,22 @@ impl Review {
             .position(|finding| finding.id == id)
             .ok_or_else(|| Refusal::new(FINDING_UNKNOWN, vec![id.to_owned()]))
     }
+}
+
+/// What of `node` itself is another than `then`: its role, its identifier,
+/// its statement in some language (FI4).
+pub(crate) fn element_changes(case: Case<'_>, node: &Node, then: &FiledAgainst) -> Vec<Change> {
+    let mut changes = Vec::new();
+    if role(case.view, node).map(Role::as_str) != Some(then.role.as_str()) {
+        changes.push(Change::Role);
+    }
+    if node.identifier != then.identifier {
+        changes.push(Change::Identifier);
+    }
+    if statement(case.document, &node.id) != then.statement {
+        changes.push(Change::Statement);
+    }
+    changes
 }
 
 /// A mark or an assessment of `pass` of `node` against the case as it is:
@@ -1389,6 +1689,18 @@ impl<'a> NodeNow<'a> {
             statement: statement(case.document, &node.id),
             profile: role.and_then(|found| profile_of(case.catalogue, found)),
         }
+    }
+
+    /// Whether it has the role it had `then`.
+    pub(crate) fn has_role(&self, then: &FiledAgainst) -> bool {
+        self.role.map(Role::as_str) == Some(then.role.as_str())
+    }
+
+    /// Whether it is as it was `then`: its role, identifier and statement.
+    pub(crate) fn is_as(&self, then: &FiledAgainst) -> bool {
+        self.has_role(then)
+            && self.identifier == then.identifier
+            && self.statement == then.statement
     }
 }
 
@@ -1446,6 +1758,16 @@ pub(crate) fn pass_state_now(
     } else {
         State::Stale(changes)
     }
+}
+
+/// The id of the profile of `role`, as a finding holds it: `None` for one the
+/// catalogue has none for.
+fn profile_as_filed<'c>(catalogue: &'c Catalogue, role: &str) -> Option<&'c str> {
+    Role::ALL
+        .into_iter()
+        .find(|each| each.as_str() == role)
+        .and_then(|role| profile_of(catalogue, role))
+        .map(|profile| profile.id.as_str())
 }
 
 /// The one guideline `asked`, checked for `node` as [`checked`] checks it:

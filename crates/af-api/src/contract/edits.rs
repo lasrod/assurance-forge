@@ -1,6 +1,7 @@
 //! What an edit answers, and what Undo and Redo would take back.
 
 use crate::contract::patterns::PatternFile;
+use crate::contract::review::Unmarked;
 use serde::Serialize;
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
@@ -22,6 +23,19 @@ pub enum EditResult {
         created: Vec<String>,
         changed: Vec<String>,
         deleted: Vec<String>,
+        /// The marks of passes that found nothing the change took away (PK7,
+        /// #1854): a counter goal gone, as by Undo, opens its challenge
+        /// again. Absent for none.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<Unmarked>>"))]
+        unmarked: Vec<Unmarked>,
+        /// The proposals whose accept Undo took back, open again, in the
+        /// order they were made (#1949). Absent for none, and where Redo had
+        /// edits to make again, which opening them would lose: they were
+        /// made after the accept, on what it left.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
+        reopened: Vec<String>,
     },
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
@@ -35,6 +49,10 @@ pub enum EditResult {
     /// marked undeveloped (`AF-EDIT-021`, `AF-EDIT-022`) or repaired
     /// (`AF-EDIT-015`, `AF-EDIT-017`, `AF-EDIT-023`).
     Refused { code: String },
+    /// Refused as `Refused` is, for the finding `finding`: it is no longer
+    /// as it was shown to the person who accepts (`AF-REVIEW-076`, #1929).
+    #[serde(rename = "refused")]
+    RefusedFor { code: String, finding: String },
     /// A text was set to what it already was: the document, its revision and
     /// its history are as they were.
     Unchanged,
@@ -62,6 +80,13 @@ pub struct History {
     /// Of what is shown: while a proposal is open, its own changes (PP3).
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The finding whose last decision Undo takes back next, before any
+    /// change of the case, with `take_back_finding` (#1929): of those
+    /// confirmed together, which it takes back in one step, the first;
+    /// absent for none, and while a proposal is open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub takes_back: Option<String>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.
@@ -89,7 +114,8 @@ pub struct History {
     pub read_only: Option<String>,
 }
 
-/// What [`crate::Core::rebase_next`] did: how many open proposals still
+/// What [`crate::Core::rebase_next`] or [`crate::Core::settle_proposal`]
+/// did: how many open proposals still
 /// wait to be made again on the case as it is, and the review's revision,
 /// which goes up once every one is made again if one of them changed (RS6).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]

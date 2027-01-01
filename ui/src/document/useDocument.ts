@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { opensOnModules } from '../diagram/outline';
 import type {
+  KeptReview,
   ReviewOpened,
   ChangesOpened,
   SaveResult,
@@ -36,13 +37,14 @@ import { DROPPED, withLanes, type Laned } from '../core/lanes';
 import { reportSent } from '../testHook';
 import { fileShown } from '../properties/keptDraft';
 import type { OfferedRecovery } from '../shell/RecoveryDialog';
-import { keepSaid, nextOffer, offeredOf } from '../shell/recoveryOffers';
+import { asksToDiscard, keepSaid, nextOffer, offeredOf, RECOVER_NOT_WRITTEN, REPORT_NOT_READ } from '../shell/recoveryOffers';
 import { newerDiagram } from '../review/freshness';
 import { saveNeedsSaying } from '../shell/saveWords';
 import { besideEdit } from '../shell/statusUndo';
 import { CASE_BYTES_MAX, caseTooLarge, readCapped } from '../shell/fileCaps';
+import { leaveField } from '../shared/leaveField';
 import type { Language } from '../i18n/messages';
-import type { TextOutcome } from '../properties/textDraft';
+import { heardBy, refusalHeardBy, type TextOutcome } from '../properties/textDraft';
 import { languageAsks } from './languageAsks';
 import type { Edits, EditKind } from './edits';
 import { useKnownCause } from '../shell/useSiteUpdate';
@@ -68,9 +70,15 @@ const EXAMPLE_NAME = 'assurance-forge-braking-example.sacm.xmi';
 
 /** How long after the last change a recovery copy is kept, in milliseconds (R2). */
 export const RECOVERY_DELAY = 1000;
+/** The longest a copy whose keeping failed waits to be asked for again, in milliseconds. */
+const RECOVERY_LATEST = 30_000;
 
 /** Among the opens on their way, the open dialog's, which has no request until a file is chosen. */
 const DIALOG = -1;
+
+/** Asks what may be lost before the case is replaced, and goes on once it is answered: the closing question's. */
+type Asking = (then: () => void) => void;
+const goesOn: Asking = (then) => then();
 
 export function useDocument(start: (language: Language) => Promise<Core>, initialLanguage: Language, language: Language, sharedOnce = false) {
   // The core behind the two lanes (core/lanes.ts, RS5): the user's commands
@@ -122,6 +130,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // while the page still shows the one before, so an edit of the one shown
   // is not made: it goes with its file, not into the other (#1251).
   const coreAhead = useRef(new Set<number>());
+  // Told once none is: each came to nothing, or its file is the page's.
+  const caughtUp = useRef<(() => void)[]>([]);
+  const notAhead = useCallback((request?: number) => {
+    if (request === undefined) coreAhead.current.clear();
+    else coreAhead.current.delete(request);
+    if (coreAhead.current.size === 0) for (const told of caughtUp.current.splice(0)) told();
+  }, []);
   // What Edit ▸ Undo and Redo can do; null while nothing is open.
   const [history, setHistory] = useState<History | null>(null);
   // What the document on screen says of itself when it is a pattern (R24,
@@ -138,7 +153,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The browser's report kept from the case's Save (SG5 of the agent save
   // plan), found when the file opened: offered until opened or discarded,
   // after the recovery copy, and not once that is restored.
-  const [reportWaiting, setReportWaiting] = useState(false);
+  const [reportsWaiting, setReportsWaiting] = useState<KeptReview[]>([]);
+  // How many of their Discards have failed, each said in their question (#1821).
+  const [reportDiscardsFailed, setReportDiscardsFailed] = useState(0);
+  // A copy that cannot be read, by its code, asked about: to keep or to
+  // discard (#1783). `another` when one was asked about before it.
+  const [unreadCopy, setUnreadCopy] = useState<{ code: string; another: boolean } | null>(null);
+  const unreadAsked = useRef(false);
+  // The next copy is being looked for, or one is being answered: no other
+  // question of the opening is asked before it is known (I5, RR11).
+  const [copiesSought, setCopiesSought] = useState(false);
+  const seeking = useRef<object | null>(null);
+  // What could not be read as the file opened, by its codes: said with what
+  // is answered of the others, not lost to it.
+  const openingUnread = useRef<string[]>([]);
+  // The report being discarded, until it is gone or could not be.
+  const reportGoing = useRef<string | null>(null);
 
   // A file given before the core is ready waits for it.
   // A file read, or one refused by its size (`bytes` null), before the core started.
@@ -149,6 +179,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The revision on screen, or null. A relayout (language, text size) shows a
   // diagram only of that revision, and only a newer layout of it.
   const shown = useRef<number | null>(null);
+  // The revision the last edit put on screen, as `shown` holds it: for what
+  // follows from the history of a revision once it is the one on screen.
+  const [reached, setReached] = useState<number | null>(null);
   /**
    * The edits applied lately: the revision on screen when each was sent, and
    * the one it made. A command asked at a revision these alone have moved on
@@ -161,6 +194,50 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // is on its way, and reads its picture again once shown, so a language or
   // text size chosen meanwhile is not lost.
   const missed = useRef(false);
+  /**
+   * The newest revision an edit of the page's made in the core: ahead of the
+   * one on screen while its diagram waits, for a slow layout or the Japanese
+   * faces (#1744). Null while no edit was made of the file open.
+   */
+  const applied = useRef<number | null>(null);
+  /**
+   * The newest revision made by what a command does not follow: an undo, a
+   * redo, a proposal shown or closed, a recovery copy restored, or the core
+   * on its own (#1745). One decided on a screen before it is refused.
+   */
+  const taken = useRef(0);
+  /** Of those, the newest that showed a proposal or the case in its place: nothing asked of the one reaches the other. */
+  const crossed = useRef(0);
+  /** The edits not yet shown, or refused. */
+  const inflight = useRef(new Set<Promise<TextOutcome>>());
+  /** Of those, the ones the core has not yet answered: what a question or a save waits for (#1744). */
+  const applying = useRef(new Set<Promise<TextOutcome>>());
+  /** Of those, the ones a later command is not to overtake: not given to the core yet, waiting for the answers before them, or a proposal shown or closed. */
+  const held = useRef(new Set<Promise<void>>());
+  /** Undos and redos on their way: a key held down sends no more until they are answered, since Edit ▸ Undo's state is of the revision before them. */
+  const undoing = useRef(new Set<Promise<unknown>>());
+  /**
+   * Counts the user's edits sent, the changes of the review, an agent's too,
+   * and the files opened and closed: an answer asked before one of them does
+   * not say what may be lost after it.
+   */
+  const moments = useRef(0);
+  /**
+   * Counts what the user did that Undo takes back: edits, accepts and
+   * decisions, not an undo or a redo, a proposal shown, or what an agent
+   * filed. An Undo waiting its turn is of none made after it was pressed.
+   */
+  const doings = useRef(0);
+  /** How many changes of the review are on their way, or not yet in the history read. */
+  const reviewing = useRef(0);
+  /** The moment the last open began at: what is changed while its file is read was not asked about. */
+  const begun = useRef(0);
+  /** Counts the times what was open went: opened over, closed, or not read. */
+  const gone = useRef(0);
+  /** Counts the reviews opened in place of the one there was, each case's own aside (#1783). */
+  const reviewsOpened = useRef(0);
+  /** The reviews being opened now, by the core or in its dialog, each with what ends the waits for it. */
+  const reviewOpening = useRef(new Map<Promise<void>, () => void>());
   const showRelayout = useCallback((next: DiagramAt | null) => {
     if (next && shown.current !== null && next.revision > shown.current) missed.current = true;
     setDiagram((current) => newerDiagram(current, next, shown.current));
@@ -175,8 +252,20 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Nothing is open on the page: the welcome page shows. */
   const clear = useCallback(() => {
     shown.current = null;
-    coreAhead.current.clear();
+    gone.current += 1;
+    notAhead();
+    applied.current = null;
+    taken.current = 0;
+    crossed.current = 0;
+    // The edits of the file before, whose diagrams may never come: nothing of the next one waits for them.
+    inflight.current = new Set();
+    applying.current = new Set();
+    held.current = new Set();
+    undoing.current = new Set();
+    for (const end of [...reviewOpening.current.values()]) end();
+    moments.current += 1;
     followed.current = [];
+    setReached(null);
     setDiagram(null);
     setOutline(null);
     setPackages([]);
@@ -190,8 +279,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     setOpening(null);
     setHistory(null);
     setRecovery(null);
-    setReportWaiting(false);
-  }, [setOutline]);
+    setUnreadCopy(null);
+    setReportsWaiting([]);
+    seeking.current = null;
+    setCopiesSought(false);
+    openingUnread.current = [];
+    unreadAsked.current = false;
+    reportGoing.current = null;
+    setReportDiscardsFailed(0);
+  }, [setOutline, notAhead]);
   /** A read that failed, unless a later request has started: nothing is open, in the core too. */
   const unreadable = useCallback(
     (request: number, error?: unknown) => {
@@ -262,20 +358,36 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /**
    * Offers the desktop's next copy set aside beside the file (#1088), once
    * the one before it is answered or there was none, unless a later request
-   * has started. One that cannot be read is said, as the file's own is (R7),
-   * with the file's own when that could not be read either (`said`): every
-   * one, not the last alone (#1106).
+   * has started. One this version cannot read is asked about, to keep or to
+   * discard (#1783). One not read now is said, as the file's own is (R7),
+   * with what could not be read before it: every one, not the last alone
+   * (#1106).
    */
-  const offerNext = useCallback((on: Core, request: number, said: readonly string[] = []) => {
-    nextOffer(on.recovery).then(
-      ({ offered, unreadable }) => {
-        if (request !== latest.current) return;
-        if (unreadable.length > 0) setState({ kind: 'recoverySetAside', codes: [...said, ...unreadable] });
-        if (offered) setRecovery(offered);
-      },
-      () => undefined,
-    );
+  const offerNext = useCallback((on: Core, request: number) => {
+    const search = {};
+    seeking.current = search;
+    setCopiesSought(true);
+    const over = () => {
+      if (seeking.current === search) setCopiesSought(false);
+    };
+    nextOffer(on.recovery).then(({ offered, refused, unreadable }) => {
+      over();
+      if (request !== latest.current) return;
+      if (unreadable.length > 0) {
+        openingUnread.current = [...openingUnread.current, ...unreadable];
+        const codes = openingUnread.current;
+        // After what was answered just before, which stands.
+        setState((said) => (said.kind === 'recoveryDiscarded' || said.kind === 'recoveryNotDiscarded' || said.kind === 'unreadCopyKept' ? { ...said, unread: codes } : { kind: 'recoverySetAside', codes }));
+      }
+      if (offered) setRecovery(offered);
+      if (refused !== null) {
+        setUnreadCopy({ code: refused, another: unreadAsked.current });
+        unreadAsked.current = true;
+      }
+    }, over);
   }, []);
+  /** `state`, with what could not be read as the file opened, if anything. */
+  const withNotRead = useCallback(<S extends DocumentState>(state: S): S => (openingUnread.current.length > 0 ? { ...state, unread: openingUnread.current } : state), []);
   const refreshRecent = useCallback((on: Core) => {
     // A list that is slow, or never comes, does not keep the welcome page's
     // actions from the user: they show, and the list when it does (#1486).
@@ -312,8 +424,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
               listed,
               on.history(),
               // A copy that cannot be found is no copy: the file opens all the same.
-              on.recovery.found(name).catch(() => null),
-              on.handedOver ? on.handedOver.waiting(name).catch(() => null) : null,
+              // Nor is one looked for once a later open or a close has started.
+              request === latest.current ? on.recovery.found(name).catch(() => null) : null,
+              request === latest.current && on.handedOver ? on.handedOver.waiting(name).catch(() => 'notRead' as const) : null,
             ])
           : [null, null, [], null, null, null];
         if (request !== latest.current) return;
@@ -331,16 +444,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setReviewStale(false);
         if (isOpen) readProblems(on, request);
         setFileName(isOpen ? name : null);
-        if (found?.result === 'found') {
-          setRecovery(offeredOf(found, false));
-        } else if (found?.result === 'unreadable') {
-          setState({ kind: 'recoverySetAside', codes: [found.code] });
+        // What could not be read, each said: a copy, a review kept (#1821).
+        const asks = found?.result === 'unreadable' && asksToDiscard(found.code);
+        const unread = [...(found?.result === 'unreadable' && !asks ? [found.code] : []), ...(waiting === 'notRead' ? [REPORT_NOT_READ] : [])];
+        if (found?.result === 'found') setRecovery(offeredOf(found, false));
+        if (asks) {
+          setUnreadCopy({ code: found.code, another: false });
+          unreadAsked.current = true;
         }
-        setReportWaiting(waiting !== null);
+        openingUnread.current = unread;
+        if (unread.length > 0) setState({ kind: 'recoverySetAside', codes: unread });
+        setReportsWaiting(waiting === 'notRead' || waiting === null ? [] : waiting);
         refreshRecent(on);
         // With none of its own to offer, the desktop's copies set aside
         // beside the file come next (#1088).
-        if (isOpen && found?.result !== 'found') offerNext(on, request, found?.result === 'unreadable' ? [found.code] : []);
+        if (isOpen && found?.result !== 'found' && !asks) offerNext(on, request);
       } catch (error) {
         // The Japanese faces a case needs, not fetched, are said as such (#1124).
         unreadable(request, error);
@@ -380,6 +498,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    */
   const begin = (name?: string | null) => {
     latest.current += 1;
+    begun.current = moments.current;
     setReading(true);
     if (name !== undefined) {
       openings.current += 1;
@@ -450,6 +569,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     };
   }, [start, startLanguage]);
 
+  /**
+   * Takes the history read with a diagram in another language, as soon as it
+   * is answered: the diagram may wait for its fonts, and what a save says
+   * meanwhile is newer (#1767). Over the same revision's alone, so an edit's
+   * newer history is never put back, and not while the core may hold another
+   * file than the page shows.
+   */
+  const sameRevision = useCallback((past: History) => {
+    if (shown.current === null || coreAhead.current.size > 0) return;
+    setHistory((now) => ((now === null ? shown.current : now.revision) === past.revision ? past : now));
+  }, []);
+
   // The interface's language: what the core writes a text in when none is
   // named, and where it starts the texts of a case (#1690), so a file's are
   // read again. A case the user has chosen a language for keeps that one.
@@ -458,17 +589,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     let current = true;
     core
       .setLanguage(language)
-      .then(() => Promise.all([core.diagram(), core.outline(), core.history()]))
+      .then(() =>
+        Promise.all([
+          core.diagram(),
+          core.outline(),
+          // A pattern's description, read with the history, follows the language too (R33).
+          core.history().then((past) => {
+            if (current) sameRevision(past);
+          }),
+        ]),
+      )
       .then(
-        ([next, rows, past]) => {
+        ([next, rows]) => {
           if (!current) return;
           showRelayout(next);
           // The tree's names follow the language, as the nodes' do.
           if (rows && rows.revision === shown.current) setOutline(rows);
-          // So does a pattern's description, read with the history (R33):
-          // only over the history of the same revision, so an edit's newer
-          // history, set while this was read, is never put back.
-          if (past.revision === shown.current) setHistory((now) => (now === null || now.revision === past.revision ? past : now));
         },
         (error: unknown) => {
           if (current) setState(relayoutFailed(error));
@@ -484,7 +620,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return () => {
       current = false;
     };
-  }, [core, language, showRelayout, setOutline]);
+  }, [core, language, showRelayout, setOutline, sameRevision]);
 
   /**
    * The language the case's texts are read in (#1690), as the language
@@ -501,23 +637,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         current: () => request === latest.current,
         tell: () => core.readIn(tag),
         draw: async (wanted) => {
-          const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), core.history(), core.packages()]);
+          // A pattern's own description comes with the history.
+          const read = core.history().then((past) => {
+            if (wanted()) sameRevision(past);
+            return past;
+          });
+          const [next, rows, past, held] = await Promise.all([core.diagram(), core.outline(), read, core.packages()]);
           if (!wanted()) return false;
           const before = diagramRef.current;
           if (next && newerDiagram(before, next, shown.current) === next) follow(before, next);
           showRelayout(next);
           if (rows && rows.revision === shown.current) setOutline(rows);
-          // The names of the modules and a pattern's own description, as with the diagram.
-          if (past.revision === shown.current) {
-            setPackages(held);
-            setHistory((now) => (now === null || now.revision === past.revision ? past : now));
-          }
+          // The names of the modules, as with the diagram.
+          if (past.revision === shown.current) setPackages(held);
           return true;
         },
         fail: (error) => setState(relayoutFailed(error)),
       });
     },
-    [core, askLanguage, showRelayout, setOutline],
+    [core, askLanguage, showRelayout, setOutline, sameRevision],
   );
 
   // View ▸ Draw shared elements once (#996): given to the core before a
@@ -589,14 +727,22 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * page drops whatever of it is still to come, the file it is reading or
    * the answers it is reading, and the core closes what it may have opened.
    */
-  const cancelOpen = useCallback(() => {
+  const cancelOpen = () => {
     if (!core) return;
-    core.cancelOpen().catch(() => undefined);
+    const name = opening?.name ?? '';
+    const kept = changedSince();
     latest.current += 1;
+    if (kept) {
+      // Changed while the file was read, which nothing asked about: it stays open.
+      stays(latest.current);
+      setState({ kind: 'openCancelled', name });
+      return;
+    }
+    core.cancelOpen().catch(() => undefined);
     clear();
-    setState({ kind: 'openCancelled', name: opening?.name ?? '' });
+    setState({ kind: 'openCancelled', name });
     void core.close();
-  }, [core, clear, opening]);
+  };
 
   // In development and the browser tests, `?sample=<file>` opens a sample
   // case; a production build has no samples, and no such switch (GP15).
@@ -611,31 +757,91 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       .catch(() => unreadable(request));
   }, [core, open, unreadable]);
 
-  const openFile = (file: File | undefined) => {
+  /**
+   * Whether the case open was changed while the file of the last open was
+   * read, before the core was given it: what asked before the open did not
+   * ask about that. A field still typed in is left first.
+   */
+  const changedSince = (): boolean => {
+    if (shown.current === null || coreAhead.current.size > 0) return false;
+    leaveField();
+    return moments.current !== begun.current;
+  };
+  /**
+   * The file open stays, the open `request` having come to nothing before the
+   * core was given its file: its problem list, which the request dropped if
+   * it was on its way, is read again, and its history, so the proposals still
+   * to be made again are asked for again (RS6). An edit sent before the open
+   * and not drawn is drawn for this request, its own answer being dropped.
+   */
+  const stays = (request: number) => {
+    setReading(false);
+    setOpening(null);
+    if (!core) return;
+    readProblems(core, request);
+    core.history().then(
+      (past) => {
+        if (request !== latest.current) return;
+        setHistory(past);
+        if (shown.current !== null && past.revision > shown.current) take(past.revision);
+      },
+      () => {
+        const made = revisionApplied();
+        if (request === latest.current && made !== null && made > (shown.current ?? 0)) take(made);
+      },
+    );
+  };
+  /**
+   * Gives the core the file read for `request`, with `go`, unless a later
+   * open has started. What is open is replaced only once `ask` is answered
+   * again when it was changed while the file was read (#1744). Where
+   * something else was asked for since, though its question is not answered
+   * yet (`wanted`), the file gives way to that (#1775).
+   */
+  const replace = (request: number, name: string, ask: Asking, wanted: () => boolean, go: (request: number) => void) => {
+    if (request !== latest.current) return;
+    if (!wanted()) {
+      stays(request);
+      return;
+    }
+    if (!changedSince()) {
+      go(request);
+      return;
+    }
+    stays(request);
+    ask(() => go(begin(name)));
+  };
+  /** Says `why` the file of `request` was not read; what was changed meanwhile stays open (#1744). */
+  const notRead = (request: number, why: DocumentState, wanted: () => boolean) => {
+    if (request !== latest.current) return;
+    if (!wanted() || changedSince()) stays(request);
+    else {
+      clear();
+      void core?.close();
+    }
+    setState(why);
+  };
+
+  /** `wanted`: whether nothing else was asked for since. */
+  const openFile = (file: File | undefined, ask: Asking = goesOn, wanted: () => boolean = () => true) => {
     if (!file) return;
     const request = begin(file.name);
     // Its size first: a file over the cap is never read whole (#910).
     readCapped(file, CASE_BYTES_MAX).then(
-      (read) => (read.kind === 'bytes' ? void open(file.name, read.bytes, request) : tooLarge(file.name, read.size, request)),
-      () => unreadable(request),
+      (read) => replace(request, file.name, ask, wanted, (mine) => (read.kind === 'bytes' ? void open(file.name, read.bytes, mine) : tooLarge(file.name, read.size, mine))),
+      () => notRead(request, { kind: 'unreadable' }, wanted),
     );
   };
 
   /** The example the welcome page offers: a file built into the application. */
-  const openExample = () => {
+  const openExample = (ask: Asking = goesOn, wanted: () => boolean = () => true) => {
     const request = begin(EXAMPLE_NAME);
     fetch(exampleUrl)
       .then((response) => (response.ok ? response.arrayBuffer() : Promise.reject(new Error(String(response.status)))))
       .then(
-        (buffer) => open(EXAMPLE_NAME, new Uint8Array(buffer), request),
-        () => {
-          if (request !== latest.current) return;
-          clear();
-          setState({ kind: 'exampleMissing' });
-          void core?.close();
-        },
-      )
-      .catch(() => unreadable(request));
+        (buffer) => replace(request, EXAMPLE_NAME, ask, wanted, (mine) => void open(EXAMPLE_NAME, new Uint8Array(buffer), mine)),
+        () => notRead(request, { kind: 'exampleMissing' }, wanted),
+      );
   };
 
   /**
@@ -699,7 +905,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     coreAhead.current.add(request);
     reading(() => request === latest.current).then(
       (file) => {
-        if (!file) coreAhead.current.delete(request);
+        if (!file) notAhead(request);
         if (file) {
           void show(core, async () => file, request);
           return;
@@ -714,20 +920,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           return;
         }
         // No longer there: off the list, and said so. The core was not
-        // touched, so what was open stays open, and its problem list, which
-        // this request dropped if it was on its way, is read again, and its
-        // history, so the proposals still to be made again are asked for
-        // again (RS6): what was asked for the earlier request is dropped.
+        // touched, so what was open stays open.
         refreshRecent(core);
-        readProblems(core, request);
-        core.history().then(
-          (past) => {
-            if (request === latest.current) setHistory(past);
-          },
-          () => undefined,
-        );
-        setReading(false);
-        setOpening(null);
+        stays(request);
         setState({ kind: gone });
       },
       () => unreadable(request),
@@ -755,14 +950,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     if (!core) return;
     // A file chosen while the list clears says its own news, not this; and
     // news already on the line, such as why an open was refused, stays.
+    // A clear that failed is said over it: the list alone does not show it.
     const request = latest.current;
+    const finish = (kind: 'recentCleared' | 'recentClearFailed') => {
+      refreshRecent(core);
+      if (latest.current !== request) return;
+      setState((now) =>
+        kind === 'recentClearFailed' || now.kind === 'empty' || now.kind === 'starting' || now.kind === 'recentClearFailed' || now.kind === 'recentCleared' ? { kind } : now,
+      );
+    };
     core.recent.clear().then(
-      () => {
-        refreshRecent(core);
-        if (latest.current !== request) return;
-        setState((now) => (now.kind === 'empty' || now.kind === 'starting' ? { kind: 'recentCleared' } : now));
-      },
-      () => refreshRecent(core),
+      () => finish('recentCleared'),
+      () => finish('recentClearFailed'),
     );
   };
 
@@ -796,7 +995,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       coreAhead.current.add(DIALOG);
       dialog().then(
         (file) => {
-          if (!file) coreAhead.current.delete(DIALOG);
+          if (!file) notAhead(DIALOG);
           if (done() && file) void show(core, async () => file, begin());
         },
         () => {
@@ -804,7 +1003,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         },
       );
     },
-    [core, show, unreadable],
+    [core, show, unreadable, notAhead],
   );
 
   /**
@@ -838,16 +1037,27 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     [core, show],
   );
 
+  /** Counts the saves sent, and the last of them that has said how it went: an edit drawn after one sent since it leaves that on the status line. */
+  const savesSent = useRef(0);
+  const savesSaid = useRef(0);
+  /** The history as last drawn, for one the core cannot give. */
+  const historyDrawn = useRef(history);
+  historyDrawn.current = history;
+  /** The revision the core holds once the edits asked are applied: the one on screen, or an edit's not drawn yet. */
+  const revisionApplied = useCallback((): number | null => (shown.current === null ? null : Math.max(shown.current, applied.current ?? 0)), []);
   /**
-   * Runs a command and shows what it gave: the new revision's diagram, trees
-   * and history, with `onShown` told in the same update so the view follows
-   * before it is painted. A refusal changes nothing and says why. `about` is
+   * Runs a command and shows what it gave: the new revision's diagram and
+   * trees, with `onShown` told in the same update so the view follows before
+   * it is painted. Its history is taken on its own, as soon as it is
+   * answered: the case is changed, and not saved, whatever becomes of its
+   * diagram (#1744). A refusal changes nothing and says why. `about` is
    * the kind of node an add was asked for, which a refusal names. Answers
    * what the core made of it.
    */
-  const inflight = useRef(new Set<Promise<TextOutcome>>());
   const runEdit = useCallback(
     async (
+      /** Told what the core made of it, once what shows it is asked for: a command after it is sent behind those. */
+      answered: (outcome: TextOutcome) => void,
       run: (on: Core) => Promise<EditResult>,
       what: EditKind,
       anchor: string | null,
@@ -860,19 +1070,24 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       refusedAtField: () => string | null = () => null,
     ): Promise<TextOutcome> => {
       const on = coreRef.current;
+      const unanswered = heardBy();
+      const refusalHeard = refusalHeardBy();
       if (!on || shown.current === null) return 'refused';
       // Not refused, which would mark the field: its file is on its way out.
       if (coreAhead.current.size > 0) return 'unchanged';
       const request = latest.current;
+      const file = gone.current;
       const from = shown.current;
       // Undo, redo and a proposal change the argument other than the click
       // that sent them: a command decided before they are shown is refused.
-      const followable = what !== 'undo' && what !== 'redo' && what !== 'proposal' && what !== 'restore';
+      const followable = what !== 'undo' && what !== 'redo' && what !== 'proposal' && what !== 'restore' && what !== 'taken';
+      const savesBefore = savesSent.current;
       let result: EditResult;
       try {
         result = await run(on);
       } catch {
         if (request === latest.current) setState({ kind: 'relayoutFailed' });
+        unanswered?.();
         return 'refused';
       }
       // A save on accept (SG9) wrote a file: the recent files follow, as
@@ -901,41 +1116,72 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         // the user wanted were made, and the status says so already.
         const raced = history && result.code === 'AF-EDIT-008';
         const at = refusedAtField();
+        refusalHeard?.(result.code, about);
         if (request === latest.current && !raced) setState({ kind: 'editRefused', code: result.code, about, ...(at !== null ? { atField: at } : {}) });
         return 'refused';
       }
       // A proposal opened or closed (PP3) shows another case: read again as
       // after an edit, with nothing added to select.
       const added = result.result === 'applied' ? result.element : null;
+      const historyRead = on.history();
+      historyRead.then(
+        (past) => {
+          // Never over a later edit's.
+          if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
+        },
+        () => {
+          // Changed, and not known to be saved: not saved, until it is known.
+          // What a proposal shown holds is the review's.
+          if (request === latest.current && what !== 'taken') {
+            setHistory((now) => (now !== null && now.revision < result.revision ? { ...now, revision: result.revision, modified: true, reviewModified: now.reviewModified || now.proposal !== null || what === 'proposal' } : now));
+          }
+        },
+      );
       let answers;
       try {
-        answers = await Promise.all([
+        const reads = Promise.all([
           on.diagram(),
           on.outline(),
           on.packages(),
-          on.history(),
           added ? on.element(added) : Promise.resolve(null),
+          // One that cannot be read keeps nothing from being drawn.
+          historyRead.catch(() => null),
         ]);
+        // Of the file still open, an open begun meanwhile or not: one
+        // cancelled leaves it there, and a command after it is then of what
+        // this made (#1775).
+        if (file === gone.current) {
+          applied.current = Math.max(applied.current ?? 0, result.revision);
+          if (!followable) taken.current = Math.max(taken.current, result.revision);
+          if (what === 'proposal') crossed.current = Math.max(crossed.current, result.revision);
+        }
+        answered('applied');
+        answers = await reads;
       } catch (error) {
         // The core made the change but its new picture could not be read. The
         // revision on screen follows the core all the same, so the next menu
-        // and relayout are taken as current and bring the picture back.
-        if (request === latest.current) {
+        // and relayout are taken as current and bring the picture back. Not
+        // when a later edit is shown already, as an Undo of this one is.
+        if (request === latest.current && shown.current !== null && shown.current <= result.revision) {
           shown.current = result.revision;
+          setReached(result.revision);
           if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
-          setState(relayoutFailed(error));
+          // Over what a save said meanwhile only if that says the case is saved.
+          const refused = (now: DocumentState) => savesSaid.current > savesBefore && (now.kind === 'saveRefused' || now.kind === 'reviewSaveRefused');
+          setState((now) => (refused(now) ? now : relayoutFailed(error)));
           readProblems(on, request);
         }
         sayTheSave();
         return 'applied';
       }
-      const [next, rows, held, past, details] = answers;
-      // Another file was opened meanwhile, or a later command is on its way.
-      if (request !== latest.current || !next || next.revision !== result.revision) {
+      const [next, rows, held, details] = answers;
+      // Another file was opened meanwhile, or a later command is on its way or shown.
+      if (request !== latest.current || !next || next.revision !== result.revision || (shown.current ?? 0) > result.revision) {
         sayTheSave();
         return 'applied';
       }
       shown.current = result.revision;
+      setReached(result.revision);
       if (followable) followed.current = [...followed.current.slice(-15), { from, made: result.revision, at: performance.now() }];
       readProblems(on, request);
       onShown(diagramRef.current, next, anchor, added);
@@ -943,7 +1189,6 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       setDiagram((current) => newerDiagram(current, next, shown.current));
       if (rows && rows.revision === shown.current) setOutline(rows);
       setPackages(held);
-      setHistory(past);
       if (missed.current) {
         missed.current = false;
         void Promise.all([on.diagram(), on.outline()]).then(
@@ -955,12 +1200,18 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           () => undefined,
         );
       }
+      // A save sent since this edit was has said more: how it went (#1744).
+      if (savesSaid.current > savesBefore) {
+        sayTheSave();
+        return 'applied';
+      }
       // What an edit of the user's did is said with the revision it made,
       // for the status line's Undo (UT3), a proposal accepted included: one
       // undo step. An undo, a redo, a proposal shown or closed and a
       // recovery restored are not edits Undo takes back alone.
       const undoable = followable || said?.kind === 'proposalAccepted';
-      const say = (next: DocumentState) => setState(undoable ? { ...next, made: result.revision } : next);
+      const marksTaken = result.result === 'applied' ? result.unmarked : undefined;
+      const say = (next: DocumentState) => setState({ ...next, ...(undoable ? { made: result.revision } : {}), ...(marksTaken ? { marksTaken } : {}) });
       // A challenge recorded names the counter goal it made, read with it.
       if (said?.kind === 'challengeRecorded') say({ ...said, identifier: details?.identifier ?? said.identifier });
       else if (said) say(said);
@@ -972,38 +1223,25 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (details) say({ kind: 'challenged', added: details.kind, identifier: details.identifier });
       } else if (what === 'acp') {
         if (details) say({ kind: 'acpAdded', identifier: details.identifier });
-      } else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
+      } else if (what === 'undo' && result.result === 'applied' && result.reopened) say({ kind: 'proposalReopened', ids: result.reopened });
+      else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
       else if (what === 'glossary') say({ kind: 'glossaryChanged' });
       else if (what === 'location') say({ kind: 'locationChanged' });
-      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore') say({ kind: 'textChanged', field: what });
+      else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore' && what !== 'taken') say({ kind: 'textChanged', field: what });
       return 'applied';
     },
     [showRelayout, readProblems, refreshRecent, setOutline],
   );
   /**
-   * `runEdit`, kept among the edits in flight until it is answered: a save
-   * waits for them, so a text applied just before it (a field left by
-   * Ctrl+S) is in what is saved.
+   * The revision a command asked at `revision` is sent with, once the edits
+   * `before` it are answered. Asked at the revision on screen, it follows
+   * them, drawn or not: they are the user's own, made just before (a text
+   * field left by the click that asked), and the command is of the argument
+   * they make. So it does when those edits were sent from the same screen
+   * and are applied, not yet shown. Asked at another revision, or before one
+   * the core made on its own, it stays out of date and the core refuses it.
    */
-  const edit = useCallback(
-    (...args: Parameters<typeof runEdit>): Promise<TextOutcome> => {
-      const running = runEdit(...args);
-      inflight.current.add(running);
-      void running.finally(() => inflight.current.delete(running));
-      return running;
-    },
-    [runEdit],
-  );
-  /**
-   * The revision a command asked at `revision` is sent with. Asked at the
-   * revision on screen while edits are on their way, it follows them: they
-   * are the user's own, made just before (a text field left by the click
-   * that asked), and the command is of the argument they make. So it does
-   * when those edits were sent from the same screen and are applied, not yet
-   * shown. Asked at another revision, it stays out of date and the core
-   * refuses it.
-   */
-  const followingEdits = useCallback(async (revision: number): Promise<number> => {
+  const following = useCallback(async (revision: number, before: readonly Promise<unknown>[]): Promise<number> => {
     // Applied already, before the screen showed them: WebKit leaves a field
     // on the press, and its text can be applied before the click is.
     const sameScreen = () => {
@@ -1013,39 +1251,182 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return followed.current.filter((edit) => edit.from === revision && edit.made > revision && edit.made <= now && edit.at >= lately).length === now - revision;
     };
     if (revision !== shown.current && !sameScreen()) return revision;
-    if (inflight.current.size > 0) await Promise.allSettled([...inflight.current]);
-    return shown.current ?? revision;
-  }, []);
+    if (before.length > 0) await Promise.allSettled(before);
+    return taken.current > revision ? revision : (revisionApplied() ?? revision);
+  }, [revisionApplied]);
+  /** {@link following}, for what is asked of the diagram: once the edits on their way are drawn. */
+  const followingEdits = useCallback((revision: number) => following(revision, [...inflight.current]), [following]);
   /**
-   * The history once the edits on their way are answered: whether the case
-   * and its review have changes not saved, as a question before replacing
-   * the case must know it. The last answer shown can be older: a field left
-   * by the click that asked sends its text just before. Null when nothing is
-   * open or the core did not answer.
+   * `runEdit`, kept among the edits in flight until it is shown, and among
+   * those being applied until the core has answered: a save and the next
+   * command wait for the latter, so a text applied just before (a field left
+   * by Ctrl+S) is in what is saved, and not for a diagram, which may never
+   * come (#1744). None overtakes one asked before it that is not yet given to
+   * the core, nor a proposal still being shown or closed; and one asked on a
+   * screen before a proposal, or the case in its place, was shown is refused.
+   * `run` is given what follows the edits sent before this one.
    */
-  const settledHistory = useCallback(async (): Promise<History | null> => {
-    await Promise.allSettled([...inflight.current]);
+  const edit: Edits['edit'] = useCallback(
+    (run, what, ...rest) => {
+      const before = [...applying.current];
+      const ahead = [...held.current];
+      // Those of the file open now: another has sets of its own.
+      const [waiting, drawing, holding] = [applying.current, inflight.current, held.current];
+      let answered: (outcome: TextOutcome) => void = () => undefined;
+      const application = new Promise<TextOutcome>((resolve) => (answered = resolve));
+      waiting.add(application);
+      void application.then(() => waiting.delete(application));
+      // Settled once the core has it: a later command waits for one held so.
+      let give: () => void = () => undefined;
+      const given = new Promise<void>((resolve) => (give = resolve));
+      void given.then(() => holding.delete(given));
+      void application.then(give);
+      if (what === 'proposal' || (ahead.length > 0 && what !== 'taken')) holding.add(given);
+      if (what !== 'taken') moments.current += 1;
+      const said = rest[3];
+      if (what === 'proposal' ? said?.kind === 'proposalAccepted' : what !== 'taken' && what !== 'undo' && what !== 'redo') doings.current += 1;
+      const from = shown.current ?? 0;
+      const inTurn = async (on: Core): Promise<EditResult> => {
+        // What the core has made already waits for nothing.
+        if (ahead.length > 0 && what !== 'taken') {
+          await Promise.allSettled(ahead);
+          // Another file meanwhile, on screen or in the core.
+          if (applying.current !== waiting || coreAhead.current.size > 0) return { result: 'unchanged' };
+        }
+        if (crossed.current > from && what !== 'proposal' && what !== 'restore' && what !== 'taken') return { result: 'refused', code: 'AF-EDIT-009' };
+        let waits = false;
+        const made = run(on, (revision) => {
+          const known = following(revision, before);
+          waits = true;
+          holding.add(given);
+          // After `run` has gone on with it, which gives it to the core.
+          void known.then(() => undefined).then(() => undefined).then(give);
+          return known;
+        });
+        if (!waits && what !== 'proposal') give();
+        return made;
+      };
+      const running = runEdit(answered, inTurn, what, ...rest);
+      drawing.add(running);
+      // One refused, one that changed nothing, or one the core did not answer.
+      void running.then(answered, () => answered('refused')).finally(() => drawing.delete(running));
+      return running;
+    },
+    [runEdit, following],
+  );
+  /** Shows the revision `made`, which the core holds with no edit of the page's to show it. */
+  const take = useCallback(
+    (made: number) => void edit(async () => ({ result: 'applied', revision: made, element: null, created: [], changed: [], deleted: [] }), 'taken', null, null, () => undefined),
+    [edit],
+  );
+  /**
+   * The history once the edits on their way are applied, drawn or not
+   * (#1744): whether the case and its review have changes not saved, as a
+   * question before replacing the case must know it. The last answer shown
+   * can be older: a field left by the click that asked sends its text just
+   * before. Null when nothing is open, the core did not answer, or another
+   * file is opening, which the core would answer of once it has. `answered`:
+   * null too where the page knows of an edit the core did not answer of, for
+   * what Undo takes back next, which only the core knows (#1929).
+   */
+  const settledHistory = useCallback(async (answered = false): Promise<History | null> => {
+    if (coreAhead.current.size > 0) return null;
+    await Promise.allSettled([...applying.current]);
     const on = coreRef.current;
-    if (!on || shown.current === null) return null;
+    if (!on || shown.current === null || coreAhead.current.size > 0) return null;
     try {
       return await on.history();
     } catch {
-      return null;
+      if (answered) return null;
+      // An edit the page does not know to be saved, and may not have drawn yet.
+      const now = historyDrawn.current;
+      return now !== null && applied.current !== null && applied.current > now.revision ? { ...now, revision: applied.current, modified: true, reviewModified: now.reviewModified || now.proposal !== null } : null;
     }
   }, []);
-  // Undos and redos on their way: a key held down sends no more until they
-  // are answered, since Edit ▸ Undo's state is of the revision before them.
-  const editing = useRef(0);
-  const track = useCallback((running: Promise<unknown>) => {
-    editing.current += 1;
-    void running.finally(() => {
-      editing.current -= 1;
-    });
+  /**
+   * The revision the core holds once the edits on their way are answered, for
+   * an Undo to be of it and of no edit made since. Known here, so that Undo
+   * waits for no check the core is making. Null as {@link settledHistory} is.
+   */
+  const settledRevision = useCallback(async (): Promise<number | null> => {
+    if (coreAhead.current.size > 0) return null;
+    await Promise.allSettled([...applying.current]);
+    return coreRef.current && coreAhead.current.size === 0 ? revisionApplied() : null;
+  }, [revisionApplied]);
+  /** Whether every edit on its way is taken, once each is answered: not where one is refused, as a text may be. */
+  const editsTaken = useCallback(async (): Promise<boolean> => {
+    const outcomes = await Promise.allSettled([...applying.current]);
+    return !outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === 'refused');
   }, []);
-  const undo = useCallback((onShown: EditShown) => track(edit((on) => on.undo(), 'undo', null, null, onShown)), [edit, track]);
-  const redo = useCallback((onShown: EditShown) => track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
+  /** Tells one moment from another, as {@link moments} counts them. */
+  const moment = useCallback(() => moments.current, []);
+  /** Once every edit sent is drawn and said, for what is to be said after it. */
+  const editsDrawn = useCallback(async () => void (await Promise.allSettled([...inflight.current])), []);
+  /** Tells whether the user did anything Undo takes back since, as {@link doings} counts. */
+  const done = useCallback(() => doings.current, []);
+  /**
+   * Whether an edit or a change of the review is on its way, or made and not
+   * yet known in the history: what may be lost with the page (#1799).
+   */
+  const underWay = useCallback(() => applying.current.size > 0 || reviewing.current > 0 || (applied.current ?? 0) > (historyDrawn.current?.revision ?? 0), []);
+  /**
+   * Answers, whenever it is asked, whether the file open now still is, on the
+   * page and in the core: for what is done in several steps, which goes no
+   * further in another. A proposal's id says nothing of its case: they begin
+   * at P1 in each (#1775). While the core may be given another file, by the
+   * open dialog or a recent file read, the answer waits for what comes of it:
+   * cancelled, or no longer there, the file is still the one open.
+   */
+  const sameFile = useCallback((): (() => Promise<boolean>) => {
+    const began = gone.current;
+    return async () => {
+      while (gone.current === began && coreAhead.current.size > 0) await new Promise<void>((resolve) => caughtUp.current.push(resolve));
+      return gone.current === began;
+    };
+  }, []);
+  /** Which review is open, by the count of those opened: asked before it is read, it says which was read. */
+  const reviewsNow = useCallback(() => reviewsOpened.current, []);
+  /**
+   * As {@link sameFile}, and the review `of` with it, the one the page showed
+   * as it was asked: a proposal's id says nothing of its review either, and
+   * another may be opened for the same case (#1783). While one is being
+   * opened the answer waits for what comes of it.
+   */
+  const sameReview = useCallback((of: number): (() => Promise<boolean>) => {
+    const same = sameFile();
+    return async () => {
+      for (;;) {
+        if (!(await same()) || reviewsOpened.current !== of) return false;
+        if (reviewOpening.current.size === 0) return true;
+        await Promise.all(reviewOpening.current.keys());
+      }
+    };
+  }, [sameFile]);
+  const track = useCallback((running: Promise<TextOutcome>): Promise<TextOutcome> => {
+    const tracked = undoing.current;
+    tracked.add(running);
+    void running.finally(() => tracked.delete(running));
+    return running;
+  }, []);
+  /**
+   * Takes back the last change of what is shown, with `asked` only while the
+   * case is at that revision still, asked of the core with the undo itself.
+   * `onReopened` is told the proposals an accept undone opened again (#1949).
+   */
+  const undo = useCallback(
+    (onShown: EditShown, asked: number | null = null, onReopened?: (ids: string[]) => void) => {
+      const run = async (on: Core): Promise<EditResult> => {
+        const result = await on.undo(asked);
+        if (result.result === 'applied' && result.reopened) onReopened?.(result.reopened);
+        return result;
+      };
+      return track(edit(run, 'undo', null, null, onShown));
+    },
+    [edit, track],
+  );
+  const redo = useCallback((onShown: EditShown) => void track(edit((on) => on.redo(), 'redo', null, null, onShown)), [edit, track]);
   /** Whether undos or redos are still on their way. */
-  const editsPending = useCallback(() => editing.current > 0, []);
+  const editsPending = useCallback(() => undoing.current.size > 0, []);
 
   // The commands on the case, by what they change.
   const edits: Edits = { coreRef, shown, latest, outlineRef, inflight, setState, setReviewStale, edit, followingEdits };
@@ -1055,7 +1436,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const evidenceCommands = useEvidenceCommands(edits);
   const glossaryCommands = useGlossaryCommands(edits);
   const moduleCommands = useModuleCommands(edits);
-  const exportCommands = useExportCommands({ ...edits, fileName });
+  const exportCommands = useExportCommands({ ...edits, fileName, revisionApplied });
 
   /**
    * The review's revision a save asked now is of: the core's, once the
@@ -1108,15 +1489,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         setState({ kind: 'saveRefused', code: 'AF-SAVE-013' });
         return false;
       }
-      const outcomes = await Promise.allSettled([...inflight.current]);
-      if (outcomes.some((outcome) => outcome.status === 'fulfilled' && outcome.value === 'refused')) return false;
+      if (!(await editsTaken())) return false;
       const saving = as && on.saveAs ? on.saveAs : on.save;
-      // The revision on screen once the edits on their way are answered:
-      // what the user asked to save.
-      const revision = shown.current;
+      // The revision once the edits on their way are applied, whether or
+      // not it is drawn yet: what the user asked to save.
+      const revision = revisionApplied();
       if (revision === null) return false;
       const reviewRevision = withReview ? await reviewAsked(on, request) : null;
       if (request !== latest.current) return false;
+      savesSent.current += 1;
+      const mine = savesSent.current;
       let result;
       try {
         result = await saving(fileName, revision, reviewRevision);
@@ -1126,6 +1508,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       if (request !== latest.current) return result.result === 'saved';
       if (result.result === 'cancelled') return false;
+      savesSaid.current = Math.max(savesSaid.current, mine);
       if (result.result === 'refused') {
         setState({ kind: 'saveRefused', code: result.code, document: result.document });
         return false;
@@ -1134,6 +1517,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // The browser cannot tell whether the download was kept (S7). A save
       // to another folder lists the references it rewrote (SF8).
       setState({ kind: 'saved', name: result.name, downloaded: on.saveAs === null, relinked: result.relinked, review: result.review });
+      refreshRecent(on);
+      // References rewritten for another folder are a change of the case the
+      // core made with the save (SF8), Save As… or a Save that asked where:
+      // taken as an edit applied, so the next edit and the next save are of
+      // it (#1745), whenever it is drawn. The status line keeps what the
+      // save said, unless the case cannot be drawn.
+      if (result.revision > revision) {
+        take(result.revision);
+        return true;
+      }
       // Saved elsewhere, a relative reference names another file: the
       // desktop forgets the linked files read, and the away elements that
       // read through to them are drawn again (SF3).
@@ -1144,10 +1537,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } catch {
         // The next edit's answer brings it.
       }
-      refreshRecent(on);
       return true;
     },
-    [fileName, history, refreshRecent, relinked, reviewAsked],
+    [editsTaken, fileName, history, refreshRecent, relinked, reviewAsked, revisionApplied, take],
   );
 
   /**
@@ -1159,11 +1551,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       const request = latest.current;
-      await Promise.allSettled([...inflight.current]);
-      const revision = shown.current;
+      await Promise.allSettled([...applying.current]);
+      const revision = revisionApplied();
       const reviewRevision = await reviewAsked(on, request);
       if (revision === null || request !== latest.current) return false;
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
+      savesSent.current += 1;
+      const mine = savesSent.current;
       let result: SaveResult;
       try {
         result = await saving(fileName, revision, reviewRevision, Date.now());
@@ -1172,6 +1566,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       if (request !== latest.current) return result.result === 'saved';
       if (result.result === 'cancelled') return false;
+      savesSaid.current = Math.max(savesSaid.current, mine);
       if (result.result === 'refused') {
         setState({ kind: 'reviewSaveRefused', code: result.code });
         return false;
@@ -1185,7 +1580,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       }
       return true;
     },
-    [fileName, reviewAsked],
+    [fileName, reviewAsked, revisionApplied],
   );
   /**
    * A review report opened in place of the review (RR6), by `read`: the
@@ -1198,10 +1593,21 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       let opened: ReviewOpened | null = null;
       await edit(
         async (on) => {
+          // From its turn on: what it waits for may itself wait for a review being opened.
+          let ended: () => void = () => undefined;
+          const opening = new Promise<void>((resolve) => (ended = resolve));
+          const over = () => {
+            reviewOpening.current.delete(opening);
+            ended();
+          };
+          reviewOpening.current.set(opening, over);
           // A file the shell could not read is a refusal, said in words.
           opened = await read(on).catch(
             (): ReviewOpened => ({ result: 'refused', code: 'AF-REPORT-011', arguments: [] }),
           );
+          // Of a file no longer open, it is not a review of this one.
+          if (opened?.result === 'opened' && reviewOpening.current.has(opening)) reviewsOpened.current += 1;
+          over();
           if (opened === null) return { result: 'unchanged' };
           if (opened.result === 'refused') return { result: 'refused', code: opened.code };
           return { result: 'shown', revision: opened.revision, proposal: null };
@@ -1260,74 +1666,124 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const restoreRecovery = useCallback(
     (onShown: EditShown) => {
       setRecovery(null);
-      // Its review is later than a report kept from an earlier Save: that
-      // one is not offered over it now, and stays kept (SG5).
-      setReportWaiting(false);
+      // Its review is later than those kept from an earlier Save: none is
+      // offered over it now, and they stay kept (SG5).
+      setReportsWaiting([]);
       const on = coreRef.current;
       const request = latest.current;
-      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, { kind: 'restored' }).then(
+      // The next is asked about once this is answered: no other question before (RR11).
+      const answering = {};
+      seeking.current = answering;
+      setCopiesSought(true);
+      const over = () => {
+        if (seeking.current === answering) setCopiesSought(false);
+      };
+      void edit((on) => on.recovery.restore(), 'restore', null, null, onShown, withNotRead({ kind: 'restored' })).then(
         // One restored, the desktop offers no other; one that held what the
         // file holds went, and the next is offered (#1088).
         () => {
-          if (on) offerNext(on, request);
+          if (on && seeking.current === answering) offerNext(on, request);
+          else over();
         },
-        () => undefined,
+        over,
       );
     },
-    [edit, offerNext],
+    [edit, offerNext, withNotRead],
   );
-  /** Discards the copy offered: the only way one is deleted. */
+  /** Keeps the copy asked about that cannot be read, set aside, and says so (R7). */
+  const keepUnreadCopy = useCallback(() => {
+    const on = coreRef.current;
+    if (!on || unreadCopy === null) return;
+    setUnreadCopy(null);
+    setState(withNotRead({ kind: 'unreadCopyKept' }));
+    offerNext(on, latest.current);
+  }, [offerNext, unreadCopy, withNotRead]);
+  /** Discards the copy offered, or the one asked about that cannot be read: the only way one is deleted. */
   const discardRecovery = useCallback(() => {
     const on = coreRef.current;
+    // Answered already: the shell may have the next by now, which was not shown.
+    if (!on || (recovery === null && unreadCopy === null)) return;
     setRecovery(null);
-    if (!on) return;
+    setUnreadCopy(null);
+    const answering = {};
+    seeking.current = answering;
+    setCopiesSought(true);
     const request = latest.current;
-    void on.recovery.discard().then(
-      () => {
-        if (request !== latest.current) return;
-        setState({ kind: 'recoveryDiscarded' });
-        // The desktop's next copy set aside beside the file (#1088).
-        offerNext(on, request);
-      },
-      () => undefined,
-    );
-  }, [offerNext]);
+    const then = (kind: 'recoveryDiscarded' | 'recoveryNotDiscarded') => () => {
+      if (request !== latest.current) {
+        if (seeking.current === answering) setCopiesSought(false);
+        return;
+      }
+      setState(withNotRead({ kind }));
+      // The desktop's next copy set aside beside the file (#1088).
+      offerNext(on, request);
+    };
+    // One not deleted is there still, and offered when the file is next opened (#1783).
+    void on.recovery.discard().then(then('recoveryDiscarded'), then('recoveryNotDiscarded'));
+  }, [offerNext, recovery, unreadCopy, withNotRead]);
 
   /**
-   * Brings back the review of the report kept from the case's Save (SG5),
+   * Brings back the review of the report kept as `id` from a Save of the
+   * case (SG5), the others left for the next opening (#1821),
    * in place of the review as Open Review… puts one, with changes not
    * saved; the case stays as it opened.
    */
   const openWaitingReport = useCallback(
-    (onShown: EditShown) => {
-      setReportWaiting(false);
-      void openReview(async (on) => (on.handedOver ? on.handedOver.open(Date.now()) : null), onShown);
+    (id: string, onShown: EditShown) => {
+      setReportsWaiting([]);
+      void openReview(async (on) => (on.handedOver ? on.handedOver.open(id, Date.now()) : null), onShown);
     },
     [openReview],
   );
-  /** Discards the report kept from the case's Save. */
-  const discardWaitingReport = useCallback(() => {
-    const on = coreRef.current;
-    setReportWaiting(false);
-    if (!on?.handedOver) return;
-    const request = latest.current;
-    // Said once it is gone: a discard that failed leaves it, asked about again.
-    void on.handedOver.discard().then(
-      () => {
-        if (request === latest.current) setState({ kind: 'reportDiscarded' });
-      },
-      () => undefined,
-    );
-  }, []);
+  /** Answers neither: the reviews stay kept as they are, and are asked about when the case is next opened (#1821). */
+  const leaveWaitingReports = useCallback(() => setReportsWaiting([]), []);
+  // The reviews asked about, as they are on screen now.
+  const reportsAsked = useRef(reportsWaiting);
+  reportsAsked.current = reportsWaiting;
+  /**
+   * Discards the report kept as `id`; the others are asked about still
+   * (#1821). It is in the question until it is gone, and one not deleted
+   * stays there, which the question says; the status line where the question
+   * has been answered since. One at a time.
+   */
+  const discardWaitingReport = useCallback(
+    (id: string) => {
+      const on = coreRef.current;
+      if (!on?.handedOver || reportGoing.current !== null) return;
+      reportGoing.current = id;
+      setReportDiscardsFailed(0);
+      const file = gone.current;
+      const request = latest.current;
+      void on.handedOver.discard(id).then(
+        () => {
+          if (gone.current !== file) return;
+          reportGoing.current = null;
+          setReportsWaiting((those) => those.filter((each) => each.id !== id));
+          if (request === latest.current) setState(withNotRead({ kind: 'reportDiscarded' }));
+        },
+        () => {
+          if (gone.current !== file) return;
+          reportGoing.current = null;
+          if (reportsAsked.current.some((each) => each.id === id)) setReportDiscardsFailed((count) => count + 1);
+          else setState({ kind: 'reportNotDiscarded' });
+        },
+      );
+    },
+    [withNotRead],
+  );
 
   // A copy of the changes not saved, about a second after the last one, and
   // removed at once when there are none (R2, R3). A change to the review
   // asks for one too, a second after it: the copy keeps findings, which
   // nothing else does (FI12). A copy that cannot be kept is said once per
-  // file (R8).
+  // file (R8). One whose asking failed is asked for again, later each time
+  // but at least every RECOVERY_LATEST, and said once that failed too,
+  // whatever was changed between them (#1767).
   const notKeptSaid = useRef(false);
+  const keepsFailed = useRef(0);
   useEffect(() => {
     notKeptSaid.current = false;
+    keepsFailed.current = 0;
   }, [opened]);
   const reviewRevision = problems?.reviewRevision ?? 0;
   const reviewRevisionNow = useRef(reviewRevision);
@@ -1364,6 +1820,9 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   // The opening whose slices were being asked and not all answered.
   const underway = useRef<number | null>(null);
   useEffect(() => {
+    // Of an edit not drawn yet: asked once it is (`reached`), and those
+    // asked for the revision on screen go on until then.
+    if (history && shown.current !== null && history.revision > shown.current) return;
     rebaseAsked.current += 1;
     const mine = rebaseAsked.current;
     const on = coreRef.current;
@@ -1415,38 +1874,69 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       );
     };
     next();
-  }, [history, readProblems]);
+  }, [history, reached, readProblems]);
+  /**
+   * The open proposal `id` made again before the others that wait (RT9), and
+   * the review read again with it. Those are still asked for above, which
+   * says when none is left; with no answer here, that is when it is read.
+   */
+  const settleProposal = useCallback(async (id: string): Promise<void> => {
+    const request = latest.current;
+    const made = await coreRef.current?.settleProposal(id).catch(() => null);
+    if (made && request === latest.current) setRebased((count) => count + 1);
+  }, []);
   useEffect(() => {
     if (!core || !history || fileName === null || recovery !== null) return;
     const { revision, modified } = history;
     const name = fileName;
     const request = latest.current;
+    const changed = modified || history.reviewModified;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let over = false;
+    // One not written is asked for again by itself, an answer or none (#1767).
+    const again = () => {
+      keepsFailed.current += 1;
+      timer = setTimeout(keep, Math.min(RECOVERY_DELAY * 2 ** (keepsFailed.current - 1), RECOVERY_LATEST));
+    };
     const keep = () => {
       core.recovery.keep(name, revision).then(
         (kept) => {
+          const notWritten = kept.result === 'refused' && kept.code === RECOVER_NOT_WRITTEN;
+          if (notWritten && !over) again();
+          else if (notWritten) keepsFailed.current += 1;
+          else if (!over) keepsFailed.current = 0;
+          // Said at the second in a row, as for no answer: another program
+          // may hold the file for a moment, and the next is written (#1828).
+          if (notWritten && keepsFailed.current < 2) return;
           const said = keepSaid(kept, notKeptSaid.current, request === latest.current);
           if (said === null) return;
           if (said.kind === 'recoveryNotKept') notKeptSaid.current = true;
-          setState(said);
+          setState(said.kind === 'recoveryEarlierSetAside' && core.saveAs === null ? { ...said, inBrowser: true } : said);
         },
-        () => undefined,
+        () => {
+          if (over) return;
+          again();
+          if (keepsFailed.current > 1 && changed && !notKeptSaid.current && request === latest.current) {
+            notKeptSaid.current = true;
+            setState({ kind: 'recoveryNotKept', code: RECOVER_NOT_WRITTEN });
+          }
+        },
       );
     };
-    if (!modified && (reviewRevision === 0 || !history.reviewModified)) {
-      keep();
-      return;
-    }
-    const timer = setTimeout(keep, RECOVERY_DELAY);
-    return () => clearTimeout(timer);
+    if (!modified && (reviewRevision === 0 || !history.reviewModified)) keep();
+    else timer = setTimeout(keep, RECOVERY_DELAY);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
     // Kept again once the proposals are made again after a change (RS6):
     // one kept while they waited records them as not current (PP11).
   }, [core, history, fileName, recovery, reviewRevision, rebased]);
 
-  // The diagram's text follows DATUM's type tokens, so the user's text size.
-  const sentStyle = useRef('');
-  // Each change of text sizes is numbered: only the last one's answer says
-  // what the core holds, whatever order the answers come in.
-  const styleRequest = useRef(0);
+  // The diagram's text follows DATUM's type tokens, so the user's text size:
+  // the sizes asked for last, answered or not, as the ones before them may be
+  // asked for again meanwhile (#1748).
+  const askedStyle = useRef('');
   /**
    * Lays the diagram out again for other text sizes. Answers whether a new
    * layout is shown. A theme or pixel-ratio change gives the same sizes:
@@ -1455,16 +1945,16 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const setTextStyle = useCallback(
     async (style: TextStyle): Promise<boolean> => {
       const key = JSON.stringify(style);
-      if (!core || key === sentStyle.current) return false;
-      const mine = ++styleRequest.current;
+      if (!core || key === askedStyle.current) return false;
+      askedStyle.current = key;
       try {
         await core.setStyle(style);
         const next = await core.diagram();
-        // Kept only once the core has it, so a failure is tried again.
-        if (mine === styleRequest.current) sentStyle.current = key;
         showRelayout(next);
         return true;
       } catch (error) {
+        // The core may not have it: asked for again, it is tried again.
+        if (askedStyle.current === key) askedStyle.current = '';
         setState(relayoutFailed(error));
         return false;
       }
@@ -1505,34 +1995,89 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   );
 
   /**
+   * The review was changed, by the user or an agent: the problem list and
+   * the history are read again. The history at once, as the problem list
+   * waits for the diagram: from it the review is known as not saved, and is
+   * kept to recover (#1767, #1775); so it is when the history cannot be read.
+   * While the core may hold another file, once it is known that it does not.
+   */
+  const reviewMoved = useCallback(
+    async (on: Laned, request: number, refused = false): Promise<void> => {
+      if (!refused) {
+        setReviewStale(true);
+        readProblems(on, request);
+      }
+      if (shown.current === null) return;
+      reviewing.current += 1;
+      try {
+        if (coreAhead.current.size > 0 && !(await sameFile()())) return;
+        await on.history().then(
+          (past) => {
+            if (request === latest.current) setHistory((now) => (now !== null && now.revision > past.revision ? now : past));
+          },
+          () => {
+            if (request === latest.current && !refused) setHistory((now) => now && { ...now, reviewModified: true });
+          },
+        );
+      } finally {
+        reviewing.current -= 1;
+      }
+    },
+    [readProblems, sameFile],
+  );
+
+  /**
    * A change to the review (milestone 4, step 1): not an edit of the
    * document, so nothing of the diagram is read again; the problem list is,
-   * which carries the review's revision (FI6, FI10).
+   * which carries the review's revision (FI6, FI10). Not made while the core
+   * may hold another file than the page shows (#1775), as no edit is: a
+   * finding's or a proposal's id names one there too. It overtakes no edit
+   * asked before it that the core has not been given yet, as no edit does,
+   * and a save or a question waits for one held so.
    */
   const changeReview = useCallback(
     // `forgetsRedo`: the change may leave nothing to redo, so what can be is read again (#1655).
-    async (run: (on: Core) => Promise<ReviewResult>, forgetsRedo = false): Promise<ReviewResult> => {
+    // `forgetsUndo`: refused, it may leave another to undo next, so the history is read again (#1929).
+    // `undoes`: it is Undo's own, so no decision made since Undo was pressed.
+    async (run: (on: Core) => Promise<ReviewResult>, { forgetsRedo = false, forgetsUndo = false, undoes = false } = {}): Promise<ReviewResult> => {
       const on = coreRef.current;
       if (!on) return { result: 'refused', code: 'AF-REVIEW-010', arguments: [] };
-      const request = latest.current;
+      if (coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
+      const file = gone.current;
+      moments.current += 1;
+      if (!undoes && !forgetsUndo) doings.current += 1;
+      reviewing.current += 1;
+      const ahead = [...held.current];
+      const waiting = applying.current;
+      let settled: (outcome: TextOutcome) => void = () => undefined;
+      if (ahead.length > 0) {
+        const turn = new Promise<TextOutcome>((resolve) => (settled = resolve));
+        waiting.add(turn);
+        void turn.then(() => waiting.delete(turn));
+      }
       let result: ReviewResult;
       try {
+        if (ahead.length > 0) {
+          await Promise.allSettled(ahead);
+          // Another file meanwhile, on screen or in the core.
+          if (applying.current !== waiting || coreAhead.current.size > 0) return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
+        }
         result = await run(on);
       } catch {
         // The shell or the core did not answer: not a refusal of the finding.
         return { result: 'refused', code: REVIEW_NOT_ANSWERED, arguments: [] };
+      } finally {
+        settled('unchanged');
+        reviewing.current -= 1;
       }
-      if (result.result === 'done' && request === latest.current) {
-        setReviewStale(true);
-        readProblems(on, request);
-        if (forgetsRedo) {
-          const past = await on.history().catch(() => null);
-          if (past && request === latest.current && past.revision === shown.current) setHistory(past);
-        }
-      }
+      // Of the file still open, an open begun and cancelled meanwhile or not, as an edit is.
+      if (result.result === 'done' && file === gone.current) {
+        const read = reviewMoved(on, latest.current);
+        if (forgetsRedo) await read;
+      } else if (forgetsUndo && file === gone.current) await reviewMoved(on, latest.current, true);
       return result;
     },
-    [readProblems],
+    [reviewMoved],
   );
 
   return {
@@ -1561,8 +2106,12 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
      * once it has taken 300 ms.
      */
     rebasing,
-    /** Counts the times every open proposal was made again and the review did not move: the review is read again after each. */
+    /**
+     * Counts the times the review is read again though its revision did not
+     * move: every open proposal made again, or one before the others.
+     */
     rebased,
+    settleProposal,
     relinked,
     fileName,
     recent,
@@ -1598,6 +2147,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     redo,
     editsPending,
     settledHistory,
+    settledRevision,
+    editsTaken,
+    moment,
+    done,
+    editsDrawn,
+    underWay,
+    sameFile,
+    sameReview,
+    reviewsNow,
     /** Says `state` in the status bar: for a change the caller ran itself. */
     say: setState,
     /** Says news that is no edit in the status bar, an agent's or a second language's (#1482), beside the user's last edit and its Undo (#1075). */
@@ -1610,8 +2168,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     reviewChanged: () => {
       const on = coreRef.current;
       if (!on) return;
-      setReviewStale(true);
-      readProblems(on, latest.current);
+      moments.current += 1;
+      void reviewMoved(on, latest.current);
     },
     /** An agent's save wrote the case or its review (SG6): said, and what is saved read again. */
     agentSaved: (said: DocumentState) => {
@@ -1635,9 +2193,14 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     recovery,
     restoreRecovery,
     discardRecovery,
-    reportWaiting,
+    reportsWaiting,
+    unreadCopy,
+    keepUnreadCopy,
+    copiesSought,
+    reportDiscardsFailed,
     openWaitingReport,
     discardWaitingReport,
+    leaveWaitingReports,
   };
 }
 

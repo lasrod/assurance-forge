@@ -161,7 +161,8 @@ fn what_cannot_be_instantiated_is_refused_with_its_code() {
     assert_eq!(
         core.instantiate_form("G2"),
         InstantiateFormResult::Refused {
-            code: "AF-EDIT-007".to_owned()
+            code: "AF-EDIT-007".to_owned(),
+            line: None,
         }
     );
     assert!(matches!(
@@ -172,7 +173,8 @@ fn what_cannot_be_instantiated_is_refused_with_its_code() {
     assert_eq!(
         core.instantiate_form(&first),
         InstantiateFormResult::Refused {
-            code: "AF-EDIT-123".to_owned()
+            code: "AF-EDIT-123".to_owned(),
+            line: None,
         }
     );
 }
@@ -212,7 +214,7 @@ fn an_agent_proposes_instantiate_which_is_accepted_as_any_proposal() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,

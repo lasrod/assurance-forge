@@ -92,7 +92,6 @@ describe('the messages of a pattern file (#838)', () => {
     'importAwayKept',
     'AF-IMPORT-004',
     'AF-IMPORT-008',
-    'AF-IMPORT-010',
     // The Patterns panel's Use pattern… with no file open: a pattern file
     // open says it cannot be used within a pattern instead.
     'patternsNoCase',
@@ -129,6 +128,6 @@ describe('the messages of a pattern file (#838)', () => {
     }
     expect(translate('en', 'agentsOn', {}, true)).toBe('Let my agents reach this pattern');
     expect(translate('en', 'besideTitle', {}, true)).toBe('Open the review beside this pattern?');
-    expect(translate('ja', 'AF-SAVE-006', {}, true)).toBe('保存中にパターンが変更されました。もう一度保存してください。');
+    expect(translate('ja', 'AF-SAVE-006', {}, true)).toBe('その間にパターンが変更されました。もう一度やり直してください。');
   });
 });

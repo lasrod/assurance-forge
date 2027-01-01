@@ -2,7 +2,7 @@
 // pattern file chosen, what it asks, and the Goal's branch as the use would
 // leave it. Answers on the left: the Goal and whether it takes the pattern's
 // statement, a value for each parameter asked once, a list of instances for
-// each solid ball (one a line, tab-separated columns: TP11), and an
+// each solid ball (one a line; a table where each has several values, TP11), and an
 // explicit answer for each hollow ball, none by default (GSN v3 §2:8.2.6).
 // A ball inside a solid ball's branch is asked once per instance of it (T7,
 // §2:8.2.7): after the outer ball's list, a section for each line, headed by
@@ -21,9 +21,10 @@
 // which is one command and one undo step.
 //
 // No sentence stands in it (U6 of docs/roadmap/ui-text.md): what a
-// parameter means is behind its (?), how to write several columns behind
-// the list's, and why Apply cannot be chosen yet on the button itself.
+// parameter means is behind its (?), that a spreadsheet's rows can be pasted
+// behind the table's, and why Apply cannot be chosen yet on the button itself.
 
+import { composing } from '../shared/composing';
 import { createContext, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 
 import { PreviewPicture } from '../canvas/PreviewPicture';
@@ -36,20 +37,24 @@ import {
   answerKey,
   askOf,
   ballsInside,
-  carriedOver,
+  heldAt,
   choicesInside,
   columnsOf,
   emptyAnswers,
   filled,
+  listEdited,
   missingPerLine,
   pathTo,
   readList,
   scopeValues,
-  selectionCarriedOver,
   type HollowAnswer,
+  chosenCount,
+  type ListDeletion,
   type Missing,
   type PatternAnswers,
 } from './patternUse';
+import { InstanceTable } from './InstanceTable';
+import { complete, rowsOf, wrongCells } from './instanceRows';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -146,7 +151,7 @@ function UsePatternBody({
   };
   if (!form) {
     // The file is refused: why, and another can be chosen.
-    const why = [ask?.file ? t('usePatternRefused', { file: ask.file }) : '', result?.kind === 'refused' ? refusal(result.code) : ''].filter((each) => each !== '').join(' ');
+    const why = [ask?.file ? t('usePatternRefused', { file: ask.file }) : '', result?.kind === 'refused' ? refusal(result.code) : '', result?.kind === 'refused' && result.line ? t('usePatternLine', { line: result.line }) : ''].filter((each) => each !== '').join(' ');
     return (
       <Dialog
         title={t(ask?.instantiate ? 'instantiateRefusedTitle' : 'usePatternRefusedTitle')}
@@ -323,7 +328,7 @@ function Answering({
   };
   const applyButton = useRef<HTMLButtonElement>(null);
   const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
+    if (!composing(event.nativeEvent) && event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
       event.preventDefault();
       // Not all answered: Apply takes the focus and says what is missing
       // first, and the line it is asked for is shown.
@@ -527,7 +532,7 @@ function rowOf(form: PatternForm, answers: PatternAnswers, list: string, line: s
   const element = list.startsWith('[') ? ((JSON.parse(list) as string[])[0] ?? '') : list;
   const ball = form.balls.find((each) => each.element === element);
   if (!ball) return 0;
-  const read = readList(answers.lists[list] ?? '', columnsOf(ball));
+  const read = readList(heldAt(answers.lists, list) ?? '', columnsOf(ball));
   return read.kind === 'rows' ? Math.max(0, read.keys.indexOf(line)) : 0;
 }
 
@@ -540,7 +545,7 @@ function holdsQuestions(form: PatternForm, outer: string, alternative: string | 
  * One choice's question (T9), for the outer instances `scope` names: its
  * alternatives, a checkbox each, by identifier and statement, the
  * statement filled in as the instance would build it; once its
- * label's m are chosen, the others wait until one is cleared. Then, for each
+ * label's m are chosen, one left out not counted, the others wait until one is cleared. Then, for each
  * alternative chosen that holds questions, a section headed by it.
  */
 function Choice({
@@ -560,8 +565,9 @@ function Choice({
 }) {
   const countId = useId();
   const key = answerKey(choice.element, scope);
-  const chosen = answers.chosen[key] ?? [];
-  const full = choice.bound !== null && chosen.length >= choice.bound;
+  const chosen = heldAt(answers.chosen, key) ?? [];
+  const count = chosenCount(form, choice, answers, scope);
+  const full = choice.bound !== null && count >= choice.bound;
   // Each alternative's statement as this instance would build it (#1192): the
   // parameters asked once and the columns of the lines around it filled in.
   const values = { ...answers.values, ...scopeValues(form, choice.within, choice.alternative, scope) };
@@ -569,7 +575,7 @@ function Choice({
   const statementOf = (each: FormChoice['alternatives'][number]) => (each.statement === null ? null : caseText(filled(each.statement, values), each.statementLanguage));
   const toggle = (element: string, on: boolean) =>
     change((now) => {
-      const before = now.chosen[key] ?? [];
+      const before = heldAt(now.chosen, key) ?? [];
       const after = on ? [...before.filter((each) => each !== element), element] : before.filter((each) => each !== element);
       return { ...now, chosen: { ...now.chosen, [key]: after } };
     });
@@ -599,7 +605,8 @@ function Choice({
       {/* What a choice builds behind its (?), after the count: outside the legend, so the group's name is the legend alone. */}
       <div className="af-use-pattern-count-row">
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-chosen-${choice.goal}`}>
-          {t('usePatternChosenCount', { count: chosen.length })}
+          {t('usePatternChosenCount', { count })}
+          {chosen.length > count && ` · ${t('usePatternChosenLeftOut', { count: chosen.length - count })}`}
           {choice.label && (
             <>
               {' · '}
@@ -645,11 +652,17 @@ function Ball({
   change: (next: (answers: PatternAnswers) => PatternAnswers) => void;
 }) {
   const listId = useId();
+  const labelId = useId();
   const countId = useId();
   const statementId = useId();
   const key = answerKey(ball.element, scope);
   const inside = holdsQuestions(form, ball.element);
-  const { repick } = useContext(MasterDetailContext);
+  const { picked, repick } = useContext(MasterDetailContext);
+  // The deletion being made in the list, letter by letter.
+  const deletion = useRef<ListDeletion<Picked> | null>(null);
+  // Before the last step in the table that no field can take back, and what it made.
+  const step = useRef<{ answers: PatternAnswers; selected: Record<string, Picked>; made: { answers: PatternAnswers; selected: Record<string, Picked> } } | null>(null);
+  const [held, setHeld] = useState<number | null>(null);
   const name = ballName(ball, t);
   const testId = ballTestId(ball);
   // A ball on the line into a choice is named by its Goal, in words. It has
@@ -662,7 +675,7 @@ function Ball({
   const values = { ...answers.values, ...scopeValues(form, ball.within, ball.alternative, scope) };
   const statement = ball.choice === null && ball.statement !== null ? filled(ball.statement, values) : null;
   if (ball.kind === 'optional') {
-    const answer = answers.hollow[key] ?? '';
+    const answer = heldAt(answers.hollow, key) ?? '';
     return (
       <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
         {legend}
@@ -692,9 +705,34 @@ function Ball({
     );
   }
   const columns = columnsOf(ball);
-  const text = answers.lists[key] ?? '';
+  const text = heldAt(answers.lists, key) ?? '';
   const read = readList(text, columns);
-  const count = read.kind === 'rows' ? read.rows.length : null;
+  const rows = columns.length > 1 ? rowsOf(text, columns.length) : null;
+  const count = read.kind === 'rows' ? read.rows.length : (rows?.filter(complete).length ?? 0);
+  // The first row to show as wrong: not one still being typed, though Apply waits for it.
+  const wrong = rows?.findIndex((row, at) => wrongCells(row, at === held).includes(true)) ?? -1;
+  // Several are asked in a table, a field each (#1967); one is a list, a line each.
+  const several = columns.length > 1;
+  const only = ball.parameters[0];
+  const describedBy = statement !== null ? `${statementId} ${countId}` : countId;
+  // A line whose text alone changed keeps the answers inside it, and stays selected.
+  const edit = (value: string, caret: number, whole = false) => {
+    const edited = listEdited(form, { answers, selected: picked as Record<string, Picked> }, ball, scope, value, caret, deletion.current);
+    deletion.current = edited.deletion;
+    step.current = whole ? { answers, selected: picked as Record<string, Picked>, made: edited } : null;
+    change(() => edited.answers);
+    repick(() => edited.selected);
+  };
+  const undo = () => {
+    const last = step.current;
+    if (last?.made.answers !== answers) return false;
+    step.current = null;
+    deletion.current = null;
+    change(() => last.answers);
+    // A line selected since stays so.
+    repick((now) => (now === last.made.selected ? last.selected : now));
+    return true;
+  };
   return (
     <fieldset className="af-use-pattern-group" data-testid={`use-pattern-ball-${testId}`}>
       {legend}
@@ -706,40 +744,53 @@ function Ball({
       <div className="af-text-property datum-field" data-multiline="">
         <FieldLabel
           htmlFor={listId}
+          labelId={labelId}
           className="af-field-label-row"
-          toggletip={columns.length > 1 ? <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" /> : undefined}
+          toggletip={
+            several ? (
+              <HelpTip label={t('usePatternInstancesAbout')} text={t('usePatternInstancesTip')} data-testid="use-pattern-instances-tip" />
+            ) : only?.definition ? (
+              <HelpTip label={t('usePatternParameterAbout', { token: only.token })} text={only.definition} lang={langOf(only.definitionLanguage)} data-testid="use-pattern-column-tip" />
+            ) : undefined
+          }
         >
-          {columns.length > 0
+          {columns.length > 0 && !several
             ? t('usePatternInstances', { identifier: name, columns: columns.join(t('listSeparator')) })
-            : t('usePatternInstancesNoColumns', { identifier: name })}
+            : t(several ? 'usePatternInstancesRows' : 'usePatternInstancesNoColumns', { identifier: name })}
         </FieldLabel>
-        <textarea
-          id={listId}
-          className="datum-input af-text-input af-use-pattern-list"
-          rows={4}
-          value={text}
-          spellCheck={false}
-          aria-describedby={statement !== null ? `${statementId} ${countId}` : countId}
-          aria-invalid={read.kind === 'bad' || undefined}
-          onChange={(event) => {
-            const value = event.target.value;
-            // A line whose text alone changed keeps the answers inside it, and stays selected.
-            const before = answers.lists[key] ?? '';
-            change((now) => carriedOver(form, { ...now, lists: { ...now.lists, [key]: value } }, ball, scope, now.lists[key] ?? '', value));
-            repick((now) => selectionCarriedOver(form, now, ball, scope, before, value));
-          }}
-          data-testid={`use-pattern-list-${testId}`}
-        />
+        {several ? (
+          <InstanceTable
+            columns={ball.parameters}
+            text={text}
+            identifier={name}
+            held={held}
+            firstId={listId}
+            labelledBy={labelId}
+            describedBy={describedBy}
+            t={t}
+            onHold={setHeld}
+            onEdit={edit}
+            onUndo={undo}
+            testId={`use-pattern-list-${testId}`}
+          />
+        ) : (
+          <textarea
+            id={listId}
+            className="datum-input af-text-input af-use-pattern-list"
+            rows={4}
+            value={text}
+            spellCheck={false}
+            aria-describedby={describedBy}
+            aria-invalid={read.kind === 'bad' || undefined}
+            onChange={(event) => edit(event.target.value, event.target.selectionStart)}
+            data-testid={`use-pattern-list-${testId}`}
+          />
+        )}
         <p id={countId} className="datum-meta af-use-pattern-count" data-testid={`use-pattern-count-${testId}`}>
-          {read.kind === 'bad' ? (
-            <span className="af-away-refusal">
-              {t('usePatternBadLine', {
-                identifier: name,
-                line: read.line,
-              })}
-            </span>
+          {wrong >= 0 ? (
+            <span className="af-away-refusal">{t('usePatternBadLine', { identifier: name, line: wrong + 1 })}</span>
           ) : (
-            t('usePatternInstanceCount', { count: count ?? 0 })
+            t('usePatternInstanceCount', { count })
           )}
           {ball.label && (
             <>
@@ -815,7 +866,7 @@ function MasterDetail({
 }) {
   const { missing, picked, revealed, pick } = useContext(MasterDetailContext);
   const listRef = useRef<HTMLDivElement>(null);
-  const was = picked[listKey];
+  const was = heldAt(picked, listKey);
   const row = was === undefined ? 0 : read.keys.includes(was.line) ? read.keys.indexOf(was.line) : Math.min(was.row, read.keys.length - 1);
   const line = read.keys[row] ?? '';
   const perLine = missingPerLine(missing, ball.element, scope);

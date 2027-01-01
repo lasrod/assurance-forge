@@ -64,11 +64,18 @@ async function saved(page: Page) {
   return readFileSync((await download.path())!, 'utf8');
 }
 
-/** The values of the description `id` in a saved file, as `lang:content`. */
-function values(file: string, id: string): string[] {
-  const description = new RegExp(`<description xmi:id="${id}">([\\s\\S]*?)</description>`).exec(file);
-  if (!description) return [];
-  return [...description[1].matchAll(/<value(?: lang="([^"]*)")? content="([^"]*)"/g)].map(([, lang, content]) => `${lang ?? ''}:${content}`);
+/** The values of the description `id` in a saved file, as `lang:content`: read as XML, so that none is missed for how it is written (#1784). */
+function values(page: Page, file: string, id: string): Promise<string[]> {
+  return page.evaluate(
+    ([file, id]) => {
+      const read = new DOMParser().parseFromString(file, 'application/xml');
+      if (read.querySelector('parsererror')) throw new Error('The saved file is not XML.');
+      const described = [...read.querySelectorAll('description')].filter((each) => each.getAttribute('xmi:id') === id);
+      if (described.length !== 1) throw new Error(`The saved file has ${described.length} descriptions ${id}.`);
+      return [...described[0]!.querySelectorAll('value')].map((each) => `${each.getAttribute('lang') ?? ''}:${each.getAttribute('content') ?? ''}`);
+    },
+    [file, id] as const,
+  );
 }
 
 test('the English text moved to German, where it holds none: one edit, one undo step, and the diagram then shows German', async ({ page }) => {
@@ -101,6 +108,59 @@ test('the English text moved to German, where it holds none: one edit, one undo 
   await expect(german(page)).toHaveValue('');
 });
 
+for (const place of ['the case', 'a proposal'] as const) {
+  test(`a text typed in the English field, then moved to German, in ${place}: one edit, not written back as English (#1778)`, async ({ page }) => {
+    const text = 'Der Anhalteweg wird eingehalten.';
+    await opened(page);
+    await select(page, 'G1');
+    if (place === 'a proposal') {
+      await page.getByTestId('element-review-propose').click();
+      await expect(page.getByTestId('proposal-banner')).toBeVisible();
+      // History can show the banner before the preview is drawn (#1744).
+      // Count the four edits from the preview, not from opening the case.
+      await expect.poll(() => revision(page)).toBe(2);
+    }
+    const before = (await revision(page))!;
+    // A new Goal, which holds no text yet.
+    await select(page, 'G1');
+    await page.keyboard.press('Shift+F10');
+    await page.getByRole('menuitem', { name: 'Add Goal', exact: true }).click();
+    await expect.poll(() => revision(page)).toBe(before + 1);
+    await expect(english(page)).toHaveValue('');
+    await english(page).fill(text);
+    await english(page).press('Tab');
+    await expect.poll(() => revision(page)).toBe(before + 2);
+    await choose(page, fieldMenu(page, 'element-statement'), 'Move to German');
+    await expect(german(page)).toHaveValue(text);
+    await expect(german(page)).toBeFocused();
+    await showLanguage(page, 'EN');
+    await expect(held(page)).toContainText(text);
+    await expect(english(page)).toHaveValue('');
+    // One Undo takes back the move, and nothing was sent after it: the text is English again, and German alone holds none.
+    await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
+    await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
+    await expect(english(page)).toHaveValue(text);
+    await expect.poll(() => revision(page)).toBe(before + 4);
+    await showLanguage(page, 'DE');
+    await expect(german(page)).toHaveValue('');
+  });
+}
+
+test('a text typed, then moved replacing the German text: one edit, not written back as English (#1778)', async ({ page }) => {
+  await opened(page);
+  await select(page, 'G1');
+  await english(page).fill('Typed in the English field.');
+  await english(page).press('Control+Enter');
+  await expect.poll(() => revision(page)).toBe(2);
+  await choose(page, fieldMenu(page, 'element-statement'), 'Move to German, replacing its text');
+  await expect(german(page)).toHaveValue('Typed in the English field.');
+  await expect(german(page)).toBeFocused();
+  // The saved file is of the edits so far: a text written back would be in it.
+  const file = await saved(page);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:Typed in the English field.']);
+  expect(await revision(page)).toBe(3);
+});
+
 test('swapped with the German text: both kept, each in the other’s language, and the menu keeps the focus', async ({ page }) => {
   await opened(page);
   await select(page, 'G1');
@@ -117,7 +177,7 @@ test('swapped with the German text: both kept, each in the other’s language, a
   await expect(german(page)).toHaveValue('The braking system stops the vehicle within the stated distance.');
   const file = await saved(page);
   // Each value keeps its place; only the tags change.
-  expect(values(file, 'd_G1')).toEqual(['de:The braking system stops the vehicle within the stated distance.', 'en:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:The braking system stops the vehicle within the stated distance.', 'en:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
 });
 
 test('moved replacing the German text: a popup says so under the fields, covering none, and its Undo restores both', async ({ page }) => {
@@ -165,7 +225,7 @@ test('a French row made the English text, replacing it, and the text in no langu
   await expect(others(page)).toHaveCount(0);
   await expect(status(page)).toContainText('Removed the text in no language.');
   const file = await saved(page);
-  expect(values(file, 'd_G2')).toEqual(["en:La distance d'arrêt est respectée sur route sèche et plane.", 'de:Der Anhalteweg wird auf trockener, ebener Straße eingehalten.']);
+  expect(await values(page, file, 'd_G2')).toEqual(["en:La distance d'arrêt est respectée sur route sèche et plane.", 'de:Der Anhalteweg wird auf trockener, ebener Straße eingehalten.']);
 });
 
 test('removing the English text, or clearing a field, leaves no empty value in the saved file; a text with none left goes', async ({ page }) => {
@@ -184,7 +244,7 @@ test('removing the English text, or clearing a field, leaves no empty value in t
   await expect.poll(() => revision(page)).toBe(3);
   const file = await saved(page);
   expect(file).not.toContain('content=""');
-  expect(values(file, 'd_G1')).toEqual(['de:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
+  expect(await values(page, file, 'd_G1')).toEqual(['de:Die Bremsanlage hält das Fahrzeug innerhalb der angegebenen Strecke an.']);
   expect(file).not.toContain('d_G3');
 });
 

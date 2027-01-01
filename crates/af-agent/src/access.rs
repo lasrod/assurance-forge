@@ -96,6 +96,18 @@ impl Access {
         // refused and logged (V16.3.4, #920), and every call after it is
         // refused (#1144).
         let mut said = vec![codes::ARGUMENT, codes::FAILED, codes::STOPPED];
+        // Any answer has a largest size; a tool that may change something
+        // is told that it was done (MC7, MF30).
+        let reads = crate::tool(self.tool).is_some_and(|tool| tool.read_only);
+        said.push(if reads {
+            codes::ANSWER_TOO_LARGE
+        } else {
+            codes::DONE_NOT_SENT
+        });
+        // Its preview reads.
+        if matches!(self.grant, Grant::FileUnlessPreview) {
+            said.push(codes::ANSWER_TOO_LARGE);
+        }
         if self.case {
             said.push(codes::NO_CASE);
         }
@@ -144,6 +156,10 @@ impl Access {
 /// tells its user.
 pub const TO_THE_PAGE: &[&str] = &[codes::NOT_PAIRED, codes::CODE_MISMATCH, codes::ANOTHER_PAGE];
 
+/// The codes only a tool a build of af-mcp has of its own is refused with
+/// (MF28): none of [`ACCESS`] is.
+pub const OF_A_BUILD: &[&str] = &[codes::ONLY_OPEN];
+
 const ANSWERED: Mode = Mode::Answered;
 
 /// af-mcp's refusal of a review report it cannot write beside the case,
@@ -153,7 +169,10 @@ const NOT_WRITABLE: &str = "AF-SAVE-005";
 /// What `save` and `save_review` are refused with, beside their grant: on a
 /// file, af-mcp's own refusals of a report it cannot write; over the link,
 /// the browser's (AF-MCP-035) and the desktop's where File ▸ Save would ask
-/// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004).
+/// (AF-MCP-033, AF-MCP-034) or a file changed on disk (AF-SAVE-004,
+/// AF-REPORT-016) or not read to tell (AF-SAVE-015, AF-REPORT-017), or a
+/// report whose file the case links to (AF-REPORT-018) or that is behind a
+/// link to another computer (AF-REPORT-020).
 const SAVE_REFUSALS: &[&str] = &[
     codes::NOT_ALLOWED,
     codes::REPORT_CHANGED,
@@ -162,15 +181,21 @@ const SAVE_REFUSALS: &[&str] = &[
     codes::REPORT_PLACE_TAKEN,
     codes::BROWSER_CANNOT_SAVE,
     // The desktop's save, as the user's (SG6): the case written wrong, the
-    // file changed on disk, the case or the review changed meanwhile, a
+    // file changed on disk or not read to tell, the case or the review
+    // changed meanwhile, a
     // GSN Metamodel file open read-only, the report not read back.
     "AF-SAVE-002",
     "AF-SAVE-003",
     "AF-SAVE-004",
     "AF-SAVE-006",
     "AF-SAVE-013",
+    "AF-SAVE-015",
     "AF-REPORT-009",
     "AF-REPORT-010",
+    "AF-REPORT-016",
+    "AF-REPORT-017",
+    "AF-REPORT-018",
+    "AF-REPORT-020",
 ];
 
 /// What `cited_file` is refused with, beside its grant (#1025): the
@@ -277,6 +302,17 @@ pub const ACCESS: &[Access] = &[
         particular: &[codes::CURSOR],
     },
     Access {
+        tool: "find",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[codes::CURSOR],
+    },
+    Access {
         tool: "problems",
         grant: Grant::Read,
         library: false,
@@ -311,7 +347,11 @@ pub const ACCESS: &[Access] = &[
         own: false,
         own_form: Some(OwnForm {
             argument: "path",
-            refusals: &[codes::NOT_ALLOWED, codes::NOT_A_CASE],
+            refusals: &[
+                codes::NOT_ALLOWED,
+                codes::NOT_A_CASE,
+                codes::ANSWER_TOO_LARGE,
+            ],
         }),
         particular: &[codes::LIBRARY_UNKNOWN, codes::LIBRARY_NOT_SHARED],
     },
@@ -368,7 +408,52 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[codes::REVIEW_STOPPED, codes::LINKED_ELEMENT],
+        particular: &[
+            codes::REVIEW_STOPPED,
+            codes::LINKED_ELEMENT,
+            codes::PACKET_TOO_LARGE,
+        ],
+    },
+    Access {
+        tool: "review_packets",
+        grant: Grant::Read,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[
+            codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
+            // Of one node, which the answer says it passes over.
+            codes::LINKED_ELEMENT,
+            codes::PACKET_TOO_LARGE,
+            codes::NOT_PERFORMED,
+        ],
+    },
+    Access {
+        tool: "record_reviews",
+        grant: Grant::File,
+        library: false,
+        case: true,
+        file: ANSWERED,
+        link: ANSWERED,
+        own: false,
+        own_form: None,
+        particular: &[
+            codes::REVIEW_STOPPED,
+            // With `request` alone.
+            codes::ONLY_IN_APPLICATION,
+            codes::NOT_THE_LATEST_REQUEST,
+            // Of one node, which the answer says beside the others.
+            codes::STATE_CHANGED,
+            codes::FINDINGS_BATCH,
+            codes::FINDINGS_NOT_NOW,
+            codes::OVER_A_BATCH,
+        ],
     },
     Access {
         tool: "file_finding",
@@ -382,7 +467,6 @@ pub const ACCESS: &[Access] = &[
         particular: &[
             codes::STATE_CHANGED,
             codes::REVIEW_STOPPED,
-            codes::CHALLENGE_NOT_ASKED,
             // A batch of findings filed: the user is asked (#1151).
             codes::FINDINGS_BATCH,
             codes::FINDINGS_NOT_NOW,
@@ -397,11 +481,7 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[
-            codes::STATE_CHANGED,
-            codes::REVIEW_STOPPED,
-            codes::CHALLENGE_NOT_ASKED,
-        ],
+        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
     },
     Access {
         tool: "assess",
@@ -427,7 +507,6 @@ pub const ACCESS: &[Access] = &[
             codes::STATE_CHANGED,
             codes::NOT_PRIOR,
             codes::REVIEW_STOPPED,
-            codes::CHALLENGE_NOT_ASKED,
         ],
     },
     Access {
@@ -443,7 +522,6 @@ pub const ACCESS: &[Access] = &[
             codes::STATE_CHANGED,
             codes::NOT_PRIOR,
             codes::REVIEW_STOPPED,
-            codes::CHALLENGE_NOT_ASKED,
         ],
     },
     Access {
@@ -548,11 +626,7 @@ pub const ACCESS: &[Access] = &[
         link: ANSWERED,
         own: false,
         own_form: None,
-        particular: &[
-            codes::STATE_CHANGED,
-            codes::REVIEW_STOPPED,
-            codes::COUNTER_NOT_ASKED,
-        ],
+        particular: &[codes::STATE_CHANGED, codes::REVIEW_STOPPED],
     },
 ];
 

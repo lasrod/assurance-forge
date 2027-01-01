@@ -58,6 +58,7 @@ import {
   type ProblemMarkSeverity,
   type ProposedMarks,
   type RequestedMarks,
+  type FoundMarks,
   type TermHit,
   type Viewport,
   hitLink,
@@ -117,6 +118,7 @@ export function palette(element: Element, style: CanvasStyle): Palette {
     onWarning: color('on-warning', 'MarkText'),
     proposed: color('proposed', 'Highlight'),
     requested: color('requested', 'Highlight'),
+    found: color('found', 'Highlight'),
     focus: color('focus', 'CanvasText'),
   };
 }
@@ -306,6 +308,7 @@ export function DiagramCanvas({
   proposed = null,
   requested = null,
   chosen = null,
+  found = null,
   onProblemHover,
   onProblemClick,
   outline = EMPTY_OUTLINE,
@@ -378,6 +381,8 @@ export function DiagramCanvas({
   requested?: RequestedMarks | null;
   /** The nodes the Case Explorer's selected row names, drawn in full and the rest faint (#1309): an interface's public elements. */
   chosen?: ReadonlySet<string> | null;
+  /** What Find found (FN14). */
+  found?: FoundMarks | null;
   /** The pointer came onto a node's problem mark, or left the one it was on. */
   onProblemHover?: (pointed: ProblemPointed | null) => void;
   /** A click on a node's problem mark (PL5). */
@@ -506,6 +511,7 @@ export function DiagramCanvas({
       proposed,
       requested,
       chosen,
+      found,
       focus,
     });
     report({
@@ -520,10 +526,11 @@ export function DiagramCanvas({
       // As drawn: none while a proposal's marks are.
       requested: requested && !proposed ? { nodes: [...requested.nodes], checked: [...requested.checked], being: [...(requested.being ?? [])] } : null,
       chosen: chosen ? [...chosen] : [],
+      found: found && !move ? { whole: [...found.whole], part: [...found.part] } : null,
       active: active !== null ? rows[active]!.key : null,
       focus,
     });
-  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested, chosen, active, rows, focus]);
+  }, [diagram, size, style, colours, viewport, selected, shownHover, move, drag, dragLabel, termHover, linkHover, openAddresses, problems, proposed, requested, chosen, found, active, rows, focus]);
 
   // The problem mark under the pointer, told once each time it changes; the
   // view or the diagram changing takes the pointer off it, as for a term.

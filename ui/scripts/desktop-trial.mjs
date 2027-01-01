@@ -16,6 +16,7 @@ import { spawn } from 'node:child_process';
 import { copyFileSync, createWriteStream, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { agentsBox, openAgentsDialog } from './agents-dialog.mjs';
 
 const repo = fileURLToPath(new URL('../..', import.meta.url));
 const out = process.argv[2];
@@ -73,11 +74,9 @@ process.on('uncaughtException', (error) => {
 });
 
 // The user turns Agents (MCP) on.
-await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-await dialog.getByRole('checkbox').click();
-await dialog.getByRole('checkbox', { checked: true }).waitFor();
+const dialog = await openAgentsDialog(page);
+await agentsBox(dialog).click();
+await agentsBox(dialog).and(page.getByRole('checkbox', { checked: true })).waitFor();
 // The record in the run's folder: a release built without `test-variables`
 // reads no ASSURANCE_FORGE_INSTANCES (TM3) and would list itself with the
 // user's own applications.

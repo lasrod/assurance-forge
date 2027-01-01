@@ -380,8 +380,8 @@
     {
       "id": "AF-PLAT-109",
       "title": "Installable desktop packages",
-      "description": "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it and af-mcp, the Claude Desktop bundle and the Claude Code plugin inside; the packages are not yet signed or published.",
-      "status": "in-progress",
+      "description": "The desktop application is installed from packages made by the Tauri bundler, with .sacm files opening in it and af-mcp, the Claude Desktop bundle and the Claude Code plugin inside. Each release publishes them, with checksums and a build attestation; they are not code-signed yet.",
+      "status": "available",
       "milestone": 1,
       "tests": [
         "crates/af-connect/src/setup.rs::af_mcp_the_bundle_and_the_plugin_are_found_in_each_package",
@@ -395,8 +395,8 @@
     {
       "id": "AF-PLAT-110",
       "title": "The web application, hosted",
-      "description": "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. daily.assurance-forge.com is live since 12 December 2026; app.assurance-forge.com serves the next published release once the maintainer approves its deploy.",
-      "status": "in-progress",
+      "description": "The web application is built and deployed from this repository as static files with a strict content security policy: each night's build of main at daily.assurance-forge.com, each published release at app.assurance-forge.com, and each build names its version, its date and its commit. A release reaches app.assurance-forge.com once the maintainer approves its deploy.",
+      "status": "available",
       "milestone": 1,
       "tests": [
         "ui/e2e/csp.spec.ts::opening a case, exporting and dialling the web link break no rule of the CSP",
@@ -1118,7 +1118,7 @@
       "milestone": 3,
       "tests": [
         "crates/af-sccg/tests/catalogue.rs::sg3_each_kind_of_node_has_its_role_and_profile",
-        "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 35 guidelines"
+        "ui/e2e/element-guidelines.spec.ts::a claim: its role and profile on one line, and no list of its 36 guidelines"
       ],
       "docs": []
     },
@@ -1154,7 +1154,7 @@
     {
       "id": "AF-METH-104",
       "title": "Review findings",
-      "description": "A reviewer files findings on an element citing the guidelines of its SCCG profile, and resolves, reopens and edits them in the Review tab.",
+      "description": "A reviewer files findings on an element citing the guidelines of its SCCG profile, and resolves, reopens and edits them in the Review tab. What a person records is under their name, asked for while none is set.",
       "status": "available",
       "milestone": 4,
       "tests": [
@@ -1162,7 +1162,8 @@
         "crates/af-review/tests/findings.rs::fi4_a_finding_goes_stale_with_its_node_and_undo_brings_it_back",
         "ui/e2e/findings.spec.ts::a finding filed from Element Properties is listed on its node and in the Problems list",
         "ui/e2e/review.spec.ts::resolved with a note, hidden until asked for, and reopened; edited through the dialog",
-        "ui/e2e/review-tab.spec.ts::one list: proposals to decide first, a proposal under the finding it answers, kind as a filter"
+        "ui/e2e/review-tab.spec.ts::one list: proposals to decide first, a proposal under the finding it answers, kind as a filter",
+        "ui/e2e/reviewer-name.spec.ts::the name is asked for before a finding is filed, and giving none files nothing"
       ],
       "docs": [
         "docs/roadmap/review-and-agents.md"
@@ -1178,7 +1179,7 @@
         "crates/af-review/tests/proposals.rs::pp5_an_accept_is_one_undo_step_and_resolves_the_finding_it_answers",
         "crates/af-review/tests/proposals.rs::pp6_rejected_with_a_note_and_removed_but_an_accepted_one_is_kept",
         "ui/e2e/proposals.spec.ts::a proposal answering a finding shows the case as it leaves it, marked, and closing keeps the case as it was",
-        "ui/e2e/proposals.spec.ts::accepting resolves the finding it answers, as one change Undo takes back"
+        "ui/e2e/proposals.spec.ts::accepting is one press, resolves the finding it answers, and Undo takes both back (#1949)"
       ],
       "docs": [
         "docs/roadmap/review-and-agents.md"
@@ -1501,26 +1502,25 @@
     {
       "id": "AF-AI-114",
       "title": "An agent challenges a case when asked",
-      "description": "Once the case is written, the user's agent looks for what could make each node fail, an assumption, a justification or a context among them, and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case, and may record a refutation in the case too: the counter goal, a counter goal stating why it does not hold, and the first one's challenge line marked defeated, in one step Undo takes back. When an agent may challenge is a setting held by the core: by default only on a challenge request the user asked, and an agent's counter goal or counter evidence in a proposal is refused; while the case is built, a round skips a node with a proposal still waiting under it. The user asks for a challenge as for a review, sets when an agent may challenge in the Agents (MCP) dialog, gives a kind of doubt to a finding of their own, and works through the challenges under the Review tab's Challenges filter, and exports what the list shows as Markdown or CSV. Tried with Claude Code on a case with ten defects planted in it: a fresh agent for each node found all ten.",
+      "description": "Once the case is written, the user's agent looks for what could make each node fail, an assumption, a justification or a context among them, and files each doubt as a finding with its kind (rebutting, undercutting or undermining), or marks a node as challenged with nothing found, by the prompts challenge_node and challenge_request and the Claude Code plugin's challenge skill, each node in a fresh agent; the user ends each as fixed, refuted or recorded in the case, and may record a refutation in the case too: the counter goal, a counter goal stating why it does not hold, and the first one's challenge line marked defeated, in one step Undo takes back. An agent may challenge at any time, and a counter goal or counter evidence it proposes waits for the user to accept it; while the case is built, a round skips a node with a proposal still waiting under it. The user asks for a challenge as for a review, gives a kind of doubt to a finding of their own, and works through the challenges under the Review tab's Challenges filter, and exports what the list shows as Markdown or CSV. Tried with Claude Code on a case with ten defects planted in it: a fresh agent for each node found all ten.",
       "status": "available",
       "milestone": 5,
       "tests": [
         "crates/af-review/tests/challenges.rs::cr4_an_agent_says_the_kind_of_doubt_under_a_challenge_request",
-        "crates/af-api/tests/agent_challenges.rs::cr11_when_i_ask_an_agents_challenge_is_taken_only_on_a_node_of_a_challenge_request",
-        "crates/af-api/tests/agent_challenges.rs::cr11_while_it_builds_takes_a_challenge_at_any_time_and_never_takes_none",
-        "crates/af-api/tests/agent_challenges.rs::cr11_an_agents_counter_goal_is_refused_unless_it_may_challenge_while_it_builds",
+        "crates/af-api/tests/agent_challenges.rs::cr17_an_agents_challenge_is_taken_with_no_request_and_on_any_node",
+        "crates/af-api/tests/agent_challenges.rs::cr17_a_node_is_marked_as_challenged_with_no_request",
+        "crates/af-api/tests/agent_challenges.rs::cr17_an_agents_counter_goal_is_a_proposal_that_waits_for_the_user",
         "crates/af-api/tests/agent_challenges.rs::cr6_a_node_challenged_with_nothing_found_is_marked_in_place_of_a_pass",
         "crates/af-api/tests/agent_challenges.rs::cr7_a_packet_gives_a_challenges_doubt_and_ending_and_one_open_again_is_cited",
-        "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_when_the_user_asks",
-        "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_only_as_the_command_line_lets_it",
+        "crates/af-mcp/tests/stdio.rs::in_the_application_an_agent_challenges_asked_or_not",
+        "crates/af-mcp/tests/stdio.rs::on_a_file_an_agent_challenges_with_no_option_given",
         "crates/af-mcp/tests/stdio.rs::an_agent_challenges_an_assumption_a_justification_and_a_context",
         "crates/af-mcp/tests/stdio.rs::in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet_is_refused",
         "crates/af-api/tests/challenges.rs::issue_1024_an_assumption_justification_and_context_challenge_is_recorded_in_the_case",
         "crates/af-mcp/tests/distribution.rs::the_challenger_may_call_only_what_the_pass_reviewer_may",
-        "ui/e2e/agent-challenges.spec.ts::with the setting kept at While it builds, an agent challenges at any time",
+        "ui/e2e/agent-challenges.spec.ts::an agent challenges with no request, and its counter goal waits for the user",
         "ui/e2e/challenge-round.spec.ts::a challenge request: asked as a review is, its strip counting what was challenged and what is open",
         "ui/e2e/challenge-round.spec.ts::the Challenges filter, the three endings, a counter goal that Undo takes back, and a person’s kind of doubt",
-        "ui/e2e/challenge-round.spec.ts::when an agent may challenge is set in Agents (MCP), kept, and taken by the core",
         "crates/af-api/tests/challenges.rs::cr8_a_refuted_challenge_recorded_in_the_case_is_one_undo_step",
         "ui/e2e/challenge-refuted.spec.ts::refuting offers Also record in the case: one edit, the line crossed, Undo leaves it refuted",
         "ui/e2e/findings-export.spec.ts::Export Findings… writes what the list shows, as Markdown and as CSV"
@@ -1628,7 +1628,7 @@
         "crates/af-desktop/src/tests/agents.rs::saving_on_accept_of_a_copy_restored_over_a_newer_file_says_it_changed",
         "crates/af-desktop/src/tests/agents.rs::saving_on_accept_asks_nothing_where_the_report_goes",
         "ui/src/agents/agents.test.ts::keeps Save when I accept a proposal, off until set (SG9 of the agent save plan)",
-        "ui/src/agents/AgentsDialog.test.tsx::is off by default, beside the challenge setting, with its (?), and hands a change over",
+        "ui/src/agents/AgentsDialog.test.tsx::is off by default, with its (?), and hands a change over",
         "ui/src/agents/AgentsDialog.test.tsx::is not offered in the browser (question 6)",
         "ui/src/shell/saveWords.test.ts::says the accept was made and the case not saved, with the reason, as an error",
         "ui/src/shell/saveWords.test.ts::is said when the case or the review was not saved",
@@ -1642,14 +1642,17 @@
     {
       "id": "AF-AI-110",
       "title": "Where the agent is in a review",
-      "description": "In the desktop and the web application, the Review tab says which node the user's agent is checking, measured from the calls the application answers, and the diagram marks each requested node as to check, being checked or checked, as a status over the diagram that leaves its GSN as it is.",
+      "description": "Desktop and web show when a review or challenge starts, the node being checked and the last call. The status distinguishes a cited file request from an agent reporting its own read. The diagram marks nodes to check, being checked or checked without changing the argument.",
       "status": "available",
       "milestone": 5,
       "tests": [
         "crates/af-api/tests/review_activity.rs::a_session_that_takes_the_request_picks_it_up_and_its_calls_are_activity",
         "crates/af-api/tests/review_activity.rs::a_pass_reviewer_that_never_took_the_request_is_heard_on_its_nodes",
         "crates/af-api/tests/review_activity.rs::a_new_request_starts_anew_and_a_stopped_session_is_not_heard",
-        "crates/af-api/tests/review_activity.rs::the_activity_is_ids_and_times_only",
+        "crates/af-api/tests/review_activity.rs::the_activity_is_ids_times_and_reading_kind_only",
+        "crates/af-api/tests/review_activity.rs::an_agents_report_of_reading_is_scoped_to_the_request_and_is_transient",
+        "crates/af-api/tests/agent_cited.rs::a_pass_session_reading_a_requested_nodes_file_is_seen_without_taking_the_request",
+        "ui/e2e/review-checking.spec.ts::a 57-node request shows pickup before the case is read, and a separate session can report reading",
         "crates/af-desktop/tests/link.rs::the_page_is_given_where_the_agent_is_on_the_request",
         "crates/af-mcp/tests/web.rs::the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothing",
         "ui/src/canvas/draw.test.ts::marks a node to check, being checked and checked at its top left corner, told apart by shape",
@@ -1991,7 +1994,8 @@
         "crates/af-api/tests/new_pattern.rs::a_use_by_copy_is_kept",
         "crates/af-session/tests/use_pattern.rs::a_use_names_a_text_or_a_copy_and_not_both",
         "ui/e2e/pattern-proposal.spec.ts::accepted in the Review tab, a new pattern opens as a new pattern, not saved",
-        "ui/e2e/pattern-proposal.spec.ts::accepted and not opened, it stays accepted, and the Review tab opens it"
+        "ui/e2e/pattern-proposal.spec.ts::cancelled before it opens, nothing is accepted, and Ctrl+Enter accepts the last one (#1948, #1949)",
+        "ui/e2e/pattern-proposal.spec.ts::accepted in an earlier session, it is opened from the Review tab, or opened again (#1949)"
       ],
       "docs": [
         "docs/roadmap/pattern-templates.md"
@@ -2457,6 +2461,7 @@
         "ui/e2e/website-kit.spec.ts::the kit’s page opened from disk says how to see the diagram, and which export opens by itself (#1226, ${language})",
         "ui/e2e/website-kit.spec.ts::the kit’s page served shows the diagram; what it says from disk is not drawn while the viewer loads, and neither drawn nor read after (#1226)",
         "ui/e2e/website-kit.spec.ts::the kit’s dialog says behind a (?) that its page needs a web server, and which export does not (#1226)",
+        "ui/e2e/website-kit-hostile.spec.ts::a kit of a case whose texts are markup shows them as text and runs none of them",
         "crates/af-api/examples/website.rs::a_site_is_given_the_viewer_its_style_the_licence_and_each_cases_data_and_faces",
         "ui/website/website.test.mjs::refuses a face whose hash is not the one pinned",
         "ui/website/website.test.mjs::refuses a package whose integrity is not the one pinned",
@@ -2494,7 +2499,7 @@
         "crates/af-api/tests/overview.rs::nothing_open_has_no_overview",
         "crates/af-api/tests/overview.rs::the_example_has_one_decided_gap_and_no_review",
         "crates/af-api/tests/overview.rs::a_gap_nobody_decided_on_is_incomplete",
-        "crates/af-api/tests/overview.rs::an_element_is_reviewed_once_every_pass_has_filed_and_stays_so",
+        "crates/af-api/tests/overview.rs::an_element_is_reviewed_once_every_guideline_is_assessed_until_it_changes",
         "crates/af-api/tests/overview.rs::a_challenge_is_no_sccg_review",
         "crates/af-api/tests/overview.rs::a_challenge_answered_is_not_to_resolve",
         "crates/af-api/tests/overview.rs::the_totals_agree_with_the_elements_the_problems_and_the_outline",
@@ -2512,6 +2517,45 @@
       ],
       "docs": [
         "docs/architecture/crates.md"
+      ]
+    },
+    {
+      "id": "AF-METH-107",
+      "title": "Find in a case",
+      "description": "A panel searches the identifiers, names and texts of every element of the case, in all its modules and languages, and its glossary, modules, lines, findings, proposals, problems and pattern packages: an identifier first, then the elements with all the words, then those with some, then what is spelled nearly as a word found nowhere. Another form of a word and what the glossary joins count as it. A result says why it was found and where it stands, and opens where it is read. Filters narrow the results by type, state, module, language and what stands under an element, each value with its count. From a result, what it is connected to is a step away: its challenges, what it supports and what supports it, its context, what it cites and what else cites that. With nothing found, it says what was searched and what was not.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "ui/e2e/find.spec.ts::Enter at once opens the first result of the text typed, in its module",
+        "ui/e2e/find.spec.ts::a result says why it is there: the word marked, those it lacks and where it stands",
+        "ui/e2e/find.spec.ts::with nothing found, it says what was searched and what was not",
+        "ui/e2e/find.spec.ts::Back returns to the places the user chose, not to the results between them",
+        "ui/e2e/find.spec.ts::filters with no words list what they allow, and stay as results are opened",
+        "ui/e2e/find.spec.ts::a term typed whole is first, opens in the Glossary, and Back closes what it opened",
+        "ui/e2e/find.spec.ts::a word spelled wrong brings what is spelled nearly so, in a group of its own that says it",
+        "ui/e2e/find.spec.ts::other forms of a word and what the glossary joins count as it, and say so",
+        "ui/e2e/find.spec.ts::findings and proposals are found as they are filed, and open in the Review tab with nothing previewed",
+        "ui/e2e/find.spec.ts::by keys alone, a connection is followed from its result, then another, and Back returns to the result",
+        "crates/af-find/tests/connections.rs::every_connection_leads_back"
+      ],
+      "docs": [
+        "docs/architecture/find.md"
+      ]
+    },
+    {
+      "id": "AF-AI-120",
+      "title": "An agent finds its way in a case",
+      "description": "An agent finds where a case speaks of something, or what cites a document, with the search the user has: the same results but for problems, which it reads with `problems`, each with why it is there and the text it was found in, in pages, narrowed by the same filters. It is told what was looked through and what was not, so that nothing found is not taken for nothing there.",
+      "status": "available",
+      "milestone": "later",
+      "tests": [
+        "crates/af-api/tests/agent_find.rs::an_agent_finds_what_the_interface_finds_in_the_same_order",
+        "crates/af-api/tests/agent_find.rs::nothing_found_says_what_was_not_looked_through",
+        "crates/af-api/tests/agent_find.rs::pages_give_every_row_once_across_the_groups",
+        "crates/af-api/tests/agent_find.rs::what_would_read_as_nothing_there_is_refused"
+      ],
+      "docs": [
+        "docs/architecture/find.md"
       ]
     },
     {

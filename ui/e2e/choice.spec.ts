@@ -142,7 +142,8 @@ test('Add choice is beside the elements a pattern’s Goal adds, and says it nee
     await menu.getByRole('menuitem', { name: 'Add Goal', exact: true }).click();
     await expect.poll(async () => (await hook(page)).diagram!.diagram.edges.filter((edge) => edge.from === 'G5').length).toBe(count);
   }
-  menu = await menuOf(page, 'G5');
+  // `add` looks in the menu as the page has it now: only opened again here.
+  await menuOf(page, 'G5');
   await expect(add).not.toHaveAttribute('aria-disabled', 'true');
   await add.click();
   await expect(status(page)).toHaveText('Choice added below G5: its support lines are its alternatives.');

@@ -19,16 +19,16 @@ in progress, or one of which a part waits.
 | Decisions | About | Decided | State |
 |---|---|---|---|
 | SG1 to SG10 | [An agent's save](../architecture/agent-save.md) | 11 December 2026 | built |
-| MF1 to MF27 | [Agents over MCP on a file](../architecture/agents-on-a-file.md) | each in its row | built |
+| MF1 to MF30 | [Agents over MCP on a file](../architecture/agents-on-a-file.md) | each in its row | built |
 | DL1 to DL23 | [Agents over MCP on the desktop](../architecture/agents-on-the-desktop.md) | each in its row | built |
 | DI1 to DI17 | [The packages, the bundle and the plugin](../architecture/distribution.md) | 7, 8 and 24 December 2026 | built |
 | JF1 to JF6 | [The Japanese faces fetched when needed](../architecture/japanese-faces.md) | 12 December 2026 | built |
 | NC1 to NC6 | [A case with no file](../architecture/new-case.md) | each in its row | built |
 | FI1 to FI16 | [Findings](../architecture/review-findings.md) | each in its row | built |
-| PK1 to PK10 | [Review packets](../architecture/review-packets.md) | each in its row | built |
+| PK1 to PK11 | [Review packets](../architecture/review-packets.md) | each in its row | built |
 | PP1 to PP12 | [Proposals](../architecture/review-proposals.md) | each in its row | built |
 | RR1 to RR12 | [Review reports](../architecture/review-reports.md) | each in its row | built |
-| RT1 to RT10 | [The Review tab](../architecture/review-tab.md) | each in its row | built |
+| RT1 to RT11 | [The Review tab](../architecture/review-tab.md) | each in its row | built |
 | SP1 to SP11 | [A node under two parents](../architecture/second-parent.md); replaces the ruling of 25 November 2026 | 1 December 2026 | built |
 | SL1 to SL8 | [Shared leaves](../architecture/shared-leaves.md) | 10 December 2026 | built |
 | WL1 to WL12 | [The browser's link to af-mcp](../architecture/web-link.md) | each in its row | built |
@@ -39,7 +39,7 @@ in progress, or one of which a part waits.
 |---|---|---|---|
 | D1 to D9 | [The diagram and the workspace](../roadmap/milestone-1-diagram.md); D9's menus replaced by MB1 to MB9 | 22 November 2026 | built |
 | P1 to P8 | [The problem list](../roadmap/milestone-1-problems.md) | the page | built |
-| S1 to S10 | [Saving](../roadmap/milestone-2-save.md) | the page | built |
+| S1 to S11 | [Saving](../roadmap/milestone-2-save.md) | the page | built |
 | R1 to R8 | [The recovery copy](../roadmap/milestone-2-recovery.md) | the page | built |
 | M1 to M15 | [Moving an element](../roadmap/milestone-2-move.md) | the page | built |
 | U1 to U7 | [The undeveloped mark, and a repair](../roadmap/milestone-2-mark-and-repair.md) | the page | built |
@@ -59,7 +59,7 @@ in progress, or one of which a part waits.
 | AD1 to AD8 | [What an agent is told](../roadmap/review-and-agents.md) | each in its row | the page |
 | AU1 to AU13 | [A case built by an agent](../roadmap/agent-authoring.md) | each in its row | the page |
 | AC1 to AC6 | [Plugins for each AI tool](../roadmap/agent-clients.md) | 15 December 2026 | the page |
-| CR1 to CR16 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
+| CR1 to CR17 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
 | RP1 to RP14 | [A review in progress](../roadmap/review-progress.md) | 7 December 2026 | the page |
 | RW1 to RW8 | [What needs a fresh look](../roadmap/recommended-review.md) | the page | after 1.0 |
 | WC1 to WC11 | [What a change affects](../roadmap/change-impact.md) | 22 December 2026 | the page |
@@ -73,6 +73,7 @@ in progress, or one of which a part waits.
 | UT1 to UT11 | [The interface's words](../roadmap/ui-text.md) | 6 December 2026 | the page |
 | RS1 to RS13 | [Large cases](../roadmap/responsiveness.md) | 4 December 2026 | the page |
 | IV1 to IV9 | [The interface's views as parts](../roadmap/interface-views.md) | 25 December 2026 | the page |
+| FN1 to FN16 | [Find](../architecture/find.md) | 30 December 2026; FN14 on 31 December | built |
 
 ## GSN and SACM
 
@@ -82,13 +83,14 @@ in progress, or one of which a part waits.
 | ST1 to ST3 | [Statements as GSN asks](../roadmap/gsn-statement-form.md) | 5 December 2026 | the page |
 | PT1 to PT14 | [Multiplicity and choice in a pattern](../roadmap/pattern-multiplicity.md) | 3 December 2026 | built |
 | TP1 to TP21 | [Patterns as files](../roadmap/pattern-templates.md) | the page | built |
+| PU1 to PU8 | [Another version of a pattern a case uses](../roadmap/pattern-updates.md) | proposed | the page |
 | MX1 to MX22 | [Modules and away elements](../roadmap/modular-extension.md) | 3 and 5 December 2026 | built |
 | CA1 to CA15 | [Contracts and the architecture view](../roadmap/modular-contracts.md) | 5 December 2026 | the page |
 | SF1 to SF8 | [Modules in files of their own](../roadmap/modular-files.md) | 5 December 2026 | the page |
 | R1 to R39 | [Reading SACM as GSN](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | E1 to E14 | [What is drawn differently](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | T1 to T4 | [Names and terms in what is drawn](../standards/sacm-gsn-mapping.md) | each in its row | built |
-| V1 to V38 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
+| V1 to V40 | [The registers and the checks](../standards/sacm-gsn-mapping.md) | each in its row | built |
 | W1 to W113 | [Writing GSN as SACM](../standards/sacm-gsn-mapping.md) | each in its row | built |
 
 ## Security

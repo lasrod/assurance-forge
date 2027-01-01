@@ -1,3 +1,4 @@
+import { composing } from './shared/composing';
 import { createRef, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { AgentAskDialog } from './agents/AgentAskDialog';
@@ -17,7 +18,7 @@ import { useAgents } from './agents/useAgents';
 import { clientName } from './agents/agentNames';
 import { noticeTarget, noticeText, waitingNews } from './agents/agentNotice';
 import { agentsButtonState } from './agents/agentsButton';
-import { connectedAgent } from './agents/agents';
+import { connectedAgent, sessionsAsking } from './agents/agents';
 import type { ContractTable } from './core/Core';
 import { ExportPageDialog } from './export/ExportPageDialog';
 import { loadReading } from './export/exportReading';
@@ -38,7 +39,7 @@ import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, inRoom, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -47,14 +48,17 @@ import { ENGLISH_ONLY, nameWrittenIn, type LanguageAction, type LanguageSource }
 import { ModuleDialog, freshModuleName } from './modules/ModuleDialog';
 import { UntaggedDialog } from './languages/UntaggedDialog';
 import { SecondLanguageDialog } from './languages/SecondLanguageDialog';
-import { sideOf, type LanguageSide } from './languages/languageView';
+import { sideOf, switched, type LanguageSide } from './languages/languageView';
 import { useCaseLanguages } from './languages/useCaseLanguages';
 import { useLanguageKey } from './languages/useLanguageKey';
-import { PATTERN_UNREADABLE } from './patterns/patternUse';
+import { PATTERN_UNREAD, PATTERN_UNREADABLE } from './patterns/patternUse';
 import { PatternDialog, patternFileName, patternIdentifier, type PatternAsked } from './patterns/PatternDialog';
 import { ProblemsPanel, problemElementName, problemName, problemNameLanguage, shown } from './panels/ProblemsPanel';
 import { focusDetailsField } from './properties/detailsField';
-import { focusCanvas, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
+import { RefusalWordsContext } from './properties/TextProperty';
+import { samePlace, textsOnWay, unappliedTexts, type FieldPlace } from './properties/keptDraft';
+import { textGone } from './properties/textGone';
+import { focusCanvas, returnToField, secondField, typedField, typeIntoSoon, type TypedField } from './properties/fieldFocus';
 import { wordProblemQuoting } from './i18n/problems';
 import { problemWords } from './panels/problemWords';
 import { CsePanel, acpModule, claimTarget, rowModule, type CseActions } from './panels/CsePanel';
@@ -64,13 +68,15 @@ import { EvidencePanel } from './panels/EvidencePanel';
 import { LinkedFilesDialog, LinkedSaveDialog } from './modules/LinkedFilesDialog';
 import { useLinkedFiles } from './modules/useLinkedFiles';
 import { useCaseExplorer, FILE_ROW } from './modules/useCaseExplorer';
+import { useTurns } from './shell/useTurns';
 import { useSaveGuard } from './shell/useSaveGuard';
 import { NewVersion, RELOAD_CLOSE_MS, ReloadDialog } from './shell/NewVersion';
 import { useSiteUpdate } from './shell/useSiteUpdate';
 import { ImportDialog } from './modules/ImportDialog';
-import { RecoveryDialog } from './shell/RecoveryDialog';
+import { RecoveryDialog, UnreadCopyDialog } from './shell/RecoveryDialog';
+import { keptTimes } from './review/keptTimes';
 import { ReportWaitingDialog } from './review/ReportWaitingDialog';
-import { BesideReviewDialog, LosingDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
+import { BesideReviewDialog, LosingDialog, UnappliedTextDialog, ReplaceReviewDialog, UnsavedDialog } from './shell/UnsavedDialog';
 import { reviewMarkdown } from './review/reviewMarkdown';
 import { findingsCsv, findingsMarkdown } from './review/findingsExport';
 import { reviewName } from './core/reviewFile';
@@ -82,14 +88,14 @@ import {
   type AnchorRect,
   Button,
   Consequence,
-  ChevronDown,
-  ChevronUp,
   ContextMenu,
   DatumRoot,
   HelpTip,
   MenuItem,
   MenuSection,
   MenuSeparator,
+  PanelBottomClose,
+  PanelBottomOpen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -112,7 +118,8 @@ import {
   type WorkspaceLayout,
   type WorkspaceMeasure,
 } from './design';
-import { initialTheme, nameList, translate, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { initialTheme, nameList, translate, translateWith, type Language, type MessageKey, type ThemeChoice } from './i18n/messages';
+import { applyTyped } from './shared/applyTyped';
 import { quoting, slot } from './shared/caseText';
 import type { CentreView, CentreViewActions, ViewWork } from './shared/centreView';
 import {
@@ -121,6 +128,7 @@ import {
   listedPanels,
   keptLayout,
   loadDevelopment,
+  loadHideRecent,
   loadSharedOnce,
   loadLayout,
   panelsSizable,
@@ -128,6 +136,7 @@ import {
   loadProblemFilters,
   panelOn,
   saveDevelopment,
+  saveHideRecent,
   saveSharedOnce,
   saveLayout,
   savePanels,
@@ -144,34 +153,40 @@ import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
 import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
-import { editShortcut, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
+import { editShortcut, findShortcutOf, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
-import { ancestors, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
+import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
 import { UsePatternDialog } from './patterns/UsePatternDialog';
 import { INSTANTIATE_UNREAD, instantiateOffered } from './patterns/instantiate';
 import { PatternsPanel } from './patterns/PatternsPanel';
 import { usePatternLibrary } from './patterns/patternLibrary';
+import type { FurtherPatterns } from './patterns/shipped';
 import type { PackageShown } from './properties/PackageProperties';
 import { report, reportReads } from './testHook';
+import { FindPanel } from './find/FindPanel';
+import { packageOf, panelOf, selectedBy } from './find/results';
+import { useFind } from './find/useFind';
 import { useFreshness } from './shell/checking';
 import { ballsOffered, choiceOffered, choiceRemovalOffered, markOffered } from './patterns/patternEditor';
 import { usePatternUse } from './patterns/usePatternUse';
 import { useCse, useDetails, useEditLanguages, useEvidence, useGlossary, useGuidelines, useProposing, useReview, useTermUses } from './document/reads';
 import { useDocument } from './document/useDocument';
-import type { EditShown } from './document/documentState';
+import type { DocumentState, EditShown } from './document/documentState';
 import { addressOpener } from './shared/openAddress';
 import { openItems } from './shell/openItems';
 import { hrefOf } from './shared/addresses';
 import { drawnName, kindName, saidBeside } from './shared/nodeNames';
 import { FindingDialog } from './review/FindingDialog';
 import { PacketDialog } from './review/PacketDialog';
-import { loadReviewer, saveReviewer } from './review/reviewer';
+import { reviewersOf } from './review/reviewer';
+import { useReviewer } from './review/useReviewer';
 import { reviewModifiedTip } from './shell/saveWords';
 import { proposalSummary } from './review/proposalWords';
-import { acceptedWith } from './review/reviewQueue';
-import { ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
+import { ConfirmAllDialog } from './review/ConfirmAllDialog';
+import { acceptedWith, findingWaits, toConfirm } from './review/reviewQueue';
+import { itemKey, ReviewPanel, type ReviewActions, type ReviewReveal } from './review/ReviewPanel';
 import { RecordedAs, ReviewerNameDialog } from './review/ReviewerDialog';
-import { touching, type TermName } from './review/proposalWords';
+import { acceptedOn, touching, type TermName } from './review/proposalWords';
 import { elementName } from './i18n/problems';
 import { GuidelinesPanel, type GuidelineReveal, type GuidelinesOrder } from './panels/GuidelinesPanel';
 import { AddTermDialog } from './panels/AddTermDialog';
@@ -183,7 +198,7 @@ import { useImport } from './modules/useImport';
 import { ZoomBar } from './diagram/ZoomBar';
 import { useMoving } from './diagram/useMoving';
 import {
-  REMOVE, OPEN_ADDRESS, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
+  REMOVE, OPEN_ADDRESS, SHOW_ACP, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT, CONNECT_CHILD, CITE_EVIDENCE,
   MOVE_TO_MODULE, JOIN_SUPPORT, JOIN_CONTEXT, SELECT_LINE, UNDEVELOPED, NEW_MODULE, NEW_MODULE_INSIDE, ARCHITECTURE_VIEW, WHOLE_CASE, CASE_MODULES,
   RENAME_MODULE, RENAME_CASE, NEW_GLOSSARY, RENAME_GLOSSARY, REMOVE_MODULE, REMOVE_PATTERN, NEW_CONTRACT_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
   MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE, type AddMenu,
@@ -209,6 +224,7 @@ const TERM_DELAY_MS = 300;
 const LINK_DELAY_MS = 600;
 /** Each panel's name, in View ▸ Panels and its dock's name, and inside a sentence. */
 const PANEL_WORDS: Record<PanelId, [MessageKey, MessageKey]> = {
+  find: ['findPanel', 'findInText'],
   caseExplorer: ['caseExplorer', 'caseExplorerInText'],
   argumentNavigator: ['argumentNavigator', 'argumentNavigatorInText'],
   elementProperties: ['elementProperties', 'elementPropertiesInText'],
@@ -242,6 +258,7 @@ export function App({
   start,
   initialLanguage,
   views,
+  patterns,
   progress,
   japaneseProgress,
   facesWait,
@@ -250,6 +267,8 @@ export function App({
   initialLanguage: Language;
   /** The views of the centre (views.ts), the same while the application runs. */
   views: readonly CentreView[];
+  /** Further patterns that ship with the application, the same while it runs. */
+  patterns?: FurtherPatterns;
   progress?: StartProgress;
   /** The Japanese faces fetched after the start (#1124). */
   japaneseProgress?: StartProgress;
@@ -261,6 +280,14 @@ export function App({
   const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
   const input = useRef<HTMLInputElement>(null);
 
+  // View ▸ Hide recent files (#1899). Where the choice could not be kept, it
+  // is said until one is.
+  const [hideRecent, setHideRecent] = useState(loadHideRecent);
+  const [recentChoiceUnsaved, setRecentChoiceUnsaved] = useState(false);
+  const changeHideRecent = (on: boolean) => {
+    setHideRecent(on);
+    setRecentChoiceUnsaved(!saveHideRecent(on));
+  };
   // View ▸ Draw shared elements once (#996): the core lays the diagram out
   // again when it changes.
   const [sharedOnce, setSharedOnceOn] = useState(loadSharedOnce);
@@ -274,6 +301,7 @@ export function App({
   const isPattern = doc.pattern !== null;
   const t: T = useCallback((key, values) => translate(language, key, values, isPattern), [language, isPattern]);
   const { core, state, diagram, outline, descriptions, packages, fileName, recent, reading, asked, history, opened } = doc;
+  const visibleRecent = hideRecent ? [] : recent;
   // A link of Element Properties asks that the canvas take the focus once the
   // package it shows is shown (`focusWhenShown`, #877). Any other diagram
   // asked for since, or another file, takes that back: the diagram arriving
@@ -364,7 +392,7 @@ export function App({
   // the review's own revision, which the problem list carries (FI6).
   // Read again too once every open proposal is made again after a change
   // of the case (RS6).
-  const { value: review, checking: reviewChecking, at: reviewAt } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased);
+  const { value: review, checking: reviewChecking, at: reviewAt, reviews } = useReview(core, diagram, doc.problems?.reviewRevision ?? null, opened, doc.rebased, doc.reviewsNow);
   // Help ▸ About (MB7).
   const [aboutShown, setAboutShown] = useState(false);
   const [whatsNewShown, setWhatsNewShown] = useState(false);
@@ -394,18 +422,12 @@ export function App({
   const detailsBehind = details !== null && behindSelection(details, selected);
   const selectedFindings =
     selectedElement && review ? review.findings.filter((finding) => finding.node.id === selectedElement.id && findingOpen(finding)) : [];
-  // The user's name for reviews (FI5, RT10): set in Edit ▸ Your name for
-  // reviews…, kept per user, and shown where it is recorded.
-  const [reviewer, setReviewerName] = useState(loadReviewer);
-  const [naming, setNaming] = useState(false);
+  // The user's name for reviews (FI5, RT10): shown and set at the top of the
+  // Review tab, and asked for before anything is recorded with none (#1925).
+  const reviewer = useReviewer();
   // The files the case cites by `href` (SF2 of docs/roadmap/modular-files.md).
   const linkedFiles = useLinkedFiles(core, { opened, diagram, fileName, doc });
-  const setReviewer = (name: string) => {
-    setReviewerName(name);
-    saveReviewer(name);
-  };
-  const named = reviewer.trim() === '' ? null : reviewer.trim();
-  const recordedAs = <RecordedAs name={named} t={t} onChange={() => setNaming(true)} />;
+  const recordedAs = <RecordedAs name={reviewer.name} t={t} onChange={reviewer.startNaming} />;
   // View ▸ Development mode (DL18): the review packet is shown only while it
   // is on, and turning it off closes the packet's dialog.
   const [development, setDevelopmentOn] = useState(loadDevelopment);
@@ -425,7 +447,7 @@ export function App({
     return catalogue?.profiles.find((each) => each.id === profile)?.passes.find((each) => each.id === pass)?.displayName ?? pass;
   };
   // Filing and answering findings, and marking a pass (FI8, FI9, PK7).
-  const findings = useFindings({ core, opened, diagram, review, selectedElement, detailsBehind, named, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
+  const findings = useFindings({ core, opened, diagram, review, reviews, history, onTakenBack: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true }), onConfirmedAll: (id) => setReviewReveal({ kind: 'finding', id, inPlace: true, only: true }), selectedElement, detailsBehind, recording: reviewer.recording, passName, nodeName, guidelines, openGuideline, followEdit, language, t, doc });
   const { startFiling, marking, selectedName, filing, packetFor } = findings;
   // False once File ▸ Close is chosen, which leaves `opened` as it was.
   const caseOpen = diagram !== null;
@@ -441,7 +463,7 @@ export function App({
     fileName,
     agents,
     now,
-    named,
+    recording: reviewer.recording,
     nodeName,
     t,
     doc,
@@ -482,9 +504,11 @@ export function App({
     }
     return null;
   };
+  // The item chosen in the Review tab, by its key.
+  const [reviewChosen, setReviewChosen] = useState<string | null>(null);
   // The proposals: the one open, what it changes, and deciding on it (PP3 to PP10, RT9).
   const { value: proposing } = useProposing(core, diagram);
-  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptProposal, acceptChain, rejectProposal, answeredOpen, undoDecision, proposalActions } = useProposals({ core, opened, diagram, history, review, named, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then) => guardSettled(then), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), doc });
+  const { proposalOpen, proposingShown, proposedMarks, deciding, setDeciding, startProposal, closeProposal, saveOnAccept, setSaveOnAccept, savesOnAccept, acceptChain, rejectProposal, answeredOpen, leftOpen, undoDecision, undoCase, proposalActions } = useProposals({ core, opened, diagram, history, review, reviews, recording: reviewer.recording, termName, setSelected, showNode: (id) => showNodeLatest.current(id), guardSettled: (then, accepts) => guardSettled(then, undefined, false, accepts), followEdit, t, proposing, sayAt: (made, node) => setCanvasSaid({ made, node, at: null, package: null }), onReopened: (id) => setReviewReveal({ kind: 'proposal', id, inPlace: true, only: true }), chosen: review?.proposals.find((each) => itemKey('proposal', each.id) === reviewChosen)?.id ?? null, doc });
   const reviewActions: ReviewActions = {
     ...findings.findingActions,
     propose: proposalOpen ? null : (finding) => startProposal(finding?.id ?? null, finding?.node.id ?? null),
@@ -502,7 +526,9 @@ export function App({
     showPanel('review');
   };
   // As the tab's list shows them at first: open, their node there.
-  const openFindings = review?.findings.filter((finding) => findingOpen(finding) && finding.state.state !== 'orphaned').length ?? 0;
+  const openFindings = review?.findings.filter((finding) => findingWaits(finding)).length ?? 0;
+  // Those an agent said no longer apply, for the user to confirm (#1929), named apart in the tab.
+  const confirming = review?.findings.filter(toConfirm).length ?? 0;
   // What waits on the user in the review: open findings and undecided proposals.
   const waiting = openFindings + (review?.proposals.filter((proposal) => proposal.status.status === 'open').length ?? 0);
   // The notice's View: what it names, chosen and shown in the Review tab. A
@@ -595,7 +621,7 @@ export function App({
   const { value: evidence, checking: evidenceChecking } = useEvidence(core, diagram, evidenceOn);
   // The pattern library (TP9), read while its tab shows: after useDocument,
   // whose language reaches the core first.
-  const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language);
+  const library = usePatternLibrary(core, viewShown(measure, 'patterns'), language, patterns);
   const { refresh: refreshLibrary } = library;
   // Listed again when a library file is gone, and after a save, which may
   // have written a pattern of a folder: Use pattern… then builds from the
@@ -669,12 +695,12 @@ export function App({
     row: details?.type === 'element' ? (evidence?.rows.find((row) => row.id === details.element.id) ?? null) : null,
     rows: evidence?.rows ?? [],
     revision: evidence?.revision ?? null,
-    onLocation: (id, resource, text, shared, language) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language),
+    onLocation: (id, resource, text, shared, language, onMade) => doc.setLocation(id, resource, t('evidence'), text, followEdit, shared, language, onMade),
     onArtifact: (id, artifact, field, text, shared, language, onMade) => doc.setArtifact(id, artifact, t('evidence'), field, text, followEdit, shared, language, onMade),
     onCite: (id) => void openCite(id),
     onShowEvidence: (id) => showCiterLatest.current(id),
     onStopCiting: (id, element, said) => doc.stopCiting(id, element, followEdit, said),
-    onCovers: (id, artifact, key, version, said) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said),
+    onCovers: (id, artifact, key, version, said, onMade) => doc.setCovers(id, artifact, { key, name: null, language: null, version }, followEdit, said, onMade),
     onAddCovered: (id, artifact) => void openAddCovered(id, artifact),
   };
   // Which panels are on, each the user's choice from View ▸ Panels, kept as
@@ -737,6 +763,8 @@ export function App({
   const [linkPointed, setLinkPointed] = useState<LinkPointed | null>(null);
   // The problem mark under the pointer, and a problem a mark asked the panel to choose (PL5).
   const [problemPointed, setProblemPointed] = useState<ProblemPointed | null>(null);
+  // What is chosen in each, for Find: whether what a result opened still is.
+  const [problemChosen, setProblemChosen] = useState<number | null>(null);
   const [problemReveal, setProblemReveal] = useState<{ revision: number; row: number } | null>(null);
   const forgetProblemReveal = useCallback(() => setProblemReveal(null), []);
   const termClicked = useRef<string | null>(null);
@@ -744,7 +772,7 @@ export function App({
   const modified = diagram !== null && (history?.modified ?? false);
 
   // Edit ▸ Undo and Redo, with the view following each.
-  const { undo: undoWith, redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
+  const { redo: redoWith, addChoices, add, removal, remove: removeWith, setText: setTextWith } = doc;
   const { awayChoices, addAway: addAwayWith, addModuleReference: addReferenceWith } = doc;
   const { moveRefused, setUndeveloped: setUndevelopedWith, setUninstantiated: setUninstantiatedWith, setPublic: setPublicWith, clearAwayText: clearAwayTextWith, repair: repairWith, renumber: renumberWith } = doc;
   const { setSupportedByContract: setSupportedByContractWith } = doc;
@@ -812,16 +840,17 @@ export function App({
   /**
    * The public mark of a node set or cleared (W67, MX16); the view keeps the
    * node in place. `module`, the module it narrows or shares again; `cited`,
-   * the away elements a narrowing reports, named; `atControl`, a popup at
+   * the away elements a narrowing reports, and `references`, the module
+   * references it gives other goals, named; `atControl`, a popup at
    * the control says what it changed.
    */
   const setPublic = useCallback(
-    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto): Promise<MarkOutcome> => {
+    async (id: string, isPublic: boolean, revision: number, identifier: string, about: NodeKind | null, module?: string, cited?: string, atControl = false, into?: PublicInto, references?: string): Promise<MarkOutcome> => {
       let made: number | null = null;
       const outcome = await setPublicWith(id, isPublic, revision, identifier, about, followEdit, module, cited, (at) => {
         made = at;
         if (atControl) setPropertiesSaid({ made: at, id });
-      }, into);
+      }, into, references);
       return { outcome, revision: made };
     },
     [setPublicWith, followEdit],
@@ -854,7 +883,7 @@ export function App({
   };
   /** A text of an element changed in Element Properties; the view keeps the element in place. */
   const setText = useCallback(
-    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string) => boolean) =>
+    (id: string, field: TextField, text: string, about: NodeKind | null, marks?: string, language?: string, onMade?: (revision: number) => void, onRefused?: (code: string | null) => boolean) =>
       setTextWith(id, field, text, about, followEdit, marks, language, onMade, onRefused),
     [setTextWith, followEdit],
   );
@@ -882,42 +911,63 @@ export function App({
   const { furtherDescription: furtherDescriptionWith } = doc;
   const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
     () => ({
-      add: (id, about, text, language, place, made) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit),
-      set: (id, about, key, place, text, language, made) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit),
+      add: (id, about, text, language, place, made, onMade) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit, onMade),
+      set: (id, about, key, place, text, language, made, onMade) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit, onMade),
       remove: (id, about, key, place) => furtherDescriptionWith(id, { kind: 'remove', key, place }, about, followEdit),
     }),
     [furtherDescriptionWith, followEdit],
   );
-  const undo = useCallback(() => undoWith(followEdit), [undoWith, followEdit]);
+  // The case's last change; an accept's proposals are undecided again with it (#1949).
+  const undoCaseLatest = useRef(undoCase);
+  undoCaseLatest.current = undoCase;
+  const undo = useCallback((asked: number) => undoCaseLatest.current(asked), []);
   // Edit ▸ Undo and Ctrl+Z: straight after Accept, or Reject, and open next,
   // the decision rather than a change of the proposal it opened (RT9).
   const undoDecisionLatest = useRef(undoDecision);
   undoDecisionLatest.current = undoDecision;
+  // Or the last decision on a finding (#1929), where the case was not edited
+  // since. Each press waits for the one before: which change is the last is
+  // known once that is answered, and a redo pressed after goes after.
+  const takeBackLatest = useRef(findings.takeBack);
+  takeBackLatest.current = findings.takeBack;
+  const { say, editsDrawn, underWay, done, settledRevision } = doc;
+  const { settledHistory: settledForUndo } = doc;
+  const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
+  // What was done after the press is never what it takes back: where it is
+  // the last, nothing is undone, and that is said.
   const undoAsAsked = useCallback(() => {
-    void undoDecisionLatest.current().then((done) => {
-      if (!done) undo();
+    const pressed = done();
+    inTurn(async () => {
+      const at = done() === pressed ? await settledRevision() : null;
+      if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
+      if ((await takeBackLatest.current(undefined, () => done() === pressed)) || (await undoDecisionLatest.current())) return;
+      if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+      else await undo(at);
     });
-  }, [undo]);
+  }, [inTurn, undo, done, say, editsDrawn, settledRevision]);
+  const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
   // pressed twice), so it never takes back another.
   const undoAsked = useRef(false);
-  const { settledHistory: settledForUndo } = doc;
   const undoOf = useCallback(
     async (revision: number) => {
       if (undoAsked.current) return;
       undoAsked.current = true;
       try {
         const past = await settledForUndo();
-        if (past?.canUndo && past.revision === revision) undo();
+        if (past?.canUndo && past.revision === revision) await undo(revision);
       } finally {
         undoAsked.current = false;
       }
     },
     [settledForUndo, undo],
   );
-  const redo = useCallback(() => redoWith(followEdit), [redoWith, followEdit]);
+  const redo = useCallback(() => {
+    if (undoesInTurn()) inTurn(() => redoWith(followEdit));
+    else redoWith(followEdit);
+  }, [inTurn, undoesInTurn, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -1013,6 +1063,10 @@ export function App({
       current = false;
     };
   }, [tableShown, shownPackage, contractTableOf, diagram?.revision, language, editLanguages?.reads]);
+  // Also of a view a copy hides: agents read the file that is open, not the copy.
+  const agentsRead = views
+    .filter((each) => each.offered({ pattern: isPattern, copy: false }))
+    .reduce((read, each) => (each.agentsRead ? translateWith(each.agentsRead, language, 'agentsRead', { case: read }) : read), fileName ?? '');
   const viewsOffered = diagram === null ? [] : views.filter((each) => each.offered({ pattern: isPattern, copy: shownCopy !== null }));
   const centreShown = (centre?.of === opened && viewsOffered.find((each) => each.id === centre.view)?.id) || null;
   /** A view by its id, or the diagram. */
@@ -1020,7 +1074,7 @@ export function App({
   // The element a view selects while it stays: until it is the one selected,
   // no change on the way there leaves the view. Another choice made
   // meanwhile, or another file, ends the wait for it.
-  const viewSelects = useRef<{ id: string; of: typeof opened } | null>(null);
+  const viewSelects = useRef<{ id: string | null; of: typeof opened } | null>(null);
   useEffect(() => {
     const asked = viewSelects.current;
     const coming = asked !== null && wanted.current?.view === true && wanted.current.id === asked.id;
@@ -1191,6 +1245,21 @@ export function App({
   const openLineMenu = useCallback(
     (edge: DiagramEdge, at: { x: number; y: number }, source: ContextMenuSource) => {
       const request = ++menuRequest.current;
+      // In a read-only view a line can still show its ACPs. Never ask
+      // for, or offer, an edit of that line.
+      if (readOnlyView) {
+        if (!diagram || !edge.acps.length) {
+          if (elementOpenRef.current) elementNothing(null);
+          return;
+        }
+        setSelected(edgeKey(edge));
+        setAddMenu({
+          revision: diagram.revision, parent: null, about: null, at, source, choices: [], reviewOnly: true,
+          line: { relationship: edge.relationship, from: edge.from, to: edge.to },
+          acpsOn: edge.acps.map((acp) => ({ claim: acp.claim, label: acp.label.text, argument: null })),
+        });
+        return;
+      }
       // While a move is chosen the selection stays the node moved, and the
       // menu holds the move: Move here, where the line takes it, and Cancel.
       // Only a challenge goes onto a line: for another node, nothing opens.
@@ -1235,8 +1304,15 @@ export function App({
         const acpsOn = edge.acps.map((acp, index) => {
           const removed = acpRemovals[index];
           const argument = removed && removed.revision === answer.revision && removed.refusal === null ? removed.argument : null;
-          // A tied argument stays: only the ACP is offered.
-          return { claim: acp.claim, label: acp.label.text, argument: argument && argument.refusal === null ? argument.nodes.length : null };
+          // A tied argument stays: only the ACP is offered, and where a
+          // reasoning the diagram does not show ties it, the menu says so.
+          const held = argument?.held?.holding === 'reasoning' ? argument.held : null;
+          return {
+            claim: acp.claim,
+            label: acp.label.text,
+            argument: argument && argument.refusal === null ? argument.nodes.length : null,
+            stays: held,
+          };
         });
         // Nothing may go on it, and nothing to remove: no menu opens, and the
         // status says why. A line that may be removed offers that alone.
@@ -1268,7 +1344,7 @@ export function App({
         });
       });
     },
-    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, setSelected, moving, moveRefused, isPattern, core, elementNothing],
+    [challengeChoices, acpChoices, defeatChoice, multiplicityChoices, diagram, readOnlyView, setSelected, moving, moveRefused, isPattern, core, elementNothing],
   );
 
   // An away element being chosen: a module, then an element of it (W60).
@@ -1296,7 +1372,7 @@ export function App({
       void removal(id).then((answer) => {
         if (!answer) return;
         const more =
-          answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0;
+          answer.nodes.length > 1 || answer.acps.length > 0 || answer.publications.length > 0 || answer.sharedAgain.length > 0 || answer.described.length > 0 || answer.references.length > 0;
         const where = drawnAt(id) ?? at;
         const shownIn = diagram?.package ?? null;
         // Removed from the canvas's row under `under` (a second parent's
@@ -1318,7 +1394,9 @@ export function App({
   const askRemoveAcp = useCallback(
     (relationship: string, claim: string, anchor: string, withArgument: boolean, asked: number | null = null) => {
       void acpRemoval(relationship, claim, asked).then((answer) => {
-        if (answer) removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit);
+        if (!answer) return;
+        const changed = answer.references.length > 0 && !(withArgument && answer.argument !== null);
+        removeAcpWith(relationship, claim, answer, withArgument, anchor, followEdit, changed ? (made) => setCanvasSaid({ made, node: anchor, at: null, package: null }) : undefined);
       });
     },
     [acpRemoval, removeAcpWith, followEdit],
@@ -1351,7 +1429,7 @@ export function App({
           answer,
           named,
           shown,
-          answer.acps.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
+          answer.acps.length > 0 || answer.references.length > 0 ? (made) => setCanvasSaid({ made, node: null, at: where, package: shownIn }) : undefined,
         );
       });
     },
@@ -1474,8 +1552,13 @@ export function App({
     return () => cancelAnimationFrame(frame);
   }, [details, detailsAsked]);
   // Use pattern… (W80, W81), Instantiate…, and the Patterns panel's (TP9).
-  const { useAsk, setUseAsk, patternInput, patternRefusal, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then) => guard(then), t, doc });
+  const { useAsk, setUseAsk, patternInput, patternRefusal, patternRequest, readPattern, patternUnreadable, startUsePattern, startInstantiate, previewPattern, patternOffered, whyNotUse, useFromLibrary, openFromLibrary } = usePatternUse({ core, opened, diagram, outline, caseOpen, isPattern, selected, proposalOpen, shownPackage, shownContract, readOnlyView, editReadOnly, library, guard: (then, read) => guardSettled(then, read), t, doc });
   const { applyPattern } = doc;
+  // The register can still be showing the previous revision or case
+  // language while a new answer is on its way. Its old locations must
+  // never be offered as actions in a node's menu (CS5).
+  const menuEvidence = evidence && evidence.revision === diagram?.revision && evidence.language === editLanguages?.reads ? evidence : null;
+
   // A file open read-only (GF-1) and a pattern's copy (TP14) are read, not
   // changed: a node's menu opens what its text holds (#1038, CS5), and in a
   // read-only file asks an agent to review or challenge it, where one can
@@ -1488,7 +1571,7 @@ export function App({
       return false;
     }
     const askable = agentsReach && fileReadOnly !== null && shownCopy === null && node.kind !== 'neutral' && node.kind !== 'choice';
-    const opens = openItems(node, evidence?.rows.find((row) => row.id === parent), hrefOf, t);
+    const opens = openItems(node, menuEvidence?.rows.find((row) => row.id === parent), hrefOf, t);
     if (!askable && rowLine === null && opens.items.length === 0 && opens.none === null) {
       elementNothing(null);
       return false;
@@ -1507,7 +1590,8 @@ export function App({
     const point = menu.at ? { x: menu.at.x, y: menu.at.y, width: 0, height: 0 } : null;
     // Opened inside the choice, as a click opens a link (CS5).
     if (id.startsWith(OPEN_ADDRESS)) {
-      opener.open(id.slice(OPEN_ADDRESS.length));
+      const href = id.slice(OPEN_ADDRESS.length);
+      if (menuOpen?.items.some((item) => item.href === href)) opener.open(href);
       return;
     }
     // New Module… on the empty canvas (#1453): beside the module shown, or
@@ -1594,7 +1678,10 @@ export function App({
       const claim = id.slice(LINK_ACP.length);
       const goal = menu.acps.goals.find((each) => each.claim === claim);
       const { relationship, ...ends } = menu.line;
-      if (goal) linkAcpWith(relationship, ends, claim, goal.label, menu.revision, followEdit);
+      if (goal) {
+        const { label, references } = goal;
+        linkAcpWith(relationship, ends, claim, { label, references }, menu.revision, followEdit, references.length > 0 ? (made) => setCanvasSaid({ made, node: ends.from, at: null, package: null }) : undefined);
+      }
       return;
     }
     if (id === REMOVE_LINE) {
@@ -1616,6 +1703,12 @@ export function App({
       }
       const { relationship, ...ends } = menu.line;
       void setMultiplicityWith(relationship, ends, kind, offered, followEdit);
+      return;
+    }
+    if (id.startsWith(SHOW_ACP)) {
+      const line = menu.line && diagram && findEdge(diagram.diagram, edgeKey(menu.line));
+      const acp = line?.acps.find((item) => item.claim === id.slice(SHOW_ACP.length));
+      if (acp) openAcp(acp);
       return;
     }
     if (id.startsWith(REMOVE_ACP_ARGUMENT)) {
@@ -1715,6 +1808,7 @@ export function App({
       if (!node || !mark || mark.refusal !== null) return;
       const module = (mark.isPublic ? mark.widening : mark.narrowing?.module) ?? undefined;
       const cited = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.affected, t) : '';
+      const references = !mark.isPublic && mark.narrowing ? citerNames(mark.narrowing.references, t) : '';
       // Where its module is held in others (W107): set in its own, or
       // cleared from the innermost that publishes it, so in every one.
       const modules = mark.publicIn;
@@ -1723,7 +1817,7 @@ export function App({
       const said = into ? promotionSaid(into.promotion) : module !== undefined;
       // Said over the module it was made in only.
       const shownIn = diagram?.package ?? null;
-      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into).then(({ outcome, revision }) => {
+      void setPublic(node, !mark.isPublic, menu.revision, mark.identifier, menu.about, module, cited || undefined, false, into, references || undefined).then(({ outcome, revision }) => {
         if (said && outcome === 'applied' && revision !== null) setCanvasSaid({ made: revision, node, at: point, package: shownIn });
       });
       return;
@@ -1751,11 +1845,13 @@ export function App({
   );
 
   const onDrop = (event: DragEvent) => {
-    event.preventDefault();
-    // A file dropped on the Linked files dialog is for its rows, never the case.
-    if (linkedFiles.shown) return;
     const file = event.dataTransfer.files[0];
-    if (file) guard(() => doc.openFile(file));
+    if (!file) return;
+    event.preventDefault();
+    // Events from a dialog in a portal bubble to the frame too. Only the
+    // Linked files rows take drops there, and they handle them themselves.
+    if (linkedFiles.shown || document.querySelector('[role="dialog"], [role="alertdialog"], dialog[open]')) return;
+    guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
   };
 
   const onMeasure = useCallback((next: WorkspaceMeasure) => {
@@ -1882,9 +1978,10 @@ export function App({
     openRow && openRow.description
       ? {
           package: openRow,
-          revision: history?.revision ?? null,
+          // The packages come with the diagram: the history may be of an edit not drawn yet (#1744).
+          revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
-          onDescription: (text, language) => doc.setPackageDescription(openRow.id, text, language, followEdit),
+          onDescription: (text, language, onMade) => doc.setPackageDescription(openRow.id, text, language, followEdit, onMade),
           onRename: () =>
             setModuleAsk(
               openRow.theCase
@@ -2163,6 +2260,117 @@ export function App({
     }));
     return { ...dock, views: named, name: nameList(language, words(0)), nameInText: nameList(language, words(1)) };
   };
+  const moduleLanguage = useCallback((id: string) => packages.find((item) => item.id === id)?.nameLanguage ?? null, [packages]);
+  // Find (#1918): its panel, its keys and the way back from a result.
+  const find = useFind({
+    core,
+    opened,
+    diagram,
+    reads: editLanguages?.reads ?? 'en',
+    language,
+    problems: doc.problems,
+    reviewRevision: review?.revision ?? null,
+    front: () => {
+      const shown = (['problems', 'glossary', 'evidence', 'guidelines', 'review', 'patterns', 'cse'] as const).find((id) => {
+        const panel = document.querySelector<HTMLElement>(`[${PANEL_OF}="${id}"]`);
+        // The panel's own element has no box.
+        return [...(panel?.querySelectorAll('*') ?? [])].some((each) => each.getClientRects().length > 0);
+      });
+      return shown ?? null;
+    },
+    here: { centre: centreShown, package: shownPackage, architecture: shownArchitecture, viewport, room: centreSize, selected, dockOpen: layout.open.bottom },
+    show: (hit) => {
+      const element = selectedBy(hit);
+      // An element a problem or a finding names and no diagram draws is not looked for.
+      if (element !== undefined) {
+        showView(DIAGRAM);
+        setContractForm('diagram');
+        const pkg = packageOf(hit);
+        if (element !== null) void showIn(element, pkg);
+        else {
+          setSelected(null);
+          void showPackage(pkg);
+        }
+      }
+      if (hit.kind === 'term') openTerm(hit.id, { focus: false });
+      if (hit.kind === 'finding' || hit.kind === 'proposal') {
+        setReviewReveal({ kind: hit.kind, id: hit.id, only: true });
+        showPanel('review');
+      }
+      if (hit.kind === 'problem' && doc.problems) {
+        setProblemReveal({ revision: doc.problems.revision, row: Number(hit.id) });
+        showPanel('problems');
+      }
+    },
+    showCited: (hit) => {
+      // The Evidence tab has the Solutions; what any other element cites is among its properties.
+      const panel = hit.kind === 'solution' && hit.pattern === null ? 'evidence' : 'elementProperties';
+      showPanel(panel);
+      return panel;
+    },
+    isShown: (hit) => {
+      const panel = panelOf(hit.kind);
+      // Narrow, a panel lies over this one, in no dock.
+      if (panel && measure?.tier !== 'narrow' && !layout.open.bottom) return false;
+      if (hit.kind === 'term') return glossarySelected === hit.id;
+      if (hit.kind === 'finding' || hit.kind === 'proposal') return reviewChosen === itemKey(hit.kind, hit.id);
+      if (hit.kind === 'problem') return problemChosen === Number(hit.id);
+      if (hit.kind === 'caseModule' || hit.kind === 'patternPackage') return shownPackage === hit.id;
+      return selected === selectedBy(hit);
+    },
+    focusPanel: (panel) => {
+      const isSeen = (each: HTMLElement) => each.getClientRects().length > 0;
+      const all = (what: string) => [...document.querySelectorAll<HTMLElement>(`[${PANEL_OF}="${panel}"] ${what}`)];
+      // With the list and its detail one at a time, the detail's heading or the way back to the list.
+      const to =
+        all('[aria-selected="true"]:not([role="tab"])').find(isSeen) ?? all('h3[tabindex="-1"]').find(isSeen) ?? all('.af-glossary-back').find(isSeen) ?? all('button:not(:disabled)').find(isSeen);
+      if (!to) return false;
+      to.focus();
+      return true;
+    },
+    showDiagram: (pkg, architecture) => {
+      wanted.current = null;
+      return architecture ? showArchitecture(pkg) : showPackage(pkg);
+    },
+    restore: (place) => {
+      if (place.centre !== null && place.selected !== selected) viewSelects.current = { id: place.selected, of: opened };
+      setSelected(place.selected);
+      // As it is in the room there is now: a dock closed below gives the rest back as the room grows.
+      if (place.viewport) moveView(inRoom(place.viewport, place.room, centreSize));
+      showView(place.centre ?? DIAGRAM);
+      if (place.dockOpen && place.front !== null) workspace.current?.showView(place.front);
+      if (!place.dockOpen) setLayout((now) => (now.open.bottom ? { ...now, open: { ...now.open, bottom: false } } : now));
+    },
+    isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
+    nameOf: (id) => outline.find((row) => row.id === id)?.identifier ?? null,
+    moduleName: (id) => packages.find((item) => item.id === id)?.name ?? null,
+    showPanel: () => showPanel('find'),
+    focusCanvas,
+    t,
+  });
+  const findNow = useRef(find);
+  findNow.current = find;
+  // What was found is marked on the diagram (FN14) while the panel that lists it is
+  // seen; in a narrow window, where the diagram takes its place, until the search is emptied.
+  const foundMarks = viewShown(measure, 'find') || measure?.tier === 'narrow' ? find.marks : null;
+  const saysFound = useCallback(
+    (name: string, id: string) => {
+      const as = foundMarks?.whole.has(id) ? 'canvasFound' : foundMarks?.part.has(id) ? 'canvasFoundPart' : null;
+      return as === null ? name : `${name}${t('outlineSeparator')}${t(as)}`;
+    },
+    [foundMarks, t],
+  );
+  const nameOfFoundRow = useCallback((row: OutlineRow) => saysFound(nameOfRow(row), row.id), [saysFound, nameOfRow]);
+  const nameOfFoundNode = useCallback((node: DiagramNode) => saysFound(nameOfNode(node), node.id), [saysFound, nameOfNode]);
+  const nameOfFoundLine = useCallback(
+    (edge: DiagramEdge, row: OutlineRow | null) =>
+      // An ACP found by its own description is said by its label: its line was not found.
+      edge.acps.reduce((name, acp) => {
+        const as = foundMarks?.whole.has(acp.claim) ? 'canvasFoundAcp' : foundMarks?.part.has(acp.claim) ? 'canvasFoundAcpPart' : null;
+        return as === null ? name : `${name}${t('outlineSeparator')}${t(as, { label: acp.label.text })}`;
+      }, saysFound(nameOfLine(edge, row), edge.relationship)),
+    [foundMarks, saysFound, nameOfLine, t],
+  );
   // The dock's tab and rail carry the count (P7).
   // The tab counts what needs fixing, as the status bar does: errors and
   // warnings. Information, guideline candidates among it, is counted in the panel.
@@ -2194,18 +2402,13 @@ export function App({
     }
     return marks;
   }, [listed, diagram, markable, problemFilters]);
-  /**
-   * The errors and warnings the filters hide that would mark a node of the
-   * diagram shown, of the revision the marks are of: how many, and whether
-   * an error is among them.
-   */
-  const hiddenMarks = useMemo(() => {
+  // PL9 counts the same list as the Problems panel, including warnings
+  // on a glossary entry or a node outside the diagram shown.
+  const hiddenProblems = useMemo(() => {
     if (!listed || !diagram || listed.revision !== diagram.revision) return { count: 0, error: false };
-    const hidden = listed.problems.filter(
-      (problem) => problem.severity !== 'info' && !shown(problem, problemFilters) && problem.elements.some((element) => markable.has(element.id)),
-    );
+    const hidden = listed.problems.filter((problem) => problem.severity !== 'info' && !shown(problem, problemFilters));
     return { count: hidden.length, error: hidden.some((problem) => problem.severity === 'error') };
-  }, [listed, diagram, markable, problemFilters]);
+  }, [listed, diagram, problemFilters]);
   /** The errors and warnings the filters show that name `node`, in list order, each with its place in the list. */
   const problemsOf = (node: string) =>
     (listed?.problems ?? [])
@@ -2275,8 +2478,100 @@ export function App({
   // which stacked views are hidden. The page keeps it between visits.
   useEffect(() => saveLayout(layout), [layout]);
 
+  // Each element and line whose texts were shown, and what was selected for it.
+  const textsShown = useRef(new Map<string, string>());
+  useEffect(() => textsShown.current.clear(), [opened]);
+  useEffect(() => {
+    if (details?.type === 'element') textsShown.current.set(details.element.id, details.element.id);
+    if (details?.type === 'relationship') textsShown.current.set(details.relationship.id, edgeKey({ ...details.edge, relationship: details.relationship.id }));
+  }, [details]);
+  // The texts not applied that the case has no more, as the core said of it
+  // at `revision`; one it does not say so of is there. Of the file opened:
+  // a core started anew counts its revisions from the first again.
+  const goneAt = useRef<{ opened: number; revision: number; texts: FieldPlace[] } | null>(null);
+  const caseRevision = diagram?.revision ?? null;
+  const foundGone = useCallback(
+    (texts: FieldPlace[], revision: number) => {
+      const known = goneAt.current;
+      goneAt.current = { opened, revision, texts: known?.opened === opened && known.revision === revision ? [...known.texts, ...texts] : texts };
+    },
+    [opened],
+  );
+  useEffect(() => {
+    if (!core || caseRevision === null || proposalOpen) return;
+    const places = unappliedTexts().flatMap(({ place }) => (place ? [place] : []));
+    let current = true;
+    void Promise.all(places.map(async (place) => ((await textGone(core, place).catch(() => false)) ? place : null))).then((gone) => {
+      if (current) foundGone(gone.filter((place) => place !== null), caseRevision);
+    });
+    return () => {
+      current = false;
+    };
+  }, [core, foundGone, caseRevision, proposalOpen]);
+  /**
+   * Whether the text of `place` is known to be gone from the case at the
+   * core's `revision`: then there is no text to lose (S11). Not known, as
+   * before an Undo is drawn, or in a proposal, it is not gone.
+   */
+  const gone = (place: FieldPlace, revision: number | null) => {
+    const known = goneAt.current;
+    if (proposalOpen || revision === null || caseRevision !== revision) return false;
+    return known?.opened === opened && known.revision === revision && known.texts.some((each) => samePlace(each, place));
+  };
+  const unappliedKept = (revision: number | null) => (diagram === null ? [] : unappliedTexts().filter((each) => each.field !== null || each.place === null || !gone(each.place, revision)));
+  /** Shows what the fields of `place` are of, where it is now. */
+  const showFieldsOf = ({ whose, id }: FieldPlace) => {
+    if (id.startsWith('pattern-')) return showPanel('patternProperties');
+    if (id.startsWith('glossary-')) return openTerm(whose, { focus: false });
+    showPanel('elementProperties');
+    const pkg = packages.find((each) => each.id === whose);
+    if (pkg) {
+      setSelected(null);
+      if (openRow?.id !== whose) void showPackage(pkg.theCase ? null : whose);
+      return;
+    }
+    const at = textsShown.current.get(whose) ?? whose;
+    const drawn = diagram !== null && !shownArchitecture && (boundsOf(diagram.diagram, at) !== null || findEdge(diagram.diagram, at) !== null);
+    if (drawn) {
+      if (selected !== at) selectAndShow(at);
+      return;
+    }
+    // In its module's diagram, else the whole case's.
+    const here = doc.sameFile();
+    void (core ? core.element(whose).catch(() => null) : Promise.resolve(null)).then(async (element) => {
+      const module = element?.package && moduleNames?.has(element.package) ? element.package : null;
+      if (await here()) void showInRef.current(at, module);
+    });
+  };
+  const backToUnapplied = () => {
+    const text = unappliedKept(diagram?.revision ?? null)[0];
+    if (!text) return;
+    const { place } = text;
+    if (place) showFieldsOf(place);
+    // Its own language, where the field said which it writes; else the other one is tried where it is not in the one shown.
+    const two = editLanguages !== null && switched(editLanguages);
+    const side = two && place?.language !== undefined ? sideOf(place.language, editLanguages) : null;
+    if (side !== null && side !== languageView.on) languageView.choose(side);
+    const other = languageView.on === 'english' ? 'second' : 'english';
+    returnToField(text, two && side === null ? () => languageView.choose(other) : null, () => {
+      if (!place) {
+        text.pass?.();
+        doc.say({ kind: 'unappliedGone' });
+        return;
+      }
+      // Not found in time is not gone: the case says which, unless it too is slow to.
+      const here = doc.sameFile();
+      const late = new Promise<false>((resolve) => setTimeout(() => resolve(false), 1000));
+      void Promise.race([core && !proposalOpen ? textGone(core, place).catch(() => false) : false, late]).then(async (isGone) => {
+        if (!(await here())) return;
+        if (isGone && caseRevision !== null) foundGone([place], caseRevision);
+        doc.say({ kind: isGone ? 'unappliedGone' : 'unappliedNotShown' });
+      });
+    });
+  };
+  const refusalWords = useMemo(() => ({ reason: (code: string, about: NodeKind | null) => refusalText(code, about, t), error: t('severityError'), notApplied: t('textNotApplied'), notAnswered: t('textNotAnswered') }), [t]);
   // What asks before changes not saved are lost (S8), and File ▸ Save.
-  const { guardSettled, guard, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, doc });
+  const { guardSettled, guardClosing, saveWith, linkedGate, save, saveAs, reviewModified, findingsNow, unsaved, setUnsaved, unapplied, setUnapplied, unsavedView, setUnsavedView, findingsHeld, proposalsHeld, marksHeld, decisionsHeld, suggestionsHeld, losing, setLosing, answerLosing, linkedSave, setLinkedSave, linkedSaveAsked, saveKeepsReview } = useSaveGuard({ core, opened, diagram, history, review, modified, linked: linkedFiles.files, fileReadOnly, works, unappliedTexts: (revision) => unappliedKept(revision).length, textsOnWay, doc });
   // A new build on the site (#1568): Reload asks as Close does, and closes
   // the case first, so the browser asks nothing more and no copy to recover
   // is left of what the user chose not to save. A save in the browser is a
@@ -2293,7 +2588,7 @@ export function App({
   const worksLeft = useRef(works);
   worksLeft.current = works;
   const reloadPage = () =>
-    guardSettled((asked) => {
+    guardClosing((asked) => {
       const go = () => {
         const late = new Promise((resolve) => setTimeout(resolve, RELOAD_CLOSE_MS));
         void Promise.race([doc.closeFile().catch(() => undefined), late]).then(() => setReloading(true));
@@ -2307,7 +2602,7 @@ export function App({
         }, () => setReloadAsk(true));
     });
   // File ▸ Import GSN Metamodel File… (GF-2, GM5).
-  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard, linkedGate, doc });
+  const { importAsk, setImportAsk, importFocusDiagram, runImport, startImport } = useImport({ core, fileName, guard: guardSettled, linkedGate, doc });
 
   // The desktop window's close, which the shell holds for the page (P4): asked
   // from the history read after the calls on their way, so an edit queued or
@@ -2319,7 +2614,7 @@ export function App({
     let stop: (() => void) | null = null;
     let wanted = true;
     void closing
-      .listen(() => guardSettled(() => void closing.quit()))
+      .listen(() => guardClosing(() => void closing.quit()))
       .then((unlisten) => {
         if (wanted) stop = unlisten;
         else unlisten();
@@ -2328,17 +2623,7 @@ export function App({
       wanted = false;
       stop?.();
     };
-  }, [core, guardSettled]);
-  // The browser asks itself, in words of its own, before the page goes.
-  useEffect(() => {
-    if ((!modified && !reviewModified && works.length === 0) || core?.closeGuard) return;
-    const onLeave = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onLeave);
-    return () => window.removeEventListener('beforeunload', onLeave);
-  }, [modified, reviewModified, works, core]);
+  }, [core, guardClosing]);
 
   // File ▸ Save Review, Save Review As… and Open Review… (RR6, RR7). A
   // review with changes not saved is asked about before another replaces it.
@@ -2389,7 +2674,7 @@ export function App({
   const [besideLeft, setBesideLeft] = useState<{ name: string; of: typeof opened } | null>(null);
   useEffect(() => {
     const look = core?.reviewBeside;
-    if (!core || !look || diagram === null || doc.recovery !== null || besideAsked.current === opened || fileName === null) return;
+    if (!core || !look || diagram === null || doc.recovery !== null || doc.unreadCopy !== null || doc.copiesSought || besideAsked.current === opened || fileName === null) return;
     besideAsked.current = opened;
     const name = reviewName(fileName, 'json');
     void Promise.all([core.review(), look.exists()]).then(([now, exists]) => {
@@ -2399,7 +2684,7 @@ export function App({
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
       setBeside(name);
     });
-  }, [core, diagram, doc.recovery, opened, fileName]);
+  }, [core, diagram, doc.recovery, doc.unreadCopy, doc.copiesSought, opened, fileName]);
   // Said no longer once a review is opened, by whichever way; still when one is refused.
   useEffect(() => {
     if (state.kind === 'reviewOpened') setBesideLeft(null);
@@ -2462,10 +2747,15 @@ export function App({
   // The desktop's own open dialog, which knows the file's path; in the browser,
   // the file input.
   const { chooseFile: chooseWith, editsPending } = doc;
-  const chooseFile = useCallback(() => guard(() => chooseWith(() => input.current?.click())), [chooseWith, guard]);
-  const openRecent = (id: string) => guard(() => doc.openRecent(id));
+  // The browser opens a file input only in the click or key itself, or shortly
+  // after: what is not saved is asked about once a file is chosen (#1744).
+  const chooseFile = useCallback(() => {
+    if (core?.openDialog) guardSettled(() => chooseWith(() => undefined));
+    else input.current?.click();
+  }, [chooseWith, core, guardSettled]);
+  const openRecent = (id: string) => guardSettled(() => doc.openRecent(id));
   // Help ▸ Explore an example takes the place of the case open, so it asks first as they do (#1480).
-  const openExample = () => guardSettled(doc.openExample);
+  const openExample = () => guardSettled((_asked, wanted) => doc.openExample(guardSettled, wanted));
   // File ▸ New Case and the welcome page's New case (W51): asked about
   // first as opening another file is, once the edits on their way are
   // answered. The file's and the packages' names
@@ -2546,13 +2836,14 @@ export function App({
     },
     [newPatternWith, t],
   );
-  const closeFile = () => guard(() => void doc.closeFile());
+  const closeFile = () => guardClosing(() => void doc.closeFile());
 
   // Ctrl+O (⌘O on macOS) opens a file, as File ▸ Open… says.
   // What had focus when F10 took it to the menu bar (#1453), for Escape to give it back.
   const beforeMenuBar = useRef<Element | null>(null);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (composing(event)) return;
       const target = event.target instanceof Element ? event.target : null;
       // Ctrl+S and Ctrl+Shift+S (⌘S and ⇧⌘S), as File ▸ Save and Save As…
       // say: never the browser's own Save Page. Not under an open menu or
@@ -2563,11 +2854,27 @@ export function App({
         event.preventDefault();
         if (event.repeat) return;
         if (target?.closest('[role="menu"], [role="dialog"], [role="alertdialog"]')) return;
-        if (target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        // The field has the focus back before the save: a dialog the save opens returns it there (#1958).
+        if (target) applyTyped(target);
         if (diagram !== null) {
           if (saving === 'save') save();
           else saveAs();
         }
+        return;
+      }
+      // Ctrl+F (⌘F), and F3 and Shift+F3 (⌘G and ⇧⌘G), as Edit ▸ Find… and
+      // its results say. Left to the browser in Find's own field, with no
+      // case open, and where a menu or a dialog has the keys; from another
+      // field, once it has applied what it holds.
+      const finding = findShortcutOf(event);
+      if (finding) {
+        if (event.defaultPrevented || diagram === null || document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
+        const inFind = target?.closest('[data-testid="find"]') != null;
+        if (finding === 'find' && inFind && target?.matches('input')) return;
+        event.preventDefault();
+        if (finding === 'find' && event.repeat) return;
+        if (!inFind && target instanceof HTMLElement && target.closest('input, textarea')) target.blur();
+        findNow.current.command(finding, target instanceof HTMLElement ? target : null);
         return;
       }
       // Not when something else has the key: a component that handled it, an
@@ -2591,14 +2898,19 @@ export function App({
         return;
       }
       const busy = target?.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [role="dialog"], [role="alertdialog"]');
-      if (event.defaultPrevented || busy) return;
-      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say.
+      // Ctrl+Z and Ctrl+Y (⌘Z and ⇧⌘Z), as Edit ▸ Undo and Redo say. A radio
+      // or a checkbox has no text of its own to undo: focus goes to one of the
+      // Review tab's when what had it is decided (#1949).
       const command = editShortcut(event);
+      const choice = busy?.matches('input[type="radio"], input[type="checkbox"]') && !busy.closest('[role="menu"], [role="dialog"], [role="alertdialog"]');
+      if (event.defaultPrevented || (busy && !(command && choice))) return;
       if (command) {
         event.preventDefault();
-        if (event.repeat && editsPending()) return;
-        if (command === 'undo' && history?.canUndo) undoAsAsked();
-        if (command === 'redo' && history?.canRedo) redo();
+        if (event.repeat && (editsPending() || undoesInTurn())) return;
+        // What is on its way may be what is asked to be undone, or give what to redo: taken in turn.
+        const settling = undoesInTurn() || editsPending() || underWay();
+        if (command === 'undo' && (canUndo || settling)) undoAsAsked();
+        if (command === 'redo' && (history?.canRedo || settling)) redo();
         return;
       }
       // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
@@ -2614,7 +2926,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, undoAsAsked, redo, editsPending, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, undoesInTurn, underWay, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -2652,24 +2964,39 @@ export function App({
   // A pattern's parameters (T3), edits of its glossary as the Glossary's are.
   const parameterActions: ParameterActions = {
     declare: (token) => doc.declareParameter(token, '', t('glossary'), followEdit),
-    define: (term, text, language) => doc.setTermText(term, 'definition', text, followEdit, language),
+    define: (term, text, language, onMade) => doc.setTermText(term, 'definition', text, followEdit, language, onMade),
     remove: (term, token) => doc.removeParameter(term, token, followEdit),
-    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label.
-    nodes: (ids) =>
-      ids
-        .map((id) => outline.find((row) => row.id === id)?.identifier ?? diagram?.diagram.edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? id)
-        .join(t('listSeparator')),
+    // A node by its identifier; an ACP's description (R17), which is no node, by its ACP's label; a line, by the nodes it joins (#1770).
+    nodes: (ids) => {
+      const edges = diagram?.diagram.edges ?? [];
+      const node = (id: string) => outline.find((row) => row.id === id)?.identifier;
+      const line = (id: string) => lineByNodes(edges, id, node, t('listSeparator'));
+      return ids.map((id) => node(id) ?? edges.flatMap((edge) => edge.acps).find((acp) => acp.claim === id)?.label.text ?? line(id) ?? id).join(t('listSeparator'));
+    },
   };
 
   const statusUndo = undoable(state, history);
-  const status = statusWords(state, t, language);
+  // Of a decision on a finding, which is no edit of the case (#1929).
+  const statusTakesBack = (state.kind === 'findingResolved' || state.kind === 'findingConfirmed') && state.id === findings.takesBack;
+  // With each mark an edit took, a challenge open again (PK7, #1854).
+  const saidWords = (said: DocumentState) => {
+    const words = statusWords(said, t, language);
+    if (!said.marksTaken) return words;
+    const marks = said.marksTaken.map((taken) => {
+      const profile = review?.findings.find((finding) => finding.node.id === taken.node)?.profile;
+      if (taken.challenge) return t('challengeMarkTakenStatus', { node: nodeName(taken.node) });
+      return t('markTakenStatus', { node: nodeName(taken.node), pass: passName(profile, taken.pass) });
+    });
+    return { ...words, text: [words.text, ...marks].join(t('sentenceJoin')) };
+  };
+  const status = saidWords(state);
   // An agent's news after the user's edit is shown before that edit's words,
   // whose Undo stays beside them (#1075); alone once the edit is not the last.
   // The live region says the news; the edit's words, said when it was made,
   // are the Undo's description.
   const besideNews =
     state.edit !== undefined && statusUndo !== null && !status.tone
-      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(statusWords(state.edit, t, language)) }
+      ? { news: statusShown({ ...status, text: status.text.replace(/[.。]$/, '') }), edit: statusShown(saidWords(state.edit)) }
       : null;
   const statusEditId = useId();
   // The canvas's popup, while its edit is the last: at the node while it is
@@ -2688,10 +3015,10 @@ export function App({
   // field took it as it came, while the element is still shown.
   if (state.kind === 'editRefused' && state.atField !== undefined && selectedElement?.id === state.atField) saidAtControl.add(state);
   // A Copy's result in Agents (MCP) is said beside the Copy, in the dialog
-  // (#1133), as a withdrawal of Always is (#1280): the status line is quiet
+  // (#1133), as a withdrawal of Always is (#1280), and that agents were kept off (#1922): the status line is quiet
   // about it while the dialog is open, and
   // holds it for assistive technology again once it is closed.
-  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped');
+  const agentsSays = agentLink.shown && (state.kind === 'pairingCopied' || state.kind === 'setupCopied' || state.kind === 'agentAlwaysStopped' || state.kind === 'agentsKeptOff');
   // The second language chosen, said by the popup at its field (#1482).
   if (state.kind === 'secondLanguage' && state.atField) saidAtControl.add(state);
   const statusQuiet = saidAtControl.has(state) || agentsSays;
@@ -2721,7 +3048,7 @@ export function App({
   const citeOffered = !!addMenu?.parent && !moving && !addMenu.reviewOnly && menuNode?.kind === 'solution' && menuNode.away === null;
   const menuOutline = addMenu?.parent ? outline.find((row) => row.id === addMenu.parent) : undefined;
   // What the node's menu opens, first and apart from the edits (#1038, CS5).
-  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, evidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
+  const menuOpen = addMenu?.parent && !moving && menuNode ? openItems(menuNode, menuEvidence?.rows.find((row) => row.id === addMenu.parent), hrefOf, t) : null;
   const addMenuLabel = addMenu?.line
     ? t('lineMenu')
     : menuNode && menuOutline
@@ -2772,8 +3099,7 @@ export function App({
       return;
     }
     if (line) {
-      if (readOnlyView) elementNothing(null);
-      else openLineMenu(line, at, 'keyboard');
+      openLineMenu(line, at, 'keyboard');
       elementRequest.current = menuRequest.current;
       return;
     }
@@ -2867,7 +3193,7 @@ export function App({
   useLayoutEffect(() => {
     if ((reading || doc.opening !== null) && fromWelcome.current && !hasFile) welcomeChosen.current ??= { start: 'open' };
   }, [reading, doc.opening, hasFile]);
-  const asksOnOpen = doc.recovery !== null || doc.reportWaiting;
+  const asksOnOpen = doc.recovery !== null || doc.unreadCopy !== null || doc.reportsWaiting.length > 0;
   const settledFor = useRef<number | null>(null);
   const [focusedFor, setFocusedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -2890,7 +3216,11 @@ export function App({
   // Answered just before, the recovery copy's question is still going: this
   // one waits until it has gone, frame by frame, or it would open with focus
   // on the page, behind that question, and return it there (#1071).
-  const reportAsks = questionsMayOpen && doc.reportWaiting && doc.recovery === null;
+  const reportAsks = questionsMayOpen && doc.reportsWaiting.length > 0 && doc.recovery === null && doc.unreadCopy === null && !doc.copiesSought;
+  const reportTimes = keptTimes(
+    doc.reportsWaiting.map((each) => each.savedAt),
+    language,
+  );
   const [reportAskedFor, setReportAskedFor] = useState<number | null>(null);
   useLayoutEffect(() => {
     if (!reportAsks || reportAskedFor === opened) return;
@@ -2914,7 +3244,16 @@ export function App({
   const diagramWaitsForFaces = useFacesWaiting(facesWait);
   const openWaitsForFaces = facesShown.shown && diagramWaitsForFaces;
   return (
-    <DatumRoot app className="af-app" lang={language} theme={theme === 'system' ? undefined : theme}>
+    <DatumRoot
+      app
+      className="af-app"
+      lang={language}
+      theme={theme === 'system' ? undefined : theme}
+      onDragOver={(event: DragEvent) => {
+        if (event.dataTransfer.types.includes('Files')) event.preventDefault();
+      }}
+      onDrop={onDrop}
+    >
       <MenuBar
         t={t}
         canOpen={core !== null}
@@ -2923,7 +3262,7 @@ export function App({
         onNewCase={newCase}
         onNewPattern={newPattern}
         newCaseShortcut={core?.newCaseShortcut ?? false}
-        recent={recent}
+        recent={visibleRecent}
         onRecent={openRecent}
         importGsn={{ reason: hasFile && fileReadOnly !== null ? null : t('AF-IMPORT-007'), onAction: startImport }}
         canClose={hasFile}
@@ -2950,10 +3289,11 @@ export function App({
         onExportPage={() => setExportingPage('page')}
         onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
-        history={hasFile ? history : null}
+        history={hasFile && history ? { canUndo, canRedo: history.canRedo } : null}
         onUndo={undoAsAsked}
         onRedo={redo}
-        onReviewerName={() => setNaming(true)}
+        find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}
+        onReviewerName={reviewer.startNaming}
         onExample={openExample}
         onShortcuts={() => setShortcutsShown(true)}
         onWhatsNew={() => setWhatsNewShown(true)}
@@ -2972,7 +3312,7 @@ export function App({
           // the status bar's item, which showed only an agent at work.
           core === null || core.agents
             ? (() => {
-                const state = agentsButtonState(agents, now, agentLink.handOverFailed);
+                const state = agentsButtonState(agents, now, agentLink.handOverFailed, agentLink.capFailed);
                 const values = state.key === 'agentsStatus' && connected !== null ? { client: clientName(connected, t) } : state.values;
                 return { label: t(state.key, values), tone: state.tone, unavailable: state.starting ? t('starting') : null, onClick: agentLink.show };
               })()
@@ -2980,6 +3320,8 @@ export function App({
         }
         development={development}
         onDevelopmentChange={setDevelopment}
+        hideRecent={hideRecent}
+        onHideRecentChange={changeHideRecent}
         sharedOnce={sharedOnce}
         onSharedOnceChange={setSharedOnce}
         centre={{
@@ -3052,19 +3394,20 @@ export function App({
           const file = event.target.files?.[0];
           event.target.value = '';
           if (!file) return;
+          const asked = patternRequest();
           void readCapped(file, PATTERN_BYTES_MAX).then((read) => {
             // Not UTF-8 is not a pattern file, and is not read in part; nor
             // is a file over a pattern's cap read at all (SD14, #910), as
             // the desktop reads it: the core refuses the empty text
             // (AF-EDIT-094).
-            let text = '';
+            let text: string;
             try {
               text = read.kind === 'bytes' ? new TextDecoder('utf-8', { fatal: true }).decode(read.bytes) : '';
             } catch {
               text = '';
             }
-            void readPattern(file.name, text);
-          }, () => patternUnreadable(file.name));
+            void readPattern(file.name, text, asked);
+          }, () => patternUnreadable(file.name, asked));
         }}
       />
       <input
@@ -3096,14 +3439,15 @@ export function App({
         hidden
         data-testid="open-file"
         onChange={(event) => {
-          doc.openFile(event.target.files?.[0]);
+          const file = event.target.files?.[0];
           event.target.value = '';
+          if (file) guardSettled((_asked, wanted) => doc.openFile(file, guardSettled, wanted));
         }}
       />
       {/* The window's main landmark, between the menu bar's banner and the
           status bar: the welcome page or the case, its docks and their
           handles, so nothing is outside a landmark (#1068). */}
-      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined} onDragOver={(event) => event.preventDefault()} onDrop={onDrop}>
+      <main className="af-workspace" aria-labelledby={welcome ? 'af-welcome-title' : undefined}>
         {openingInCentre && doc.opening && (
           <div className="af-opening-centre">
             <OpeningProgress opening={doc.opening} inline={false} cancel={openingShown.cancel} t={t} onCancel={doc.cancelOpen} fonts={openWaitsForFaces} />
@@ -3118,17 +3462,19 @@ export function App({
             onNewCase={newCase}
             onNewPattern={newPattern}
             newCaseShortcut={core?.newCaseShortcut ?? false}
-            onExample={doc.openExample}
+            onExample={() => doc.openExample()}
             onAgents={core?.agents ? agentLink.show : null}
-            recent={recent}
+            recent={visibleRecent}
             recentRead={doc.recentRead}
             onRecent={doc.openRecent}
             onClearRecent={doc.clearRecent}
             keepsCopies={core?.recent.keepsCopies ?? false}
             chosen={welcomeChosen}
+            cancelled={state.kind === 'openCancelled'}
           />
         )}
         {hasFile && (
+          <RefusalWordsContext.Provider value={refusalWords}>
           <Workspace
             ref={workspace}
             centreLabel={t('diagram')}
@@ -3229,6 +3575,13 @@ export function App({
               arrangement: 'stacked',
               icons: { hide: <PanelLeftClose />, show: <PanelLeftOpen /> },
               views: [
+                {
+                  id: 'find',
+                  label: t('findPanel'),
+                  nameInText: t('findInText'),
+                  min: 9,
+                  content: <FindPanel {...find.panel} moduleLanguage={moduleLanguage} t={t} language={language} reads={editLanguages?.reads ?? 'en'} open={hasFile} />,
+                },
                 {
                   id: 'caseExplorer',
                   label: t('caseExplorer'),
@@ -3401,6 +3754,7 @@ export function App({
                         onFile: startFiling,
                         onPropose: proposalOpen || !selectedElement ? null : () => startProposal(null, selectedElement.id),
                         proposals: selectedElement ? touching(review?.proposals ?? [], review?.findings ?? [], selectedElement.id) : [],
+                        accepted: selectedElement ? acceptedOn(review?.proposals ?? [], selectedElement.id) : [],
                         onShowProposal: openProposalDetail,
                         termName,
                         marks: selectedElement ? (review?.marks ?? []).filter((mark) => mark.node.id === selectedElement.id) : [],
@@ -3467,7 +3821,7 @@ export function App({
               // the dock's own name, from the panels on, is for its rail, and
               // each tab carries its own (P7: the count).
               min: 7,
-              icons: { hide: <ChevronDown />, show: <ChevronUp /> },
+              icons: { hide: <PanelBottomClose />, show: <PanelBottomOpen /> },
               views: [
                 {
                   id: 'problems',
@@ -3483,6 +3837,7 @@ export function App({
                       filters={problemFilters}
                       onFilters={filterProblems}
                       reveal={problemReveal}
+                      onChosen={setProblemChosen}
                       onRevealed={forgetProblemReveal}
                       prechecks={
                         guidelines && guidelines !== 'unavailable'
@@ -3570,6 +3925,16 @@ export function App({
                       selected={glossarySelected}
                       onSelect={setGlossarySelected}
                       actions={glossaryActions}
+                      context={
+                        selectedElement && !detailsBehind && !readOnlyView && !proposalOpen &&
+                        !selectedElement.acpDescription && !selectedElement.editRefusal && selectedElement.termContextRefusal === null
+                          ? {
+                              target: selectedElement,
+                              current: details?.type === 'element' && details.revision === diagram?.revision && glossary?.revision === diagram.revision,
+                              add: selectedTerms.onAdd,
+                            }
+                          : null
+                      }
                       reveal={glossaryReveal}
                       onRevealed={forgetReveal}
                       onAddTerm={() => {
@@ -3638,7 +4003,7 @@ export function App({
                 },
                 {
                   id: 'review',
-                  label: waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
+                  label: confirming > 0 ? t('reviewCountConfirm', { count: waiting - confirming, confirm: confirming }) : waiting > 0 ? t('reviewCount', { count: waiting }) : t('review'),
                   nameInText: t('reviewInText'),
                   content: (
                     <ReviewPanel
@@ -3653,17 +4018,20 @@ export function App({
                       passesLoading={guidelines === null}
                       selected={selected}
                       onShow={showNode}
-                      reviewer={named}
-                      onName={() => setNaming(true)}
+                      reviewer={reviewer.name}
+                      recording={reviewer.recording}
+                      onName={reviewer.startNaming}
                       actions={reviewActions}
                       words={reviewWords}
                       unseen={agentLink.unseen}
                       onSeen={agentLink.seen}
                       reveal={reviewReveal}
+                      onChosen={setReviewChosen}
                       onRevealed={forgetReviewReveal}
                       freshness={reviewFreshness}
                       proposalsChecking={proposalsFreshness === 'checking'}
                       caseRevision={diagram?.revision ?? null}
+                      reviews={reviews}
                       described={proposingShown ? { id: proposingShown.id, identifiers: proposingShown.described } : null}
                       request={
                         reviewAsk && reviewProgress ? (
@@ -3679,7 +4047,7 @@ export function App({
                               done: reviewProgress.done,
                               notJudged: reviewProgress.notJudged,
                               // By its identifier, as the plan's strip says it: "Checking G5".
-                              checking: reviewRequest.checking === null ? null : (outline.find((row) => row.id === reviewRequest.checking && !row.reference)?.identifier ?? nodeName(reviewRequest.checking)),
+                              checking: reviewRequest.checking,
                               reach: agentsReach,
                               marked: !proposalOpen,
                               // The review changes nothing while a proposal is open (PP8),
@@ -3722,7 +4090,7 @@ export function App({
                       onOpen={openFromLibrary}
                       onAddFolder={() => void library.addFolder()}
                       onAddFiles={library.addFiles}
-                      onRemove={(id) => void library.remove(id)}
+                      onRemove={library.remove}
                     />
                   ),
                 },
@@ -3771,14 +4139,10 @@ export function App({
                 menuTree.current = null;
                 ((fileReadOnly !== null || shownCopy !== null) && !shownArchitecture ? openReviewMenu : readOnlyView ? noMenu : openAddMenu)(id, at, source, line);
               }}
-              onLineMenu={
-                readOnlyView
-                  ? undefined
-                  : (edge, at, source) => {
-                      menuTree.current = null;
-                      openLineMenu(edge, at, source);
-                    }
-              }
+              onLineMenu={(edge, at, source) => {
+                menuTree.current = null;
+                openLineMenu(edge, at, source);
+              }}
               onRemove={readOnlyView ? noRemoval : removeSelected}
               move={moveMarks}
               onMoveTo={moveTo}
@@ -3801,14 +4165,15 @@ export function App({
               proposed={proposalOpen ? proposedMarks : null}
               requested={proposalOpen ? null : reviewRequest.marks}
               chosen={interfaceMarks}
+              found={foundMarks}
               onProblemHover={setProblemPointed}
               onProblemClick={clickProblemMark}
               outline={outline}
-              nameOf={nameOfRow}
-              nameOfNode={nameOfNode}
+              nameOf={nameOfFoundRow}
+              nameOfNode={nameOfFoundNode}
               onDetails={focusDetails}
               onKeysMoving={setKeysMoving}
-              nameOfLine={nameOfLine}
+              nameOfLine={nameOfFoundLine}
             />
             {core &&
               views.map(({ id, Component }) => (
@@ -3838,7 +4203,7 @@ export function App({
                     accept: findings.acceptOn,
                     dismiss: findings.dismissOn,
                     recordedAs,
-                    recordedName: named,
+                    recordedName: reviewer.name,
                     // Not while a proposal is shown, when the core refuses a request.
                     ask: core.agents && !proposalOpen ? (node) => (agentsReach ? startAskReview(node) : agentLink.show()) : null,
                     unopened: besideLeft?.of === opened ? { name: besideLeft.name, onOpen: openBeside } : null,
@@ -3858,6 +4223,7 @@ export function App({
               />
             )}
           </Workspace>
+          </RefusalWordsContext.Provider>
         )}
         {hasFile && (
           <AnchoredTooltip anchor={termPointed?.box ?? null} subject={termPointed && pointedTerm ? termKey(termPointed) : null} delay={TERM_DELAY_MS} data-testid="term-definition">
@@ -3928,7 +4294,7 @@ export function App({
             ask={useAsk}
             t={t}
             refusal={(code) =>
-              code === PATTERN_UNREADABLE ? t('unreadable') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
+              code === PATTERN_UNREADABLE ? t('unreadable') : code === PATTERN_UNREAD ? t('patternUnread') : code === INSTANTIATE_UNREAD ? t('instantiateUnread') : refusalText(code, 'goal', t)
             }
             preview={previewPattern}
             onApply={async (text, asked) => {
@@ -3995,18 +4361,20 @@ export function App({
             }}
           />
         )}
-        {hasFile && deciding?.how === 'accept' && (
-          <AcceptProposalDialog
-            key={deciding.id}
-            id={deciding.id}
-            finding={answeredOpen(deciding.id)}
-            pattern={review?.proposals.find((each) => each.id === deciding.id)?.pattern != null}
-            open
+        {hasFile && (
+          <UnappliedTextDialog
+            name={fileName ?? ''}
+            asked={unapplied}
             t={t}
-            recorded={recordedAs}
-            checking={reviewFreshness === 'checking'}
-            onAccept={(resolve) => acceptProposal(deciding.id, resolve)}
-            onCancel={() => setDeciding(null)}
+            onBack={() => {
+              setUnapplied(null);
+              backToUnapplied();
+            }}
+            onWithout={() => {
+              const then = unapplied?.then;
+              setUnapplied(null);
+              then?.();
+            }}
           />
         )}
         {hasFile &&
@@ -4026,12 +4394,13 @@ export function App({
                   const each = review?.proposals.find((proposal) => proposal.id === id);
                   return each ? proposalSummary(each, t, reviewWords.termName) : '';
                 }}
-                finding={chain.map(answeredOpen).find((each) => each !== null) ?? null}
+                findings={answeredOpen(chain)}
+                leaving={leftOpen(chain)}
                 open
                 t={t}
                 recorded={recordedAs}
                 checking={reviewFreshness === 'checking'}
-                onAccept={(resolve) => acceptChain(chain, resolve)}
+                onAccept={(leave) => void acceptChain(chain, leave)}
                 onCancel={() => setDeciding(null)}
               />
             );
@@ -4060,18 +4429,8 @@ export function App({
             t={t}
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
-            onClose={() => {
-              const then = losing;
-              setLosing(null);
-              then?.();
-            }}
-            onSave={() => {
-              const then = losing;
-              setLosing(null);
-              void saveReviewWith(false).then((saved) => {
-                if (saved) then?.();
-              });
-            }}
+            onClose={() => void answerLosing(null)}
+            onSave={() => void answerLosing(() => saveReviewWith(false))}
           />
         )}
         {hasFile && (
@@ -4148,12 +4507,24 @@ export function App({
           />
         )}
         {hasFile && (
+          <UnreadCopyDialog
+            name={doc.fileName ?? ''}
+            asked={questionsMayOpen ? doc.unreadCopy : null}
+            t={t}
+            onKeep={doc.keepUnreadCopy}
+            onDiscard={doc.discardRecovery}
+          />
+        )}
+        {hasFile && (
           // The browser's report kept from the case's Save (SG5), after the recovery copy's question.
           <ReportWaitingDialog
             name={reportAsks && reportAskedFor === opened ? (doc.fileName ?? '') : null}
             t={t}
-            onOpen={() => doc.openWaitingReport(followEdit)}
+            kept={reportTimes.map((time, n) => ({ id: doc.reportsWaiting[n]!.id, time }))}
+            failed={doc.reportDiscardsFailed}
+            onOpen={(id) => doc.openWaitingReport(id, followEdit)}
             onDiscard={doc.discardWaitingReport}
+            onLater={doc.leaveWaitingReports}
           />
         )}
         <PatternDialog ask={patternAsk} t={t} onCancel={() => setPatternAsk(null)} onDone={patternDone} />
@@ -4188,9 +4559,9 @@ export function App({
             ask={awayAsk}
             t={t}
             onCancel={() => setAwayAsk(null)}
-            onDone={async (ask, cites, asContext) => {
+            onDone={async (ask, cites, asContext, module) => {
               // An away goal by support under a Strategy joins its inference (#944).
-              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described);
+              const answer = await addAwayWith(ask.parent, ask.kind, cites, asContext, ask.revision, ask.about, followAdded(), asContext ? [] : ask.choice.described, module);
               if (answer.outcome === 'refused') return answer.code ? refusalText(answer.code, ask.about, t) : t('editRefused', { reason: '' });
               setAwayAsk(null);
               return null;
@@ -4330,7 +4701,7 @@ export function App({
             onDismiss={() => setCanvasSaid(null)}
           >
             {/* The edit's own words, also beside an agent's news after it (#1075). */}
-            {canvasSaidShown ? statusShown(state.edit !== undefined ? statusWords(state.edit, t, language) : status) : null}
+            {canvasSaidShown ? statusShown(state.edit !== undefined ? saidWords(state.edit) : status) : null}
           </Consequence>
         )}
         {hasFile && development && packetFor && (
@@ -4389,16 +4760,19 @@ export function App({
             onClose={() => reviewRequest.stopAsking()}
           />
         )}
-        {naming && (
-          // Over the dialog its Change link was in, if one was: opened last.
-          <ReviewerNameDialog
-            name={reviewer}
+        {hasFile && findings.confirmingAll && (
+          <ConfirmAllDialog
+            findings={findings.confirmingAll.findings}
+            left={findings.confirmingAll.left}
+            onLeave={findings.leaveOut}
+            busy={findings.confirmingAll.busy}
+            refusal={findings.confirmingAll.refusal}
+            language={language}
             t={t}
-            onSave={(name) => {
-              setReviewer(name);
-              setNaming(false);
-            }}
-            onCancel={() => setNaming(false)}
+            recorded={recordedAs}
+            checking={reviewFreshness === 'checking'}
+            onConfirm={(chosen) => void findings.confirmAll(chosen)}
+            onCancel={findings.closeConfirmAll}
           />
         )}
         {hasFile && guidelines && guidelines !== 'unavailable' && (
@@ -4412,6 +4786,10 @@ export function App({
             onCancel={() => findings.endFiling(false)}
             onFile={findings.fileFinding}
           />
+        )}
+        {reviewer.naming && (
+          // Over the dialog that asks for the name, or its Change link was in, if one was: opened last.
+          <ReviewerNameDialog name={reviewer.name} used={review ? reviewersOf(review) : []} t={t} onSave={reviewer.save} onCancel={reviewer.cancel} />
         )}
       </main>
       <StatusBar>
@@ -4427,11 +4805,11 @@ export function App({
           // Each message is news, even in the same words ("Name changed." twice, a save refused twice).
           messageKey={messageKey(state)}
           action={
-            !(openingShown.progress && doc.opening) && statusUndo !== null
+            !(openingShown.progress && doc.opening) && (statusUndo !== null || statusTakesBack)
               ? // A test id is a button's attribute, which the action's type leaves unnamed.
                 {
                     label: t('undo'),
-                    onClick: () => void undoOf(statusUndo),
+                    onClick: () => void (statusUndo !== null ? undoOf(statusUndo) : findings.takeBack(state.kind === 'findingResolved' || state.kind === 'findingConfirmed' ? state.id : undefined)),
                     'aria-describedby': statusQuiet ? statusTextId : besideNews ? statusEditId : undefined,
                     ...{ 'data-testid': 'status-undo' },
                   }
@@ -4462,6 +4840,9 @@ export function App({
             </span>
           )}
         </StatusBarMessage>
+        <span className="af-visually-hidden" aria-live="polite" data-testid="find-said">
+          {find.said}
+        </span>
         {/* The open's start and its end, said politely (P7). */}
         {/* What a move or a connection asks, said as it starts: the banner itself comes with its text (#1324). */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="move-announced">
@@ -4483,6 +4864,7 @@ export function App({
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewRequest.announced}
         </span>
+        {recentChoiceUnsaved && <Status tone="warning" data-testid="recent-choice-unsaved"><span role="alert">{t('recentChoiceUnsaved')}</span></Status>}
         {hasFile && linkedFiles.unread > 0 && (
           // The files the case cites, not read until the user chooses (SF2).
           <StatusBarButton onClick={linkedFiles.show} data-testid="linked-status">
@@ -4532,11 +4914,9 @@ export function App({
                 : t('findings', { errors: t('countErrors', { count: doc.problems.counts.errors }), warnings: t('countWarnings', { count: doc.problems.counts.warnings }) })}
           </StatusBarButton>
         )}
-        {hasFile && hiddenMarks.count > 0 && (
-          // The filters hide errors or warnings that would mark the diagram
-          // (PL4): said, since the filters are kept from one session to the next.
-          <StatusBarButton tone={hiddenMarks.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
-            {t('problemsHidden', { count: hiddenMarks.count })}
+        {hasFile && hiddenProblems.count > 0 && (
+          <StatusBarButton tone={hiddenProblems.error ? 'error' : 'warning'} title={t('problemsHiddenTip')} onClick={() => showPanel('problems')} data-testid="problems-hidden">
+            {t('problemsHidden', { count: hiddenProblems.count })}
           </StatusBarButton>
         )}
         {hasFile && fileReadOnly !== null && (
@@ -4573,11 +4953,12 @@ export function App({
             {t('reviewModified')}
           </Status>
         )}
-        {hasFile && reviewAsk && reviewProgress && reviewState && (
+        {hasFile && reviewRequest.shown && (
           // The request's state, whatever panel is open (RP1): opens the
           // Review tab at the request.
           <ReviewStatus
-            shown={{ id: reviewAsk.id, kind: reviewKind, state: reviewState, checked: reviewProgress.checked.size, total: reviewProgress.nodes.length }}
+            shown={reviewRequest.shown}
+            language={language}
             t={t}
             onOpen={() => showPanel('review')}
           />
@@ -4591,38 +4972,15 @@ export function App({
           t={t}
           time={(at) => new Date(at).toLocaleTimeString(language)}
           onSet={agentLink.setOn}
-          challenges={agentLink.challenges}
-          onChallenges={agentLink.setChallenges}
           findingsCap={agentLink.findingsCap}
+          capFailed={agentLink.capFailed}
           onFindingsCap={agentLink.setFindingsCap}
           saveOnAccept={saveOnAccept}
           onSaveOnAccept={savesOnAccept ? setSaveOnAccept : undefined}
-          onCopy={(code) => {
-            // Said either way: a copy that fails leaves an older code to paste (#1121).
-            // The dialog says it beside the Copy too (#1133).
-            // Whether it was copied is settled first, so the status line cannot change it.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(code) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => {
-              doc.say({ kind: 'pairingCopied', copied: done });
-              // Given to the agent from now: the wait for it to answer starts again (#1465).
-              if (done) core?.agents?.codeCopied?.();
-            });
-            return copied;
-          }}
+          onCopy={agentLink.copy}
           server={agentLink.server}
           web={core?.agents?.web ?? true}
-          onCopySetup={(text, client) => {
-            // What the user pastes next is what was copied, or they are told it was not.
-            const copied = (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'))).then(
-              () => true,
-              () => false,
-            );
-            void copied.then((done) => doc.say({ kind: 'setupCopied', client, copied: done }));
-            return copied;
-          }}
+          onCopySetup={agentLink.copy}
           onOpenFile={
             core?.agents?.openFile
               ? (which) => {
@@ -4686,7 +5044,7 @@ export function App({
       <ShortcutsDialog open={shortcutsShown} t={t} desktop={inDesktop()} savesAs={!!core?.saveAs} onClose={() => setShortcutsShown(false)} />
       <WhatsNewDialog open={whatsNewShown} t={t} link={(href) => productOpener.link(href)} onClose={() => setWhatsNewShown(false)} />
       <AboutDialog open={aboutShown} t={t} desktop={inDesktop()} openSource={productOpener.link(SOURCE)} onClose={() => setAboutShown(false)} />
-      <AgentAskDialog ask={agents?.asks[0] ?? null} caseName={fileName ?? ''} t={t} onAnswer={agentLink.answer} />
+      <AgentAskDialog ask={agents?.asks[0] ?? null} sessions={sessionsAsking(agents?.asks ?? [])} caseName={fileName ?? ''} read={agentsRead} t={t} onAnswer={agentLink.answer} />
       {/* Over the window until the core is ready and the shell has said whether it opens a file (#1110). */}
       {progress &&
         createPortal(

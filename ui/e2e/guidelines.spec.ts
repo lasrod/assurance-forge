@@ -1,4 +1,4 @@
-// The Guidelines tab (milestone 3, step 5, G2; SG4, SG8, SG9): SCCG 0.12.2
+// The Guidelines tab (milestone 3, step 5, G2; SG4, SG8, SG9): SCCG 0.17.0
 // by category or by element role, a guideline whole beside the list, its
 // distinctions as links, and the catalogue's credit and licence.
 
@@ -58,7 +58,7 @@ test('by element role: a group for each role, a guideline under each that review
   await page.getByRole('radio', { name: 'By element role' }).click();
   await expect(groups(page)).toHaveCount(7);
   await expect(groups(page).first()).toContainText('Claim');
-  await expect(groups(page).first()).toContainText('35');
+  await expect(groups(page).first()).toContainText('36');
   // EV.1 is in the claim and the evidence profiles: shown under both, chosen under one, in view.
   await expect(item(page, 'EV.1')).toHaveCount(2);
   const chosen = tree(page).locator('[role="treeitem"][aria-selected="true"]');
@@ -70,7 +70,7 @@ test('by element role: a group for each role, a guideline under each that review
 test('the catalogue’s credit and licence are at the foot', async ({ page }) => {
   await opened(page);
   const credit = page.getByTestId('guidelines-credit');
-  await expect(credit).toContainText('Safety Case Core Guidelines 0.12.2');
+  await expect(credit).toContainText('Safety Case Core Guidelines 0.17.0');
   await expect(credit).toContainText('Jesper Brännström');
   // DATUM's External link, to a new tab with no handle on the page (#1081).
   const licence = credit.getByRole('link', { name: 'Licensed under CC BY 4.0. (opens in a new tab)' });

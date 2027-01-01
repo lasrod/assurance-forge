@@ -503,13 +503,18 @@ fn side(o: af_layout::Point, p: af_layout::Point, q: af_layout::Point) -> f32 {
 }
 
 /// How far the segment `a`-`b` is from the segment `c`-`d`, 0 where they meet.
+/// Two on one line meet only where an end of one is on the other, which the
+/// distances of the ends say.
 fn segments_apart(
     a: af_layout::Point,
     b: af_layout::Point,
     c: af_layout::Point,
     d: af_layout::Point,
 ) -> f32 {
-    if side(a, b, c) * side(a, b, d) <= 0.0 && side(c, d, a) * side(c, d, b) <= 0.0 {
+    let (of_c, of_d) = (side(a, b, c), side(a, b, d));
+    let (of_a, of_b) = (side(c, d, a), side(c, d, b));
+    let on_one_line = [of_a, of_b, of_c, of_d].iter().all(|&each| each == 0.0);
+    if !on_one_line && of_c * of_d <= 0.0 && of_a * of_b <= 0.0 {
         return 0.0;
     }
     to_segment(a, c, d)
@@ -1517,4 +1522,19 @@ pub fn row_label<'a>(
 ) -> Option<&'a str> {
     let text = named(identifier, name).or(statement.filter(|statement| !statement.is_empty()))?;
     (!text.trim().is_empty() && text.trim() != identifier.trim()).then_some(text)
+}
+
+#[cfg(test)]
+mod distance_tests {
+    use super::segments_apart;
+
+    #[test]
+    fn two_segments_on_one_line_are_as_far_apart_as_their_ends() {
+        let at = |x: f32, y: f32| af_layout::Point { x, y };
+        let apart = |c, d| segments_apart(at(0.0, 0.0), at(1.0, 0.0), c, d);
+        assert!((apart(at(10.0, 0.0), at(11.0, 0.0)) - 9.0).abs() < f32::EPSILON);
+        assert!(apart(at(0.5, 0.0), at(11.0, 0.0)).abs() < f32::EPSILON);
+        assert!(apart(at(0.5, -1.0), at(0.5, 1.0)).abs() < f32::EPSILON);
+        assert!((apart(at(0.0, 2.0), at(1.0, 2.0)) - 2.0).abs() < f32::EPSILON);
+    }
 }

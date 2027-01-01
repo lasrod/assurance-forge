@@ -314,6 +314,42 @@ fn issue_1584_a_documents_number_is_no_acronym_and_a_technical_term_is() {
         words(&case("Test report")),
         ["FIT-07", "CL-4", "SHA-256", "TLS-1", "SIL-2"]
     );
+    // A version is part of the number (#1804): a document "SIL-2.1" is not
+    // the level SIL-2, nor "CL-4.3" the one named; the last point ends the
+    // sentence.
+    assert_eq!(
+        words(&case(
+            "Report SIL-2.1, change log CL-4.3, test report FIT-07.1"
+        )),
+        ["CL-4", "SHA-256", "TLS-1", "SIL-2"]
+    );
+}
+
+/// A glossary made and still empty (W110) defines nothing, and the case is
+/// asked for its acronyms from the start (#1804). A case with no glossary is
+/// not (PL10), nor one where only a pattern's copy has one (TP5).
+#[test]
+fn issue_1804_an_empty_glossary_defines_no_acronym() {
+    let case = |glossary: &str| {
+        parse(&format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>{glossary}
+  <argumentPackage xmi:id="p"><name content="P"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/><description xmi:id="d_G1"><content><value lang="en" content="The ECU is safe."/></content></description></argumentElement>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+        ))
+    };
+    let found = |glossary: &str| of(&listed(&case(glossary), "en"), Source::Glossary);
+    let empty =
+        r#"<terminologyPackage xmi:id="tp"><name content="Glossary"/></terminologyPackage>"#;
+    assert_eq!(found(empty), [row("AF-GLOS-003", &["G1"], Some("ECU"))]);
+    assert_eq!(found(""), []);
+    let copy = format!(
+        r#"<assuranceCasePackage xmi:id="copy" isAbstract="true"><name content="Pattern"/>{empty}</assuranceCasePackage>"#
+    );
+    assert_eq!(found(&copy), []);
 }
 
 /// A problem's arguments that quote a case's text, each with its `lang`.

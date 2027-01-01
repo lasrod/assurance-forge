@@ -172,3 +172,23 @@ test('in a pattern file, Enter on the canvas with nothing selected leaves a hidd
   await page.evaluate(() => new Promise((done) => setTimeout(done, 300)));
   await expect(region).toHaveCount(0);
 });
+
+for (const language of ['en', 'ja'] as const) {
+  test(`each rename button is whole within its row at the panel’s first width, ${language} (#2000)`, async ({ page }) => {
+    await opened(page, ARCHITECTURE, language);
+    const rename = page.getByTestId('package-rename');
+    const labels = new Set<string | null>();
+    for (const name of [null, /^Vehicle /, /^BrakingContract/]) {
+      if (name) {
+        const { layout } = (await hook(page)).diagram!;
+        await row(page, name).first().click();
+        await relaid(page, layout);
+      }
+      await expect(rename).toBeVisible();
+      labels.add(await rename.textContent());
+      expect(await rename.evaluate((each) => each.getBoundingClientRect().right - each.parentElement!.getBoundingClientRect().right)).toBeLessThanOrEqual(0);
+    }
+    // The case's, the module's and the contract module's.
+    expect(labels.size).toBe(3);
+  });
+}

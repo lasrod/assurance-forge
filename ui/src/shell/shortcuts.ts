@@ -2,6 +2,8 @@
 // listens for cannot disagree. The platform is a parameter, defaulting to
 // the one the page runs on, so tests can name either.
 
+import { composing } from '../shared/composing';
+
 export function isMac(): boolean {
   if (typeof navigator === 'undefined') return false;
   const hinted = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData?.platform;
@@ -29,7 +31,7 @@ export function applyShortcut(mac = MAC): string {
 /** Whether `event` is the apply shortcut: ⌘Enter on macOS, Ctrl+Enter elsewhere. Not while an IME composes. */
 export function isApplyShortcut(event: KeyboardEvent, mac = MAC): boolean {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.isComposing;
+  return modifier && event.key === 'Enter' && !event.shiftKey && !event.altKey && !composing(event);
 }
 
 /** The apply shortcut as `aria-keyshortcuts` says it. */
@@ -46,7 +48,7 @@ export function isOpenShortcut(event: KeyboardEvent, mac = MAC): boolean {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
   const latin = /^[\x20-\x7e]$/.test(event.key);
   const o = latin ? event.key.toLowerCase() === 'o' : event.code === 'KeyO';
-  return modifier && o && !event.shiftKey && !event.altKey && !event.isComposing && !event.repeat;
+  return modifier && o && !event.shiftKey && !event.altKey && !composing(event) && !event.repeat;
 }
 
 /**
@@ -70,7 +72,7 @@ export function newCaseKeyShortcuts(mac = MAC): string {
  */
 export function isNewCaseShortcut(event: KeyboardEvent, mac = MAC): boolean {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  return modifier && isLetter(event, 'n') && !event.shiftKey && !event.altKey && !event.isComposing && !event.repeat;
+  return modifier && isLetter(event, 'n') && !event.shiftKey && !event.altKey && !composing(event) && !event.repeat;
 }
 
 /** The key `letter` (lower case) by its letter, or by its place when the layout is not Latin. */
@@ -89,7 +91,7 @@ export const LANGUAGE_SHORTCUT = 'F8';
  */
 export function languageShortcutOf(event: KeyboardEvent): 'swap' | 'held' | null {
   if (event.key !== LANGUAGE_SHORTCUT || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey) return null;
-  if (event.isComposing || event.keyCode === 229) return null;
+  if (composing(event)) return null;
   return event.repeat ? 'held' : 'swap';
 }
 
@@ -110,7 +112,7 @@ export function redoShortcut(mac = MAC): string {
  */
 export function editShortcut(event: KeyboardEvent, mac = MAC): 'undo' | 'redo' | null {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (!modifier || event.altKey || event.isComposing) return null;
+  if (!modifier || event.altKey || composing(event)) return null;
   if (isLetter(event, 'z')) return event.shiftKey ? 'redo' : 'undo';
   if (!mac && !event.shiftKey && isLetter(event, 'y')) return 'redo';
   return null;
@@ -134,6 +136,37 @@ export function saveAsShortcut(mac = MAC): string {
  */
 export function saveShortcutOf(event: KeyboardEvent, mac = MAC): 'save' | 'saveAs' | null {
   const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
-  if (!modifier || event.altKey || event.isComposing || !isLetter(event, 's')) return null;
+  if (!modifier || event.altKey || composing(event) || !isLetter(event, 's')) return null;
   return event.shiftKey ? 'saveAs' : 'save';
+}
+
+/** Edit ▸ Find…'s shortcut as the menu shows it: `⌘F` on macOS, `Ctrl+F` elsewhere. */
+export function findShortcut(mac = MAC): string {
+  return mac ? '⌘F' : 'Ctrl+F';
+}
+
+/** Edit ▸ Next Result's: `⌘G` on macOS, `F3` elsewhere. */
+export function findNextShortcut(mac = MAC): string {
+  return mac ? '⌘G' : 'F3';
+}
+
+/** Edit ▸ Previous Result's: `⇧⌘G` on macOS, `Shift+F3` elsewhere. */
+export function findPreviousShortcut(mac = MAC): string {
+  return mac ? '⇧⌘G' : 'Shift+F3';
+}
+
+/** What Find's keys, and Edit's items for them, ask for. */
+export type FindCommand = 'find' | 'next' | 'previous';
+
+/**
+ * Whether `event` is Find, or the next or the previous result, or null. Not
+ * while an IME composes. A held key's repeats step on; Find is opened once.
+ */
+export function findShortcutOf(event: KeyboardEvent, mac = MAC): FindCommand | null {
+  if (event.altKey || composing(event)) return null;
+  const modifier = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+  if (modifier && !event.shiftKey && isLetter(event, 'f')) return 'find';
+  const next = mac ? modifier && isLetter(event, 'g') : event.key === 'F3' && !event.ctrlKey && !event.metaKey;
+  if (!next) return null;
+  return event.shiftKey ? 'previous' : 'next';
 }

@@ -14,6 +14,12 @@ export interface CentreView {
   words: Words<'viewName'>;
   /** Whether it is offered for what is open. Nothing is asked while no diagram is there. */
   offered: (open: { pattern: boolean; copy: boolean }) => boolean;
+  /**
+   * What an agent let to read the case reads there beside it, where the view's
+   * application answers tools of its own (MF28): the case, `{case}`, with that,
+   * as the question whether an agent may read names it.
+   */
+  agentsRead?: Words<'agentsRead'>;
   /** What it adds to the menus, in this order. */
   entries?: readonly CentreViewEntry[];
   /**

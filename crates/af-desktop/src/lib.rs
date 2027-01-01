@@ -41,13 +41,17 @@ mod cases;
 mod changes;
 mod commands;
 mod copies;
+mod copy_lock;
+mod named;
 mod saving;
 #[cfg(test)]
 mod tests;
 mod window;
 
 use commands::this_agent_server;
-pub use commands::{claims_evidence_name, findings_name, percent_decoded, review_name};
+pub use commands::{
+    claims_evidence_name, findings_name, percent_decoded, review_name, save_commands,
+};
 use saving::{FileOnDisk, digest};
 pub use saving::{ReviewTarget, SavedThenReview};
 use std::path::{Path, PathBuf};
@@ -215,6 +219,8 @@ pub use af_files::write_whole;
 /// saved to, and the recent files.
 pub struct Desktop {
     core: Core,
+    /// How a path the case names is resolved (`named::leads_to`).
+    look: named::Look,
     initial: Option<Opened>,
     /// The file named on the command line, when it opened: recorded as a
     /// recent file once the list is loaded.
@@ -232,24 +238,54 @@ pub struct Desktop {
     found: Option<Vec<u8>>,
     /// What the page is told of the copy found: offered, or set aside.
     found_said: Option<FoundRecovery>,
-    /// The copy found is the file's own, there but not read just now (held
-    /// by another program): held as found, untouched, neither restored nor
-    /// discarded (#1116).
+    /// The file's own copy is there but was not read just now (held by
+    /// another program): untouched, neither restored nor discarded (#1116).
+    /// Those beside it are offered all the same.
     found_unread: bool,
+    /// The locks of the copies that are this session's, or offered in it:
+    /// what tells other windows that one is at work on them (#1828).
+    locks: Vec<copy_lock::CopyLock>,
     /// Where the copy found is when it is one set aside beside the file by
     /// an earlier session (#1062), offered after the file's own (#1088);
     /// `None` for the file's own copy.
     found_at: Option<PathBuf>,
+    /// The copy told last as one the core cannot read, where it was set
+    /// aside, and a hash of what it holds (`None`: larger than is read), until
+    /// the page asks on: Discard deletes it (#1783).
+    unread: Option<(PathBuf, Option<u64>)>,
     /// The copies set aside beside the file by earlier sessions, newest
     /// first, still to be offered once the copy found is answered (#1088).
     earlier: Vec<PathBuf>,
     /// The file `earlier` and `found_at` are beside: a save to another
-    /// file neither offers them as its own nor puts one back beside it.
+    /// file neither offers them as its own nor takes one as its copy.
     earlier_of: Option<PathBuf>,
-    /// A keep set another session's copy aside (#1062) and then could not
-    /// write its own: the next keep that writes says the setting aside
-    /// (#1088).
-    set_aside_unsaid: bool,
+    /// The folder of the copies could not be listed as the file opened, which
+    /// is said once.
+    unlisted: bool,
+    /// A window at work keeps a copy of the file's changes, which is said once.
+    at_work: bool,
+    /// That another's copy of the same file is there beside this session's
+    /// (#1828) has been said, once while the file is open.
+    other_said: bool,
+    /// What is still to be said of the copies and the report beside the file
+    /// that are behind a link to another computer, and of the file opened
+    /// through a link into another folder (#1901), by its codes.
+    elsewhere_unsaid: Vec<&'static str>,
+    /// That the copies there are not used has been said, or will be.
+    copies_said_elsewhere: bool,
+    /// Where this session last wrote or restored its copy, and a hash of
+    /// what it holds: what tells it from one another window has written
+    /// there since (#1795, #1828).
+    own_copy: Option<(PathBuf, u64)>,
+    /// This session's copy beside the file the case was in before a Save
+    /// As…, which alone holds the review's changes until a copy beside the
+    /// new file does: then it goes (#1795).
+    superseded: Option<(PathBuf, u64)>,
+    /// The copies of this session's, or discarded in it, that could not be
+    /// deleted (#1795): each keep tries again, and none is offered.
+    unremoved: Vec<copies::Unremoved>,
+    /// The file whose copy could not be deleted, still to be said by a keep.
+    unremoved_unsaid: Option<String>,
     /// The copy restored was of other content than the file holds (R6):
     /// File ▸ Save is Save As… until the case is saved.
     save_as_only: bool,
@@ -257,15 +293,17 @@ pub struct Desktop {
     ended: bool,
     /// The user chose to close the window when the page asked (`quit`).
     quit_chosen: bool,
+    /// What the save under way has left of [`saving::SAVE_WAITS`] once its case
+    /// is written, for its review; `None` between saves.
+    save_waits: Option<std::time::Duration>,
     /// The review report the review was opened from or last saved to, which
-    /// Save Review writes (RR7); `None` until there is one.
-    review_file: Option<PathBuf>,
-    /// The copy beside `file` was there before this session saved to it:
-    /// that file's own unsaved work (#1062), which no save, close or keep
-    /// of this case removes or writes over: the first keep of this
-    /// session's copy there sets it aside. Until this session keeps a copy
-    /// there itself.
-    foreign_copy: bool,
+    /// Save Review writes (RR7), and what it held then (#1746); `None` until
+    /// there is one.
+    review_file: Option<FileOnDisk>,
+    /// Whether the user chose that report in a dialog: one beside the case,
+    /// which nobody named, is not looked for through a link to another
+    /// computer.
+    review_chosen: bool,
     /// The name of a case opened without a path (a drop), as the page gave
     /// it: what an agent's answers name.
     unplaced_name: Option<String>,
@@ -330,6 +368,7 @@ impl Desktop {
         }
         let mut desktop = Self {
             core,
+            look: &af_files::paths::System,
             initial,
             initial_path,
             file,
@@ -338,15 +377,26 @@ impl Desktop {
             found: None,
             found_said: None,
             found_unread: false,
+            locks: Vec::new(),
             found_at: None,
+            unread: None,
             earlier: Vec::new(),
             earlier_of: None,
-            set_aside_unsaid: false,
+            unlisted: false,
+            at_work: false,
+            other_said: false,
+            elsewhere_unsaid: Vec::new(),
+            copies_said_elsewhere: false,
+            own_copy: None,
+            superseded: None,
+            unremoved: Vec::new(),
+            unremoved_unsaid: None,
             save_as_only: false,
             ended: false,
             quit_chosen: false,
+            save_waits: None,
             review_file: None,
-            foreign_copy: false,
+            review_chosen: false,
             unplaced_name: None,
             agents: link::AgentLink::new(),
             security: security_log::SecurityLog::default(),
@@ -413,15 +463,18 @@ pub fn run(args: Args) -> i32 {
                 commands::agents::answer_agent,
                 commands::agents::withdraw_agent_library,
                 commands::agents::withdraw_agent_always,
-                commands::agents::set_agent_challenges,
                 commands::agents::set_agent_findings_cap,
                 commands::reviewing::review,
                 commands::reviewing::rebase_next,
+                commands::reviewing::settle_proposal,
                 commands::reviewing::file_finding,
                 commands::reviewing::edit_finding,
                 commands::reviewing::resolve_finding,
                 commands::reviewing::reopen_finding,
                 commands::reviewing::confirm_finding,
+                commands::reviewing::confirm_no_longer,
+                commands::reviewing::confirm_together,
+                commands::reviewing::take_back_finding,
                 commands::reviewing::remove_finding,
                 commands::reviewing::packet,
                 commands::reviewing::mark_nothing_found,
@@ -472,6 +525,9 @@ pub fn run(args: Args) -> i32 {
                 commands::showing::overview_pictures,
                 commands::showing::legend,
                 commands::showing::problems,
+                commands::showing::find,
+                commands::showing::connections,
+                commands::showing::find_in_problems,
                 commands::showing::packages,
                 commands::saving::export_split_offer,
                 commands::opening::close,

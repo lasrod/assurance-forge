@@ -20,7 +20,7 @@ pub struct Seed {
 
 /// Every seed made here.
 pub fn all() -> Vec<Seed> {
-    let calls = calls();
+    let calls = calls(&mut crate::with_review());
     let mut seeds = Vec::new();
     for (index, (tool, arguments)) in calls.iter().enumerate() {
         if tool != "propose" {
@@ -81,13 +81,14 @@ fn asked(core: &mut Core, tool: &str, arguments: &Value) -> Value {
     }
 }
 
-/// A call of each tool, with arguments that are answered on [`CASE`]: the
-/// packet's reference and the case's state as the core gives them.
-fn calls() -> Vec<(String, Value)> {
-    let mut core = with_case();
-    let overview = asked(&mut core, "case_overview", &json!({}));
+/// A call of each tool, with arguments that are answered on `core`, with
+/// [`CASE`] open: the packet's reference and the case's state as it gives
+/// them. What is filed names a packet `core` sent, as one it did not send is
+/// refused.
+fn calls(core: &mut Core) -> Vec<(String, Value)> {
+    let overview = asked(core, "case_overview", &json!({}));
     let state = overview["of"]["state"].clone();
-    let packet = asked(&mut core, "review_packet", &json!({ "node": "G2" }));
+    let packet = asked(core, "review_packet", &json!({ "node": "G2" }));
     let reference = packet["packet_ref"].clone();
     let pass = packet["packet"]["passes"][0]["id"].clone();
     let other_pass = packet["packet"]["passes"][1]["id"].clone();
@@ -97,6 +98,10 @@ fn calls() -> Vec<(String, Value)> {
         ("case_overview", json!({})),
         ("element", json!({ "id": "G1" })),
         ("argument_tree", json!({ "depth": 6, "limit": 200 })),
+        (
+            "find",
+            json!({ "text": "brake safe", "kind": ["goal"], "under": ["G1"], "limit": 5 }),
+        ),
         ("problems", json!({ "source": ["sacm", "gsn"] })),
         ("guidelines", json!({ "ids": [guideline] })),
         ("review_packet", json!({ "node": "G2" })),
@@ -152,7 +157,7 @@ fn lines(calls: &[(String, Value)]) -> Vec<u8> {
 
 /// A finding and a mark filed on `core`, as an agent files them.
 fn reviewed(core: &mut Core) {
-    for (tool, arguments) in calls() {
+    for (tool, arguments) in calls(core) {
         if matches!(tool.as_str(), "file_finding" | "mark_nothing_found") {
             asked(core, &tool, &arguments);
         }

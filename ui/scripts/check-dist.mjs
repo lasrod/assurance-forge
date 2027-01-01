@@ -21,6 +21,7 @@ export const SWITCHES = [
   ['slowChecks', '`?slowChecks=`, the derived reads slowed (src/core/wasmCore.ts)'],
   ['slowOpen', '`?slowOpen=`, an open slowed (src/core/wasmCore.ts)'],
   ['/samples/', '`?sample=`, a sample case opened (src/document/useDocument.ts)'],
+  ['further.sacm', '`?patterns=test`, a further pattern (src/testPatterns.ts)'],
 ];
 
 /** The files a page runs or shows; fonts, images and the core's WebAssembly are not read. */

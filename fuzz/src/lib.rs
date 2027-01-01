@@ -148,6 +148,14 @@ pub fn mcp_arguments(data: &[u8]) -> bool {
         at: 1.0,
         mode: af_agent::modes::FILE,
     };
+    // What is filed is filed from a packet sent before: of the node the
+    // seeds file on.
+    if params.pointer("/arguments/packet").is_some() {
+        let read = af_agent::call("review_packet", Some(&serde_json::json!({ "node": "G2" })));
+        if let Ok(af_agent::Call::Ask(read)) = read {
+            let _ = core.answer(read, context);
+        }
+    }
     let Ok(answer) = core.answer(request, context) else {
         return false;
     };
@@ -251,7 +259,7 @@ mod tests {
                 .iter()
                 .filter(|seed| seed.target == "mcp_arguments")
                 .count(),
-            14
+            15
         );
     }
 

@@ -178,3 +178,69 @@ fn a_kept_description_names_the_node_as_the_whole_case_shows_it() {
         .expect("a Goal");
     assert_eq!(goal.described, ["[Vehicle]G1"]);
 }
+
+/// Two nodes that share the largest number an identifier can end in are
+/// listed with the repair that numbers one anew, where making the list
+/// stopped the core as the file was opened.
+#[test]
+fn a_file_whose_nodes_share_the_largest_identifier_has_its_problems_listed() {
+    let text = String::from_utf8(testdata("sacm/modules-numbered-per-module.sacm.xmi"))
+        .expect("setup: UTF-8");
+    let largest = format!("content=\"G{}\"", u64::MAX);
+    let mut parts = text.splitn(3, "content=\"G2\"");
+    let shared: String = [parts.next(), parts.next(), parts.next()]
+        .map(|part| part.expect("setup: two modules number a G2"))
+        .join(&largest);
+    let shared = shared.replacen("content=\"G3\"", &largest, 1);
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(matches!(
+        core.open(shared.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    assert!(
+        problems.iter().any(|problem| problem.code == "AF-GSN-009"),
+        "setup: they share it"
+    );
+}
+
+/// Two goals that share any identifier are numbered past the largest, which
+/// another has: the problems of the file opened are listed, though the
+/// repair has no higher number to offer.
+#[test]
+fn a_shared_identifier_below_the_largest_has_its_problems_listed() {
+    let text = String::from_utf8(testdata("sacm/modules-numbered-per-module.sacm.xmi"))
+        .expect("setup: UTF-8");
+    let largest = format!("content=\"G{}\"", u64::MAX);
+    // The vehicle's G2 becomes a second G1, and its G3 the largest.
+    let file = text
+        .replacen("content=\"G2\"", "content=\"G1\"", 1)
+        .replacen("content=\"G3\"", &largest, 1);
+    assert!(file.contains(&largest), "setup: a G3");
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    assert!(matches!(
+        core.open(file.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    assert!(
+        problems.iter().any(|problem| problem.code == "AF-GSN-009"),
+        "setup: two share a G1"
+    );
+}
+
+/// The first goal added to a file opened with the largest number in it.
+#[test]
+fn a_goal_is_added_to_a_file_with_the_largest_identifier() {
+    let text = String::from_utf8(testdata("sacm/modules-numbered-per-module.sacm.xmi"))
+        .expect("setup: UTF-8");
+    let largest = format!("content=\"G{}\"", u64::MAX);
+    let file = text.replacen("content=\"G3\"", &largest, 1);
+    assert!(file.contains(&largest), "setup: a G3");
+    let mut core = Core::new(fonts(), Style::default(), "en");
+    let OpenResult::Opened { revision, .. } = core.open(file.as_bytes()) else {
+        panic!("setup: opened");
+    };
+    let added = core.add(Some("v_G2"), af_api::contract::ElementKind::Goal, revision);
+    assert!(matches!(added, EditResult::Applied { .. }), "{added:?}");
+}

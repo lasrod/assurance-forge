@@ -27,7 +27,7 @@ is named where that helps. The full lists behind this page are
 |---|---|---|
 | The desktop application | The editor, for Windows x64, macOS on Apple silicon and Linux x64 | A package from the [releases page](https://github.com/lasrod/assurance-forge/releases) |
 | af-mcp | The MCP server your own agent starts, so it can read a case and file findings | Inside each desktop package, beside the application |
-| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **Review ▸ Agents…** opens them |
+| The Claude Desktop bundle and the Claude Code plugin | af-mcp packed for those two clients; the plugin adds the build, review and challenge skills | Inside each desktop package, in its `agents` folder; the application's **Review ▸ Agents…** opens them |
 | The web application | The same editor in your browser | `https://app.assurance-forge.com` for releases. `https://daily.assurance-forge.com` is the daily build of `main`, for trying what is not released |
 
 Assurance Forge contains no AI model, calls no AI service and stores no API
@@ -62,7 +62,7 @@ release's tag: a file someone changed fails it.
 On **Windows**, in PowerShell, in the folder you downloaded to:
 
 ```powershell
-$file = 'assurance-forge-0.7.0-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.10.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
@@ -92,10 +92,10 @@ which runner. GitHub keeps it. You check it with the
 (`gh auth login`):
 
 ```bash
-gh attestation verify assurance-forge-0.7.0-windows-x86_64-setup.exe \
+gh attestation verify assurance-forge-0.10.0-windows-x86_64-setup.exe \
   --repo lasrod/assurance-forge \
   --signer-workflow lasrod/assurance-forge/.github/workflows/release.yml \
-  --source-ref refs/tags/0.7.0 \
+  --source-ref refs/tags/0.10.0 \
   --deny-self-hosted-runners
 ```
 
@@ -136,6 +136,13 @@ For an unattended install, the installer takes NSIS's usual options:
 folder. The folder you give becomes the default for later installs on that
 account.
 
+If a script upgrades or uninstalls immediately after installation, it
+can [exit with code 2](https://github.com/lasrod/assurance-forge/issues/1287)
+while Windows is still reading the new file. Check that Assurance Forge
+is closed, including in other user sessions. Wait a few seconds and retry
+once. If it still exits with 2, stop the script and check what is using
+`af-desktop.exe` before continuing.
+
 ### macOS
 
 1. Open the `.dmg` and drag Assurance Forge to **Applications**. Opened from
@@ -155,7 +162,7 @@ at `/Applications/Assurance Forge.app/Contents/MacOS/af-mcp`.
 ### Linux
 
 ```bash
-sudo apt install ./assurance-forge-0.7.0-linux-x86_64.deb
+sudo apt install ./assurance-forge-0.10.0-linux-x86_64.deb
 ```
 
 apt does not ask about a signature for a file on your disk: the two checks
@@ -189,7 +196,8 @@ it is kept: your account, your folders, your browser profile.
 | The review report | `<case>.review.json` beside the case, or where you save it. It names the reviewers and the agents' clients | You remove it |
 | The recovery copy: the case and its review while changes are not saved | `<case file name>.af/recovery.json` beside the case | You save, undo to the saved state, or close and choose not to keep the changes. The folder goes with it when it is empty |
 | An unsaved copy another session left, set aside | `<case file name>.af/recovery.earlier-<time>.json` | You restore or discard it: the application offers it when the file is next opened |
-| A copy that could not be read, set aside | `<case file name>.af/recovery.unreadable-<time>.json` | You remove it. The application never deletes it |
+| A copy that could not be read, set aside | `<case file name>.af/recovery.unreadable-<time>.json` | Discard, when the application asks as it finds it; otherwise you remove it |
+| A lock file: empty, it tells other windows that one is at work on that copy | The copy's name with `.lock` after it, in the same folder | The copy goes, or that window closes. One a crash left goes when the file is next opened |
 
 A case that has never been saved to a file has no recovery copy.
 
@@ -201,7 +209,7 @@ A case that has never been saved to a file has no recovery copy.
 |---|---|---|---|
 | Recent files (the latest 10 paths) and the pattern library's folders: `recent.json`, `pattern-folders.json` | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.config/<id>` |
 | The security event log: `security-events.jsonl` and `security-events.1.jsonl`, at most 512 KiB each | `%APPDATA%\<id>` | `~/Library/Application Support/<id>` | `~/.local/share/<id>` |
-| Settings: the layout and panels, **Draw shared elements once**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (when an agent may challenge, the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
+| Settings: the layout and panels, **Draw shared elements once**, **Hide recent files**, development mode, problem filters, the export's choices, the reviewer's name, Agents (MCP) on or off, the agents always allowed to file, and the agents' settings (the findings before you are asked, **Save when I accept a proposal**). Kept in the window's web storage | `%LOCALAPPDATA%\<id>\webview-2` (the window's whole profile; releases up to 0.7.0 used `webview-1` beside it, and a development build, and releases before 0.4.0-alpha.2, `EBWebView`; an update copies the settings and leaves the earlier folder) | `~/Library/WebKit/<id>` and `~/Library/Caches/<id>`, macOS's places for an application's web data (not checked on a Mac) | `~/.local/share/<id>` |
 | While Agents (MCP) is on: the instance record, with the link's 256-bit token | `%LOCALAPPDATA%\AssuranceForge\instances`, readable by you and the system alone | `~/Library/Caches/AssuranceForge/instances`, mode 700; the link's socket there or, under a long home folder, in `/tmp/assurance-forge-<user id>`, mode 700 | `$XDG_RUNTIME_DIR/assurance-forge`, or `~/.local/state/assurance-forge`; the link's socket there or in `/tmp/assurance-forge-<user id>`, mode 700 |
 
 The instance record is removed when you turn Agents (MCP) off or close the
@@ -313,12 +321,10 @@ its **Copy**, and af-mcp's full path filled in:
 | VS Code | **Install in VS Code**, or the JSON shown, in your workspace's `.mcp.json` or `~/.copilot/mcp-config.json`, the files with `mcpServers` that [VS Code's reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration) names | As Claude Desktop's |
 | Another MCP client | af-mcp's path, started over stdio | `--allow <folder>`, once for each folder |
 
-af-mcp's other options: `--challenges whenAsked|whileBuilding|never` says
-when an agent may challenge a case file (`whenAsked`, the default, takes no
-challenge on a file); `--web-origin <origin>` lets in a page from an address
-other than Assurance Forge's own sites; `--web-port <port>` listens on a
-port other than 47613. Leave the last two alone: Assurance Forge's sites
-reach af-mcp only on port 47613, and only from their own addresses.
+af-mcp's other options: `--web-origin <origin>` lets in a page from an
+address other than Assurance Forge's own sites; `--web-port <port>` listens
+on a port other than 47613. Leave both alone: Assurance Forge's sites reach
+af-mcp only on port 47613, and only from their own addresses.
 
 ### The grants
 
@@ -357,10 +363,20 @@ open **Review ▸ Agents…**:
    agent, or to do it by hand, **Manual setup** has the file for your agent
    and system, from the release's page on GitHub. For Claude
    Desktop that is the bundle: open it, and Claude Desktop asks before it
-   installs af-mcp. For any other client it is af-mcp alone: keep it where
+   installs af-mcp. **Choose one setup method.** If you use the bundle,
+   skip the JSON below the download. Claude Desktop keeps any earlier
+   manual entry alongside the bundle and can start both servers. Before
+   installing, use **Settings ▸ Developer ▸ Edit Config** to remove only
+   the old `assurance-forge` entry under `mcpServers`. Keep your other
+   servers, save and restart Claude Desktop.
+   For any other client the download is af-mcp alone. Keep it where
    it can stay, on macOS and Linux make it executable (`chmod +x`), and give
    its full path in place of `af-mcp` in the setup shown. The files are not
-   signed yet, so your system may warn you.
+   signed yet, so your system may warn you. macOS stops af-mcp the first time
+   it is started: choose **Done**, then **System Settings ▸ Privacy &
+   Security ▸ Open Anyway** beside the line about af-mcp (offered for about an
+   hour), and have your agent start it again. Each version you download needs
+   this once. The bundle needs none of this in Claude Desktop.
 2. Tick **Let my agents reach this case**. A pairing code appears.
    Copy it and give it to your agent: "Pair with Assurance Forge, code …".
    af-mcp then listens on `127.0.0.1` port 47613, on your computer only,
@@ -369,10 +385,10 @@ open **Review ▸ Agents…**:
    with the code. An agent that has no `pair` tool runs the MCP server of the
    earlier C++ application, which was registered as `assurance-forge` too.
    Assurance Forge Connect finds it and offers **Replace**. By hand, remove
-   it, then set the agent up again as in step 1: in Claude Desktop,
-   delete `assurance-forge` from `claude_desktop_config.json` (**Settings ▸
-   Developer ▸ Edit Config**) and restart it; in Claude Code,
-   `claude mcp remove assurance-forge`.
+   only the older entry. In Claude Desktop, follow step 1. If the bundle
+   is already installed, restart Claude Desktop and try pairing again
+   without adding another entry. In Claude Code, use
+   `claude mcp remove assurance-forge` and set up the new server.
 4. If the dialog says the browser does not let the page reach this
    computer, allow local network access in the site's settings.
 
@@ -448,12 +464,24 @@ no log; af-mcp writes the same kind of line to its standard error.
 
 The full statement is [the OWASP assessment's](owasp.md#ai-risks-and-known-limitations).
 
+## When sharing your screen
+
+Turn on **View ▸ Hide recent files** before sharing. It hides the list on
+the start page and under **File ▸ Open Recent** in this window. Check each
+window you plan to show. The choice is saved with your settings when web
+storage is available.
+
+Files you open still enter the history as usual, including browser copies.
+Anyone can turn the setting off again. The open case, recovery prompts and
+system file dialogs can still show names or paths.
+
 ## Removing what the application keeps
 
 ### From the application
 
 - **Recent files**: **Clear recent files** on the start page (close the
-  case first). In the browser it removes the copies too.
+  case first and turn off **View ▸ Hide recent files** if needed). In the
+  browser it removes the copies too.
 - **The pattern library**: **Remove Folder** or **Remove from Library** in
   the Patterns tab. The files in your folders are not touched.
 - **A recovery copy**: save, or choose **Discard** when it is offered.
@@ -476,6 +504,9 @@ uninstall (`/S`), those stay: delete the two folders by hand. The
 uninstaller gives `.sacm` back to what had it before. Then delete
 `%LOCALAPPDATA%\AssuranceForge`: it holds an empty `instances` folder, or,
 after a crash, an instance record with its token.
+
+If a silent uninstall exits with 2, [follow the retry steps](#windows)
+before deleting any folders.
 
 **macOS.** Drag the application from **Applications** to the Trash. Then
 delete `~/Library/Application Support/com.assuranceforge.desktop`,
@@ -506,7 +537,8 @@ site kept.
 ### Beside your cases, and in your agents
 
 - The `<case file name>.af` folders beside your cases hold only recovery
-  copies; delete them when you no longer need those changes. The
+  copies and their lock files; delete them when you no longer need those
+  changes. The
   `<case>.review.json` reports are your files: keep or delete them as any
   other.
 - Remove af-mcp from each client you set it up in

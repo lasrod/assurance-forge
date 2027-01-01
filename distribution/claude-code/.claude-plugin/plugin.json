@@ -1,7 +1,7 @@
 {
   "name": "assurance-forge",
   "displayName": "Assurance Forge",
-  "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge, challenge it, and build one in GSN: af-mcp, with a review skill and one reviewer per pass, and a challenge skill and one challenger per node.",
+  "description": "Review a safety case against the Safety Case Core Guidelines in Assurance Forge, challenge it, and build one in GSN: af-mcp with build, review and challenge skills. Build offers small proposals for you to decide.",
   "author": {
     "name": "Assurance Forge",
     "url": "https://github.com/lasrod/assurance-forge"

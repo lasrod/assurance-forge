@@ -289,6 +289,7 @@ fn sf4_the_away_dialog_offers_a_linked_files_module_and_cites_it_by_href_as_one_
         ElementKind::Goal,
         "linked-steering.sacm.xmi#SG2",
         false,
+        None,
         revision,
     )
     else {
@@ -449,6 +450,291 @@ fn sf6_a_linked_file_changed_with_the_case_unchanged_makes_a_proposal_stale() {
     // Not there, it cannot be verified.
     assert!(core.link_failed(STEERING, "AF-LINKED-001"));
     assert_eq!(p1(&core), stale);
+}
+
+/// #1765: while the proposals wait to be made again after a save to another
+/// folder and an undo (RS6), each is as current as it was: the case it was
+/// made against is named from the new folder with the case.
+#[test]
+fn sf8_a_proposal_that_waits_after_a_save_elsewhere_is_still_current() {
+    use af_api::contract::{EditResult, ElementKind, ProposalState, Relinked};
+    let mut core = proposed_with_steering();
+    core.rebase_in_slices(true);
+    let to = |part: &str| Relinked {
+        from: part.to_owned(),
+        to: format!("../src/{part}"),
+    };
+    // Nothing the proposal, which sets G1's statement, names.
+    let revision = core.revision();
+    assert!(
+        matches!(
+            core.add(None, ElementKind::Goal, revision),
+            EditResult::Applied { .. }
+        ),
+        "setup"
+    );
+    while core.history().rebasing > 0 {
+        let _ = core.rebase_next();
+    }
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    let known = [to(STEERING), to("linked-absent.sacm.xmi")];
+    assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    assert!(matches!(core.undo(), EditResult::Applied { .. }));
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+    while core.history().rebasing > 0 {
+        let _ = core.rebase_next();
+    }
+    assert_eq!(p1(&core), (ProposalState::Current, None));
+}
+
+/// What a file is named from the folder a case is saved to.
+fn named(from: &str, to: &str) -> af_api::contract::Relinked {
+    af_api::contract::Relinked {
+        from: from.to_owned(),
+        to: to.to_owned(),
+    }
+}
+
+const STEERING_THERE: &str = "../src/linked-steering.sacm.xmi";
+
+fn applied(result: af_api::contract::EditResult) {
+    assert!(
+        matches!(result, af_api::contract::EditResult::Applied { .. }),
+        "{result:?}"
+    );
+}
+
+/// The linked sample with `text` put in after the start of its first tag
+/// that starts with `tag`.
+fn opened_with(tag: &str, text: &str) -> Core {
+    let case = String::from_utf8(sample("linked-case.sacm.xmi")).unwrap_or_default();
+    let at = case.find(tag).expect("setup: the tag");
+    let close = at + case[at..].find('>').expect("setup") + 1;
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let result = core.open(format!("{}{text}{}", &case[..close], &case[close..]).as_bytes());
+    assert!(matches!(result, OpenResult::Opened { .. }), "{result:?}");
+    core
+}
+
+/// The case open written and marked saved, its files named by `known`: what
+/// the desktop does.
+#[track_caller]
+fn saved_elsewhere(core: &mut Core, known: &[af_api::contract::Relinked]) {
+    let written = core.write_relinked(known);
+    let af_api::contract::WriteResult::Written { revision, .. } = written else {
+        panic!("{written:?}");
+    };
+    assert!(core.mark_saved_relinked(revision, known, AT));
+}
+
+/// #1765: a state undo returns to that names a file by a proxy, which no
+/// edit rewrites, is forgotten by a save to another folder; one whose files
+/// keep their names from there is not. While the case itself names it so, the
+/// save is refused.
+#[test]
+fn sf8_undo_gives_back_no_reference_a_save_elsewhere_could_not_rewrite() {
+    use af_api::contract::{ElementKind, WriteResult};
+    let without = written(&mut opened("linked-case.sacm.xmi"));
+    for (proxy, kept) in [("proxied.sacm", true), ("../src/proxied.sacm", false)] {
+        let mut core = opened_with(
+            "<argumentPackage ",
+            "<argumentElement href=\"proxied.sacm#SG2\" />",
+        );
+        let known = [
+            named(STEERING, STEERING_THERE),
+            named("linked-absent.sacm.xmi", "../src/linked-absent.sacm.xmi"),
+            named("proxied.sacm", proxy),
+        ];
+        let refused = matches!(core.write_relinked(&known), WriteResult::Refused { .. });
+        assert_eq!(refused, !kept, "{proxy}");
+        // The case without it, from a copy kept: one step.
+        let mut other = opened("linked-case.sacm.xmi");
+        let revision = other.revision();
+        applied(other.add(Some("G1"), ElementKind::Goal, revision));
+        let af_api::RecoveryCopy::Keep { copy, .. } = other.recovery_copy("case", AT) else {
+            panic!("setup: no copy");
+        };
+        assert_ne!(written(&mut other), without, "setup");
+        applied(core.restore(copy.as_bytes()));
+        assert_eq!(core.kept_documents().len(), 3, "the proxy's too");
+        saved_elsewhere(&mut core, &known);
+        assert_eq!(core.history().can_undo, kept, "{proxy}");
+    }
+}
+
+/// #1765: a file only an expression names is told of as any other, so that
+/// a state naming it is kept where the name stays the same.
+#[test]
+fn sf8_a_file_only_an_expression_names_is_told_of() {
+    let mut core = opened_with(
+        "<description xmi:id=\"d_S1\"><content>",
+        "<value xmi:type=\"sacm:ExpressionLangString\" lang=\"fr\" content=\"x\">\
+         <expression href=\"../shared/terms.sacm#E1\" /></value>",
+    );
+    let revision = core.revision();
+    applied(core.add(None, af_api::contract::ElementKind::Goal, revision));
+    let kept = core.kept_documents();
+    assert!(
+        kept.contains(&"../shared/terms.sacm".to_owned()),
+        "{kept:?}"
+    );
+    let known: Vec<_> = kept.iter().map(|part| named(part, part)).collect();
+    saved_elsewhere(&mut core, &known);
+    assert!(core.history().can_undo);
+}
+
+/// #1823: what a case keeps of another tool is written again as libSACM
+/// writes it, whatever spaces and character references the file had: no
+/// `href` of it is missed.
+#[test]
+fn an_href_kept_of_another_tool_is_found() {
+    let core = opened_with(
+        "<argumentPackage ",
+        "<xmi:Extension extender=\"other\"><note href = 'evid&#x65;nce.sacm#N1'/></xmi:Extension>",
+    );
+    let cited = core.cited_documents();
+    assert!(cited.contains(&"evidence.sacm".to_owned()), "{cited:?}");
+}
+
+/// A file told to have the name it has is no rewrite, of a proxy neither.
+#[test]
+fn sf8_a_proxys_file_that_keeps_its_name_refuses_nothing() {
+    let mut core = opened_with(
+        "<argumentPackage ",
+        "<argumentElement href=\"../shared/m.sacm#SG2\" />",
+    );
+    let same = [named("../shared/m.sacm", "../shared/m.sacm")];
+    assert_eq!(core.relink_blocked(&same), None);
+    let written = core.write_relinked(&same);
+    assert!(
+        matches!(written, af_api::contract::WriteResult::Written { .. }),
+        "{written:?}"
+    );
+}
+
+/// #1765: the files read are named anew though the case itself is not, and
+/// what is drawn follows them.
+#[test]
+fn sf8_a_file_read_under_another_spelling_is_read_through_after_the_save() {
+    let alias = "x/../linked-steering.sacm.xmi";
+    let text = String::from_utf8(sample("linked-case.sacm.xmi")).unwrap_or_default();
+    let text = text.replacen("linked-steering.sacm.xmi#SG9", &format!("{alias}#SG9"), 1);
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(text.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    assert!(matches!(
+        core.link_file(alias, &sample(STEERING)),
+        LinkResult::Read { .. }
+    ));
+    let revision = core.revision();
+    applied(core.remove("cites_no_element", revision));
+    assert_eq!(codes(&core, "away_SG1"), ["AF-VIEW-020"], "not read");
+    let known = [
+        named(STEERING, STEERING),
+        named(alias, STEERING),
+        named("linked-absent.sacm.xmi", "linked-absent.sacm.xmi"),
+    ];
+    saved_elsewhere(&mut core, &known);
+    assert_eq!(core.linked_files()[0].state, LinkedState::Read);
+    assert!(core.element("away_SG1").and_then(|e| e.away).is_some());
+}
+
+/// An agent's proposal of `command`, built on `after`: its id.
+fn proposed_by_agent(core: &mut Core, command: &serde_json::Value, after: Option<&str>) -> String {
+    use af_agent::{Answer, Request};
+    let context = || af_api::AgentContext {
+        answerer: "app-1",
+        case: "linked-case.sacm.xmi",
+        client: Some("Claude Code"),
+        session: "s1",
+        at: AT,
+        mode: af_agent::modes::APPLICATION,
+    };
+    let Ok(Answer::Overview(overview)) = core.answer(Request::CaseOverview, context()) else {
+        panic!("setup: no overview");
+    };
+    let command = command.as_object().cloned().unwrap_or_default();
+    let filed = core.answer(
+        Request::Propose(af_agent::ProposeRequest {
+            commands: vec![af_agent::ProposedCommand(command)],
+            answers: Vec::new(),
+            state: overview.of.state,
+            preview: Some(false),
+            reviewer: None,
+            after: after.map(str::to_owned),
+            new_pattern: None,
+            why: None,
+        }),
+        context(),
+    );
+    let Ok(Answer::Proposed(proposed)) = filed else {
+        panic!("{filed:?}");
+    };
+    proposed.proposal.expect("filed")
+}
+
+/// #1765: a proposal built on one accepted before the save is as current as
+/// it was once that accept is undone and the one it is built on is open again:
+/// what it was then is named anew as it is.
+#[test]
+fn sf8_a_proposal_built_on_one_accepted_follows_its_reopening() {
+    use af_api::contract::{ProposalState, ReviewResult};
+    let mut core = opened("linked-case.sacm.xmi");
+    let _ = core.link_file(STEERING, &sample(STEERING));
+    let goal =
+        serde_json::json!({ "command": "add", "parent": "G1", "kind": "Goal", "package": null });
+    let first = proposed_by_agent(&mut core, &goal, None);
+    let away = serde_json::json!({ "command": "addAway", "parent": "G1", "kind": "Goal",
+        "cites": format!("{STEERING}#SG2"), "asContext": false });
+    let second = proposed_by_agent(&mut core, &away, Some(&first));
+    applied(core.accept_proposal(&first, None, None, AT));
+    let known = [
+        named(STEERING, STEERING_THERE),
+        named("linked-absent.sacm.xmi", "../src/linked-absent.sacm.xmi"),
+    ];
+    saved_elsewhere(&mut core, &known);
+    applied(core.undo());
+    let reopened = core.reopen_proposal(&first);
+    assert!(
+        !matches!(reopened, ReviewResult::Refused { .. }),
+        "{reopened:?}"
+    );
+    let review = core.review().expect("a review");
+    for proposal in &review.proposals {
+        assert_eq!(proposal.held, None, "{}", proposal.id);
+        assert_eq!(proposal.state, ProposalState::Current, "{}", proposal.id);
+    }
+    assert_eq!(review.proposals[1].id, second);
+}
+
+/// #1765: the files of a case only a proposal was made against are told of
+/// too; where one has no name from the new folder, the proposal is not
+/// current until made again.
+#[test]
+fn sf8_a_proposal_made_against_a_case_that_cannot_follow_is_not_current() {
+    use af_api::contract::{ElementKind, ProposalState, TextField};
+    // P1 sets G1's statement; the case sets another, so that P1 stays on the
+    // case as it was, and then loses its one citation of linked-absent.
+    let mut core = proposed_with_steering();
+    applied(core.set_text("G1", TextField::Statement, "It is safe."));
+    let revision = core.revision();
+    applied(core.remove("cites_no_file", revision));
+    assert_eq!(p1(&core).0, ProposalState::Stale, "setup");
+    // More edits than undo keeps, so that nothing else holds that case.
+    for _ in 0..af_session::HISTORY {
+        let revision = core.revision();
+        applied(core.add(None, ElementKind::Goal, revision));
+    }
+    let absent = "linked-absent.sacm.xmi";
+    assert!(core.kept_documents().contains(&absent.to_owned()));
+    // It has no name from there: the proposal is made against no case now.
+    saved_elsewhere(&mut core, &[named(STEERING, STEERING_THERE)]);
+    assert!(!core.kept_documents().contains(&absent.to_owned()));
+    assert_eq!(p1(&core).0, ProposalState::Stale);
+    assert!(core.history().can_undo, "the last edit");
 }
 
 /// SF6: the review report records each linked file read and those each
@@ -635,4 +921,58 @@ fn sf6_a_file_changed_is_said_against_a_copy_with_no_review_and_the_report_saved
     assert!(core.mark_review_saved(review_revision, 0.0));
     let _ = core.link_file(STEERING, &sample(STEERING));
     assert!(changed(&core), "changed since the report saved");
+}
+
+/// #1823: a recovery copy keeps that a file a proposal cites had no name from
+/// the folder the case was saved to; a file it was only made with is no
+/// citation, and keeps the reason it had.
+#[test]
+fn sf8_a_recovery_copy_keeps_a_cited_file_with_no_name() {
+    use af_api::contract::{EditResult, ElementKind, ProposalState};
+    let mut core = proposed_with_steering();
+    assert!(matches!(
+        core.start_proposal(None, None, AT),
+        EditResult::Shown { .. }
+    ));
+    let revision = core.revision();
+    applied(core.add_away(
+        "G1",
+        ElementKind::Goal,
+        &format!("{STEERING}#SG2"),
+        false,
+        None,
+        revision,
+    ));
+    assert!(matches!(
+        core.close_proposal(AT + 1.0),
+        EditResult::Shown { .. }
+    ));
+    let known = [named(
+        "linked-absent.sacm.xmi",
+        "../src/linked-absent.sacm.xmi",
+    )];
+    assert!(core.mark_saved_relinked(core.revision(), &known, AT));
+    let codes = |core: &Core| -> Vec<Option<String>> {
+        let review = core.review().expect("a review");
+        assert!(
+            review
+                .proposals
+                .iter()
+                .all(|proposal| proposal.state == ProposalState::Stale)
+        );
+        let held = review.proposals.iter().map(|each| each.held.as_ref());
+        held.map(|held| held.map(|held| held.code.clone()))
+            .collect()
+    };
+    let known = vec![
+        Some("AF-REVIEW-044".to_owned()),
+        Some("AF-REVIEW-077".to_owned()),
+    ];
+    assert_eq!(codes(&core), known);
+    let af_api::RecoveryCopy::Keep { copy, .. } = core.recovery_copy("case", AT) else {
+        panic!("setup: no copy");
+    };
+    let mut again = opened("linked-case.sacm.xmi");
+    applied(again.restore(copy.as_bytes()));
+    assert_eq!(codes(&again), known);
 }

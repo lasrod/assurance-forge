@@ -5,15 +5,22 @@ import type { SaveResult, SvgExport, PageExport, ExportViewer, Core } from '../c
 import { StartError } from '../core/start';
 import type { Edits } from './edits';
 
-export function useExportCommands({ coreRef, latest, setState, fileName }: Pick<Edits, 'coreRef' | 'latest' | 'setState'> & { fileName: string | null }) {
+interface Exporting extends Pick<Edits, 'coreRef' | 'latest' | 'setState'> {
+  fileName: string | null;
+  /** The case's revision with the edits applied, drawn or not; null while nothing is open. */
+  revisionApplied: () => number | null;
+}
+
+export function useExportCommands({ coreRef, latest, setState, fileName, revisionApplied }: Exporting) {
   /** File ▸ Export Review as Markdown… (RR10): `text`, which the page made. */
   const saveReviewMarkdown = useCallback(
     async (text: string): Promise<void> => {
       const on = coreRef.current;
-      if (!on || fileName === null) return;
+      const revision = revisionApplied();
+      if (!on || fileName === null || revision === null) return;
       let result: SaveResult;
       try {
-        result = await on.saveReviewMarkdown(fileName, text);
+        result = await on.saveReviewMarkdown(fileName, revision, text);
       } catch {
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
@@ -21,16 +28,17 @@ export function useExportCommands({ coreRef, latest, setState, fileName }: Pick<
       if (result.result === 'refused') setState({ kind: 'reviewSaveRefused', code: result.code });
       else setState({ kind: 'reviewSaved', name: result.name, downloaded: on.saveReviewAs === null, markdown: true });
     },
-    [coreRef, fileName, setState],
+    [coreRef, fileName, revisionApplied, setState],
   );
   /** Export Findings… (CR9 of the challenge round): `text`, made of what the Review tab lists, saved or downloaded. */
   const saveFindings = useCallback(
     async (text: string, format: 'md' | 'csv'): Promise<void> => {
       const on = coreRef.current;
-      if (!on || fileName === null) return;
+      const revision = revisionApplied();
+      if (!on || fileName === null || revision === null) return;
       let result: SaveResult;
       try {
-        result = await on.saveFindings(fileName, text, format);
+        result = await on.saveFindings(fileName, revision, text, format);
       } catch {
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
@@ -38,16 +46,17 @@ export function useExportCommands({ coreRef, latest, setState, fileName }: Pick<
       if (result.result === 'refused') setState({ kind: 'findingsExportRefused', code: result.code });
       else setState({ kind: 'findingsExported', name: result.name, downloaded: on.saveReviewAs === null });
     },
-    [coreRef, fileName, setState],
+    [coreRef, fileName, revisionApplied, setState],
   );
   /** Export as CSV… of the Claims and evidence tab (CA-5, #1330): `text`, the register as the tab shows it, saved or downloaded. */
   const saveClaimsEvidence = useCallback(
     async (text: string): Promise<void> => {
       const on = coreRef.current;
-      if (!on || fileName === null) return;
+      const revision = revisionApplied();
+      if (!on || fileName === null || revision === null) return;
       let result: SaveResult;
       try {
-        result = await on.saveClaimsEvidence(fileName, text);
+        result = await on.saveClaimsEvidence(fileName, revision, text);
       } catch {
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
@@ -55,7 +64,7 @@ export function useExportCommands({ coreRef, latest, setState, fileName }: Pick<
       if (result.result === 'refused') setState({ kind: 'cseExportRefused', code: result.code });
       else setState({ kind: 'cseExported', name: result.name, downloaded: on.saveReviewAs === null });
     },
-    [coreRef, fileName, setState],
+    [coreRef, fileName, revisionApplied, setState],
   );
   /** An export the core makes, saved or downloaded by `make`, said in the status bar as what it is (`as`). */
   const exported = useCallback(

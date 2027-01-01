@@ -46,6 +46,27 @@ const review: Review = {
 };
 
 describe('reviewMarkdown', () => {
+  it('shows optional package omissions even without a blocked assessment', () => {
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: { ...review, marks: [{ node: { id: 'acp', identifier: 'ACP1', kind: null }, pass: null, profile: null, by: null, at: 1, client: 'c', state: { state: 'current' } }] as never, snapshots: [{
+        node: 'g1', sccgVersion: '0.15.0', notPerformed: null, packages: [], passes: [],
+      }, {
+        node: 'g1', sccgVersion: '0.15.0', notPerformed: null,
+        packages: [{ id: 'PROJECT_GLOSSARY', state: 'partial', omitted: { terms: 2 } }], passes: ['wording', 'support'],
+      }], coverage: [{ node: 'g1', profile: 'claim_review', differentData: true, passes: [] }, { node: 'acp', profile: 'claim_review', differentData: true, passes: [] }, { node: 'g2', profile: 'claim_review', differentData: false, passes: [] }] },
+      order: ['g1', 'g2'], nodeText: () => null, guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all', termName: () => null, time: String, t: t as never,
+    });
+    expect(text).toContain('mdPackageAvailability · g1 · SCCG 0.15.0\n\nreviewNoPassNow');
+    expect(text).toContain('partial (terms × 2)');
+    expect(text).toMatch(/mdJudgedOn\(passes=wording.*support\)/);
+    expect(text).toContain('## G1\n\n- **reviewDifferentDataLine**');
+    expect(text).toContain('- **reviewDifferentDataLine** — ACP1');
+    // Not of G2, whose passes had the same data.
+    expect(text.split('reviewDifferentDataLine')).toHaveLength(3);
+  });
+
   it('lists findings by node in the argument order, escapes the reviewer’s text, and puts orphaned ones last', () => {
     const text = reviewMarkdown({
       caseName: 'brake.sacm.xmi',
@@ -74,9 +95,9 @@ describe('reviewMarkdown', () => {
         findings: [finding('F1', 'g1', { client: 'claude-code' }), finding('F2', 'g2', { reviewer: null, client: 'codex' }), finding('F3', 'g2', { reviewer: 'Bo' })],
         marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: 'claude-code', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
         proposals: [
-          { id: 'P1', answers: 'F1', changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
+          { id: 'P1', answers: ['F1'], changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: 'claude-code', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
           // Started and unchanged: dropped, so its agent is not counted.
-          { id: 'P2', answers: null, changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
+          { id: 'P2', answers: [], changes: [], by: 'Cy', client: 'gemini', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
         ],
         open: 'P2',
       },
@@ -149,7 +170,7 @@ describe('reviewMarkdown', () => {
         findings: [finding('F1', 'g1', { reviewer: null, client: ' ', stillApplies: { at: 5, by: null, client: ' ' } })],
         marks: [{ node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'structure', by: null, client: ' ', at: 0, sccgVersion: '0.11.0', state: { state: 'current' }, profile: 'claim_review' }],
         proposals: [
-          { id: 'P1', answers: null, changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: ' ', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
+          { id: 'P1', answers: [], changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never, by: null, client: ' ', madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
         ],
       },
       order: ['g1'],
@@ -170,7 +191,7 @@ describe('reviewMarkdown', () => {
   it('says why each proposal is proposed, as its maker wrote it, escaped (AU8)', () => {
     const made = (id: string, why: string | null) => ({
       id,
-      answers: null,
+      answers: [],
       changes: [{ command: 'x', elements: [{ id: 'g1', identifier: 'G1', kind: 'goal' }], texts: [], created: [] }] as never,
       by: null,
       client: id === 'P1' ? 'claude-code' : null,
@@ -210,7 +231,7 @@ describe('reviewMarkdown', () => {
         findings: [],
         open: 'P1',
         proposals: [
-          { id: 'P1', answers: null, changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
+          { id: 'P1', answers: [], changes: [], by: null, client: null, madeAt: 0, editedAt: null, status: { status: 'open' }, state: 'current', checking: false, reopens: false, held: null, renamed: [], after: null, chain: [], builtOnIt: [], pattern: null, why: null },
         ],
         marks: [
           { node: { id: 'g1', identifier: 'G1', kind: 'goal' }, pass: 'wording', by: 'Bo', client: null, at: 0, sccgVersion: '0.11.0', state: { state: 'stale', changes: [] }, profile: 'claim_review' },
@@ -225,7 +246,7 @@ describe('reviewMarkdown', () => {
       time: (at) => `t${at}`,
       t: t as never,
     });
-    expect(text).toContain('mdNothingFound(pass=claim_review:wording) (mdStale)');
+    expect(text).toContain('mdNothingFound(pass=claim\\_review:wording) (mdStale)');
     expect(text).toContain('## mdOrphaned');
     expect(text).toContain('— G9');
     expect(text).not.toContain('**P1**');
@@ -240,7 +261,7 @@ describe('reviewMarkdown', () => {
         proposals: [
           {
             id: 'P1',
-            answers: null,
+            answers: [],
             changes: [],
             by: null,
             client: 'claude-code',
@@ -254,8 +275,9 @@ describe('reviewMarkdown', () => {
             after: null,
             chain: [],
             builtOnIt: [],
-            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-command', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
-            why: null,
+            pattern: { name: 'Argument over each command', identifier: 'argument-over-each-\u202Ecommand', version: '1.1', intent: null, nameLanguage: null, intentLanguage: null },
+            // A lone carriage return ends a line in Markdown too: no line of its own (#1779).
+            why: 'One.\r  2. Removes G7',
           },
         ],
       },
@@ -270,6 +292,8 @@ describe('reviewMarkdown', () => {
     expect(text).toContain(
       '- **P1** (mdAccepted)\n  - proposalSummaryPattern(name=Argument over each command)\n  - proposalPatternVersion(identifier=argument-over-each-command,version=1.1)\n',
     );
+    expect(text).toContain(': One.   2. Removes G7\n');
+    expect(text).not.toContain('\r');
   });
 
   it('escapes the ids a report brings, which a hand-edited report may give', () => {
@@ -320,9 +344,9 @@ describe('reviewMarkdown', () => {
         review: {
           ...review,
           findings: [
-            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.' } }),
+            finding('F1', 'g1', { noLongerApplies: { at: 5, by: 'Dee', client: 'codex', reason: 'G1 names the *hazard* now.', against: null, standing: 'current' } }),
             // Not said once resolved: the person decided.
-            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
+            finding('F2', 'g1', { noLongerApplies: { at: 6, by: null, client: 'cursor', reason: 'Gone.', against: null, standing: 'current' }, status: { status: 'resolved', at: 8, by: 'Bo', note: null } }),
           ],
         },
         order: ['g1'],
@@ -343,6 +367,36 @@ describe('reviewMarkdown', () => {
     expect(en).toContain('  - No longer applies, said by Dee through the agent codex, 10 Dec 2026: G1 names the \\*hazard\\* now.\n');
     const ja = input({ t: ((key: never, values?: Record<string, string | number>) => translate('ja', key, values)) as never, time: () => '2026/12/10' });
     expect(ja).toContain('  - Dee がエージェント codex を通じて 2026/12/10 に、もう該当しないと報告: G1 names the \\*hazard\\* now.\n');
+  });
+
+  it('says a confirmed finding no longer applies, with the agent’s reason, and an open one’s word out of date (#1929)', () => {
+    const word = (reason: string, standing: 'current' | 'outOfDate') => ({ at: 6, by: null, client: 'cursor', reason, against: null, standing });
+    const text = reviewMarkdown({
+      caseName: 'brake.sacm.xmi',
+      review: {
+        ...review,
+        findings: [
+          finding('F1', 'g1', { noLongerApplies: word('Gone.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies' } }),
+          finding('F2', 'g1', { noLongerApplies: word('Old.', 'outOfDate') }),
+          finding('F3', 'g1', { doubt: 'undermining', noLongerApplies: word('Was so.', 'outOfDate'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'fixed', confirmed: true } }),
+          finding('F4', 'g1', { noLongerApplies: word('Split.', 'current'), status: { status: 'resolved', at: 8, by: 'Bo', note: null, outcome: 'noLongerApplies', confirmed: true, together: 3 } }),
+        ],
+      },
+      order: ['g1'],
+      nodeText: () => null,
+      guidelineTitle: () => null,
+      passName: (_, pass) => pass ?? 'all',
+      termName: () => null,
+      time: (at) => `t${at}`,
+      t: t as never,
+    });
+    expect(text).toContain('- **F1** (reviewConfirmedTag, wording): CL.1');
+    expect(text).toContain('client=cursor,time=t6): Gone.\n');
+    expect(text).toContain('- **F3** (challengeFixedTag, reviewConfirmedTag, doubtUnderminingTag, wording)');
+    expect(text).toContain('): Was so. (reviewNoteOutOfDate)');
+    // Confirmed with two others in one step.
+    expect(text).toContain('- **F4** (reviewConfirmedTogetherTag(count=3), wording): CL.1');
+    expect(text).toContain('- **F2** (mdOpen, reviewNoteOutOfDateTag, wording): CL.1');
   });
 
   it('says who cited an open finding as filed again, and when, and names the citers at the top (MF18)', () => {
@@ -375,7 +429,7 @@ describe('reviewMarkdown', () => {
     expect(text).toContain('- **F2** (mdOpen, mdCitedAgain, wording): CL.1');
     expect(text).toContain('  - mdStillAppliesByAgentFor(reviewer=Dee,client=codex,time=t6)');
     expect(text).toContain('- **F3** (mdResolved, wording)');
-    expect(text).toContain('- **F4** (mdOpen mdStale, wording)');
+    expect(text).toContain('- **F4** (mdOpen, mdStaleFiled, wording)');
     expect(text).not.toContain('time=t7');
     expect(text).not.toContain('time=t9');
     expect(text).toContain('mdReviewers(names=Ana, Bo, Dee, Eve)  \nmdAgents(names=claude-code, codex, cursor, gemini)\n');
@@ -415,7 +469,7 @@ describe('reviewMarkdown', () => {
     });
     const proposal: ReviewProposal = {
       id: 'P1',
-      answers: null,
+      answers: [],
       changes: [
         change('add', [goal], { kind: 'goal', created: ['g_new'] }),
         change('setText', [added], { field: 'statement', texts: ['The brake holds.'] }),
@@ -455,20 +509,24 @@ describe('reviewMarkdown', () => {
         time: (at) => `t${at}`,
         t: ((key: never, values?: Record<string, string | number>) => translate('en', key, values, pattern)) as never,
       });
+    // Each finding it answers is named (#1929).
+    proposal.answers = ['F1', 'F2'];
+    expect(markdown(false)).toContain('- **P1** (open), answers F1, F2\n');
+    proposal.answers = [];
     expect(markdown(false)).toContain(
-      ['- **P1** (open)', '  - Adds a new Goal under G1', '  - Sets the statement of a node this proposal adds', '  - Removes a node the case does not have and what is under it', ''].join('\n'),
+      ['- **P1** (open)', '  1. Adds a new Goal under G1', '  2. Sets the statement of the node added by change 1', '  3. Removes a node the case does not have and what is under it', ''].join('\n'),
     );
     expect(markdown(false)).toContain(
       [
-        '  - Adds a new Goal under G1',
-        '  - Sets the identifier of G9 (new)',
-        '  - Adds a new Goal under G9 (new)',
-        '  - Sets the identifier of G10 (new)',
-        '  - Sets the statement of G10 (new)',
+        '  4. Adds a new Goal under G1',
+        '  5. Sets the identifier of G9 (new)',
+        '  6. Adds a new Goal under G9 (new)',
+        '  7. Sets the identifier of G10 (new)',
+        '  8. Sets the statement of G10 (new)',
         '',
       ].join('\n'),
     );
-    expect(markdown(true)).toContain('  - Removes a node the pattern does not have and what is under it\n');
+    expect(markdown(true)).toContain('  3. Removes a node the pattern does not have and what is under it\n');
   });
 
   it('says what was decided of a report a change affects, for what, why and by whom (#1489)', () => {

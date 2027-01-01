@@ -852,7 +852,7 @@ As decided:
       `ui/website/plex.json`, each package's address, version, licence and
       npm integrity, and each face's path in it and SHA-256; **DATUM out**:
       `ui/website/` is a package of its own with a lockfile of its own, Vite
-      with Rollup and esbuild at the interface's versions (a test holds them
+      with its Rolldown at the interface's versions (a test holds them
       equal, so the viewer is the application's bytes), installed with
       `--ignore-workspace`, since a filter on the interface's workspace still
       installs everything its shared lockfile holds; its tests run with

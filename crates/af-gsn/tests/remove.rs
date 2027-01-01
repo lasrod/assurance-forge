@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use af_gsn::ElementKind;
 use af_gsn::commands::{AddError, Refusal, Target, add, removal, remove};
 use af_gsn::view::{Code, EdgeKind, NodeKind, View, view};
-use sacm::model::Document;
+use sacm::model::{Document, ReferenceEnd};
 use sacm::xmi::{self, Mode, ReadOptions, WriteOptions};
 
 const SAMPLES: [&str; 7] = [
@@ -332,23 +332,10 @@ fn every_removal_deletes_what_it_lists_on_every_sample() {
 /// empty Goal nobody asked for, so the inference goes instead.
 #[test]
 fn w20_holds_no_place_that_would_be_drawn() {
-    // A challenge does not draw its reasoning (E5): the Strategy is drawn
-    // under nothing before and after. An assumed inference draws it under
-    // the goal, and nothing else would once the inference goes, so it goes
-    // too and is listed.
-    for (attributes, goes, left) in [
-        (
-            r#" source="k" target="g" reasoning="s" isCounter="true""#,
-            &["k"][..],
-            &["g", "s"][..],
-        ),
-        (
-            r#" source="k" target="g" reasoning="s" assertionDeclaration="assumed""#,
-            &["k", "s"][..],
-            &["g"][..],
-        ),
-    ] {
-        let mut document = case(
+    // An assumed inference draws the Strategy under the goal, and nothing
+    // else would once the inference goes, so it goes too and is listed.
+    let argued = |attributes: &str| {
+        case(
             &[
                 element("Claim", "g", ""),
                 element("Claim", "k", ""),
@@ -356,15 +343,23 @@ fn w20_holds_no_place_that_would_be_drawn() {
                 element("AssertedInference", "i", attributes),
             ]
             .concat(),
-        );
-        let before = view(&document, "en");
-        assert_eq!(listed(&document, "k"), goes, "{attributes}");
-        removed(&mut document, "k");
-        let after = view(&document, "en");
-        assert_eq!(nodes(&after), set(left), "{attributes}");
-        assert!(placeholders(&after).is_empty(), "{attributes}");
-        assert_eq!(roots(&after), roots(&before), "{attributes}");
-    }
+        )
+    };
+    let mut document =
+        argued(r#" source="k" target="g" reasoning="s" assertionDeclaration="assumed""#);
+    let before = view(&document, "en");
+    assert_eq!(listed(&document, "k"), ["k", "s"]);
+    removed(&mut document, "k");
+    let after = view(&document, "en");
+    assert_eq!(nodes(&after), set(&["g"]));
+    assert!(placeholders(&after).is_empty());
+    assert_eq!(roots(&after), roots(&before));
+    // A challenge does not draw its reasoning (E5), which would lose the
+    // challenge unseen (W19): refused.
+    refused_as_entangled(
+        &argued(r#" source="k" target="g" reasoning="s" isCounter="true""#),
+        "k",
+    );
 }
 
 /// A node whose only line goes with its relationship goes too, and is
@@ -437,7 +432,7 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         ),
     ]
     .concat();
-    let cases: [(&str, Document, Refusal); 6] = [
+    let cases: [(&str, Document, Refusal); 7] = [
         (
             "the issue's: assumed, with a description",
             two_premises(r#" assertionDeclaration="assumed""#, described, ""),
@@ -467,6 +462,11 @@ fn w18_a_premise_is_taken_out_of_a_relationship_only_as_w37_takes_it_out() {
         (
             "a metaClaim the diagram does not draw as an ACP",
             two_premises(r#" metaClaim="m""#, "", &element("Claim", "m", "")),
+            Refusal::Entangled,
+        ),
+        (
+            "a metaClaim in another file",
+            two_premises("", r#"<metaClaim href="other.xmi#g9"/>"#, ""),
             Refusal::Entangled,
         ),
     ];
@@ -592,4 +592,227 @@ fn w20_a_described_inference_holds_a_place_and_says_so() {
     let mut changed = document.clone();
     remove(&mut changed, &shown, "g2").unwrap_or_else(|error| panic!("{error:?}"));
     assert!(!changed.contains("g2") && changed.contains("i"));
+}
+
+#[test]
+fn w19_a_relationship_with_a_meta_claim_in_another_file_does_not_go_unseen() {
+    // The view draws no ACP for it, so the removal could not list it.
+    let document = case(&format!(
+        r#"{}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g1"><name content="i"/><metaClaim href="other.xmi#g9"/></argumentElement>"#,
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+    ));
+    let shown = view(&document, "en");
+    assert_eq!(removal(&document, &shown, "g2"), Err(Refusal::Entangled));
+    let mut changed = document.clone();
+    assert!(matches!(
+        remove(&mut changed, &shown, "g2"),
+        Err(AddError::Refused(Refusal::Entangled))
+    ));
+    assert!(changed == document);
+}
+
+/// `removal` and `remove` of `id` are refused as entangled, and change
+/// nothing.
+fn refused_as_entangled(document: &Document, id: &str) {
+    let shown = view(document, "en");
+    assert_eq!(
+        removal(document, &shown, id),
+        Err(Refusal::Entangled),
+        "{id}"
+    );
+    let mut changed = document.clone();
+    assert!(
+        matches!(
+            remove(&mut changed, &shown, id),
+            Err(AddError::Refused(Refusal::Entangled))
+        ),
+        "{id}"
+    );
+    assert!(changed == *document, "{id}");
+}
+
+#[test]
+fn w19_a_source_in_another_file_does_not_go_unseen() {
+    // #1830: `i` is supported by `g2` here and by `g9` in another file.
+    // Removing `g2`, or `g1` with what is under it, deleted `i` and the
+    // other file's support with it.
+    let inference = |reasoning: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i"{reasoning} target="g1"><name content="i"/><source xmi:idref="g2"/><source href="other.xmi#g9"/></argumentElement>"#
+        )
+    };
+    let goals = [
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("ArgumentReasoning", "s", ""),
+    ]
+    .concat();
+    let direct = case(&format!("{goals}{}", inference("")));
+    refused_as_entangled(&direct, "g2");
+    refused_as_entangled(&direct, "g1");
+    // Under a Strategy the inference would stay, holding the place of a
+    // Goal beside the one it has in the other file (W20, as W37).
+    let argued = case(&format!("{goals}{}", inference(r#" reasoning="s""#)));
+    for id in ["g2", "s", "g1"] {
+        refused_as_entangled(&argued, id);
+    }
+    // One whose reasoning is in another file.
+    let elsewhere = case(&format!(
+        r#"{goals}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="g2" target="g1"><name content="i"/><reasoning href="other.xmi#s9"/></argumentElement>"#
+    ));
+    refused_as_entangled(&elsewhere, "g2");
+    // A premise beside another of this file is taken out: the other file's
+    // stays.
+    let both = case(&format!(
+        r#"{goals}{}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" target="g1"><name content="i"/><source xmi:idref="g2"/><source xmi:idref="g3"/><source href="other.xmi#g9"/></argumentElement>"#,
+        element("Claim", "g3", "")
+    ));
+    let mut changed = both.clone();
+    remove(&mut changed, &view(&both, "en"), "g2").unwrap_or_else(|error| panic!("{error:?}"));
+    let written = xmi::write(&changed, &WriteOptions::default())
+        .unwrap_or_else(|error| panic!("written: {error:?}"));
+    for document in [&changed, &read(written.as_bytes())] {
+        let kept = document
+            .get("i")
+            .unwrap_or_else(|| panic!("the inference stays"));
+        let here: Vec<&str> = kept.sources().iter().map(|id| id.as_str()).collect();
+        assert_eq!(here, ["g3"]);
+        let there: Vec<&str> = kept
+            .hrefs(ReferenceEnd::Source)
+            .iter()
+            .map(|href| href.as_str())
+            .collect();
+        assert_eq!(there, ["other.xmi#g9"]);
+        assert_eq!(kept.target().map(|id| id.as_str()), Some("g1"));
+        assert!(document.get("g2").is_none());
+    }
+}
+
+#[test]
+fn w19_a_relationship_the_diagram_does_not_draw_does_not_lose_a_source_unseen() {
+    // C5: `u` joins artifacts (E10) and stays for `sn2` when `sn1` goes; it
+    // lost `sn1`, and nothing said so.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("ArtifactReference", "sn1", ""),
+        element("ArtifactReference", "sn2", ""),
+        element("ArtifactReference", "sn3", ""),
+        element("AssertedEvidence", "e1", r#" source="sn1" target="g1""#),
+        element("AssertedEvidence", "e2", r#" source="sn2" target="g1""#),
+        element("AssertedEvidence", "e3", r#" source="sn3" target="g1""#),
+    ]
+    .concat();
+    let unseen = element(
+        "AssertedArtifactSupport",
+        "u",
+        r#" source="sn1 sn2" target="sn3""#,
+    );
+    let document = case(&format!("{goals}{unseen}"));
+    refused_as_entangled(&document, "sn1");
+    refused_as_entangled(&document, "sn2");
+    assert_eq!(
+        removal(&case(&goals), &view(&case(&goals), "en"), "sn1").map(|_| ()),
+        Ok(())
+    );
+}
+
+#[test]
+fn w19_a_drawn_relationship_with_an_end_the_diagram_does_not_draw_does_not_go_unseen() {
+    // R3: the line `i` draws leaves out one end it has in this file: a
+    // source held in an interface, or a reasoning no line goes to.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("Claim", "g2", ""),
+        element("Claim", "g3", ""),
+        element("ArtifactReference", "c1", ""),
+        element("ArgumentReasoning", "s", ""),
+    ]
+    .concat();
+    let interface = r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api"><name content="api"/><argumentElement xmi:type="sacm:Claim" xmi:id="published" isCitation="true" citedElement="g3" assertionDeclaration="asCited"/></argumentElement>"#;
+    for (inside, hidden, chosen) in [
+        (
+            format!(
+                "{interface}{}",
+                element(
+                    "AssertedInference",
+                    "i",
+                    r#" source="g2 published" target="g1""#
+                )
+            ),
+            "published",
+            "g1",
+        ),
+        (
+            element(
+                "AssertedContext",
+                "i",
+                r#" source="c1" target="g1" reasoning="s""#,
+            ),
+            "s",
+            "g1",
+        ),
+        (
+            element(
+                "AssertedContext",
+                "i",
+                r#" source="c1" target="g1" reasoning="s""#,
+            ),
+            "s",
+            "c1",
+        ),
+    ] {
+        let document = case(&format!("{goals}{inside}"));
+        let shown = view(&document, "en");
+        let drawn: Vec<_> = shown
+            .edges
+            .iter()
+            .filter(|edge| edge.relationship == "i")
+            .collect();
+        assert!(!drawn.is_empty(), "setup: {inside} is drawn");
+        assert!(
+            drawn
+                .iter()
+                .all(|edge| edge.from != hidden && edge.to != hidden),
+            "setup: {hidden} is not"
+        );
+        refused_as_entangled(&document, chosen);
+    }
+}
+
+#[test]
+fn w19_a_relationship_the_diagram_does_not_draw_does_not_go_unseen() {
+    // #1757: the removal deleted a relationship between artifacts (E10), or
+    // one with an end the diagram cannot place (E7), and listed neither.
+    let goals = [
+        element("Claim", "g1", ""),
+        element("ArtifactReference", "sn1", ""),
+        element("ArtifactReference", "sn2", ""),
+        element("AssertedEvidence", "e1", r#" source="sn1" target="g1""#),
+        element("AssertedEvidence", "e2", r#" source="sn2" target="g1""#),
+    ]
+    .concat();
+    for unseen in [
+        element(
+            "AssertedArtifactSupport",
+            "u",
+            r#" source="sn2" target="sn1""#,
+        ),
+        element("AssertedInference", "u", r#" source="sn1" target="e2""#),
+        element("AssertedInference", "u", r#" source="sn1""#),
+    ] {
+        let document = case(&format!("{goals}{unseen}"));
+        assert!(
+            view(&document, "en")
+                .edges
+                .iter()
+                .all(|edge| edge.relationship != "u"),
+            "setup: {unseen} is not drawn"
+        );
+        refused_as_entangled(&document, "sn1");
+        refused_as_entangled(&document, "g1");
+    }
+    // Without it, the same removals are made.
+    let document = case(&goals);
+    assert_eq!(listed(&document, "sn1"), ["sn1"]);
 }

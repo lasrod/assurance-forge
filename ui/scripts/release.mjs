@@ -291,7 +291,7 @@ export function licenceOf(name, reported) {
  * `{ ok, licences: [{ id, by: 'deny.toml' | 'named' | null }] }`.
  */
 export function licenceVerdict(expression, allowed) {
-  const judge = (id) => ({ id, by: allowed.includes(id) ? 'deny.toml' : id in NAMED_LICENCES ? 'named' : null });
+  const judge = (id) => ({ id, by: allowed.includes(id) ? 'deny.toml' : Object.hasOwn(NAMED_LICENCES, id) ? 'named' : null });
   // SPDX's grammar: AND binds tighter than OR, parentheses group, and a
   // licence WITH an exception is one licence, as deny.toml writes it.
   const tokens = expression.match(/\(|\)|[^\s()]+/g) ?? [];

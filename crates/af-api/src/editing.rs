@@ -4,7 +4,6 @@ use crate::contract::{self, AcpKind, EditResult, ElementKind, History, ViewCode}
 use crate::refusals::{
     ARCHITECTURE_READ_ONLY, NOTHING_OPEN, NOTHING_TO_DO, OUT_OF_DATE, not_made, refused,
 };
-use crate::saving::{relink_of, rename_linked};
 use crate::{Core, convert, gsn_metamodel};
 use af_gsn::commands::{self, Challenged, Target};
 use af_gsn::view::{self, View};
@@ -275,13 +274,15 @@ impl Core {
     /// evidence; a context, an assumption or a justification as context.
     /// `as_context` is read for an away goal alone. `revision` is the one the add menu was
     /// made for: another is refused (AF-EDIT-009). The away element is the
-    /// element answered.
+    /// element answered. In a contract module, `module` is the one whose
+    /// interface it cites through, as the user chose it (W72, #1771).
     pub fn add_away(
         &mut self,
         parent: &str,
         kind: ElementKind,
         cites: &str,
         as_context: bool,
+        module: Option<&str>,
         revision: u32,
     ) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
@@ -298,7 +299,7 @@ impl Core {
         let linked = open.linked.linked();
         match open
             .session
-            .add_away_linked(&open.view, &linked, parent, kind, cites, as_context)
+            .add_away_linked(&open.view, &linked, parent, kind, cites, as_context, module)
         {
             Ok((added, record)) => self.changed(&record, Some(added.element)),
             Err(commands::AddError::Refused(refusal)) => refused(refusal.code()),
@@ -732,7 +733,8 @@ impl Core {
         }
     }
 
-    /// Takes back the last command.
+    /// Takes back the last command: of the case alone, where it is an accept.
+    /// [`Core::undo_asked`] is Edit ▸ Undo.
     pub fn undo(&mut self) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;
@@ -740,14 +742,41 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let relinked = relink_of(open.session.undo_command(), true);
         match open.session.undo() {
-            Some(record) => {
-                rename_linked(open, &relinked);
-                self.changed(&record, None)
-            }
+            Some(record) => self.changed(&record, None),
             None => refused(NOTHING_TO_DO),
         }
+    }
+
+    /// Edit ▸ Undo (#1949): takes back the last command, and, where it is an
+    /// accept, opens the proposals it accepted again with it, in one call,
+    /// so that nothing comes between; not where Redo has edits to make
+    /// again, which opening them would lose. With `asked`, only where the
+    /// case is still at that revision, the one Undo was asked at: moved
+    /// since, as by an Undo asked just before or an edit just after, nothing
+    /// is taken back.
+    pub fn undo_asked(&mut self, asked: Option<u32>) -> EditResult {
+        if asked.is_some_and(|asked| self.open.is_some() && asked != self.revision) {
+            return EditResult::Unchanged;
+        }
+        let accepted = self
+            .open
+            .as_ref()
+            .map_or_else(Vec::new, crate::Open::undoes_accept);
+        let mut result = self.undo();
+        if !matches!(result, EditResult::Applied { .. }) {
+            return result;
+        }
+        if let Some(first) = accepted.first()
+            && let contract::ReviewResult::Done { unmarked: also, .. } = self.reopen_proposal(first)
+            && let EditResult::Applied {
+                unmarked, reopened, ..
+            } = &mut result
+        {
+            unmarked.extend(also);
+            *reopened = accepted;
+        }
+        result
     }
 
     /// Makes again the last command undo took back.
@@ -758,12 +787,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let relinked = relink_of(open.session.redo_command(), false);
         match open.session.redo() {
-            Some(record) => {
-                rename_linked(open, &relinked);
-                self.changed(&record, None)
-            }
+            Some(record) => self.changed(&record, None),
             None => refused(NOTHING_TO_DO),
         }
     }
@@ -782,6 +807,7 @@ impl Core {
             can_redo: open.session.can_redo().is_some(),
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
+            takes_back: (open.review.takes_back(open.session.can_undo())).map(str::to_owned),
             review_modified: open.review_modified(),
             review_revision: open.review.revision(),
             pattern: af_gsn::pattern::pattern(open.session.document(), &open.reads).map(|file| {

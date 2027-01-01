@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
 import { asPattern } from './patternFile';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 import { middle, toPage } from './canvasPoint';
 import { wait } from './waits';
 
@@ -298,7 +298,7 @@ test('a pattern’s recovery copy restored over the case says Pattern, and Undo 
   const menu = await nodeMenu(page, 'cl_top');
   await menu.getByRole('menuitem', { name: 'Add Goal' }).click();
   await expect.poll(() => copies(page)).toEqual([CORE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
 
   // The case, with the pattern's copy restored over it.
   const again = await context.newPage();

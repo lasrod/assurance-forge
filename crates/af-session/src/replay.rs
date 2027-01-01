@@ -123,7 +123,16 @@ impl Session {
                 token,
                 definition,
                 new_package_name,
-            } => Some(gsn(self.declare_parameter(token, definition, new_package_name))?.1),
+                new_package_language,
+            } => Some(
+                gsn(self.declare_parameter(
+                    token,
+                    definition,
+                    new_package_name,
+                    new_package_language.as_deref(),
+                ))?
+                .1,
+            ),
             Command::UsePattern {
                 pattern,
                 copy,
@@ -309,6 +318,7 @@ impl Session {
             Command::AddTerm {
                 package,
                 new_package_name,
+                new_package_language,
                 name,
                 text,
                 definition,
@@ -318,6 +328,7 @@ impl Session {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 let definition = (!definition.is_empty()).then(|| af_terms::edit::Definition {
                     text: definition,
@@ -347,12 +358,14 @@ impl Session {
             Command::AddCategory {
                 package,
                 new_package_name,
+                new_package_language,
                 name,
                 language,
             } => {
                 let place = Place {
                     package: package.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 Some(term(self.add_category(place, name, language.as_deref()))?.1)
             }
@@ -366,12 +379,14 @@ impl Session {
                 evidence,
                 resource,
                 new_package_name,
+                new_package_language,
                 text,
                 language,
             } => {
                 let place = registers::Place {
                     resource: resource.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 self.set_evidence_location(&view, evidence, place, text, language)
                     .map_err(location)?
@@ -386,6 +401,7 @@ impl Session {
                 evidence,
                 artifact,
                 new_package_name,
+                new_package_language,
                 field,
                 text,
                 language,
@@ -393,6 +409,7 @@ impl Session {
                 let place = registers::ArtifactPlace {
                     artifact: artifact.as_deref(),
                     new_package_name,
+                    new_package_language: new_package_language.as_deref(),
                 };
                 self.set_evidence_artifact(
                     &view,
@@ -454,7 +471,18 @@ impl Session {
                 kind,
                 cites,
                 as_context,
-            } => Some(gsn(self.add_away_recorded(&view, parent, *kind, cites, *as_context))?.1),
+                module,
+            } => Some(
+                gsn(self.add_away_recorded(
+                    &view,
+                    parent,
+                    *kind,
+                    cites,
+                    *as_context,
+                    module.as_deref(),
+                ))?
+                .1,
+            ),
             Command::AddModuleReference {
                 parent,
                 module,
@@ -530,17 +558,25 @@ impl Session {
         let mut ids = given.clone();
         let mut records = Vec::with_capacity(steps.len());
         for (index, step) in steps.iter().enumerate() {
-            let command = step.command.with_ids(&ids);
+            let mut command = step.command.with_ids(&ids);
             // LG7, checked again as each step is made: a step kept in a
             // review since, or made before the two languages were, writes
             // in one of the two on the document as it is then, or in the
             // interface language `language`, as the page writes until it
             // offers the two (LG2). The preview and the accept are both
             // made here, so the change accepted is the change shown.
-            if let Err(asked) = command.edit_language(
-                session.document(),
-                &af_terms::text::EditLanguages::of(session.document(), language),
-            ) && !af_terms::text::is_same_language(&asked, language)
+            // So is the name of a package it makes (#1772).
+            let two = af_terms::text::EditLanguages::of(session.document(), language);
+            let makes = command.package_made(session.document()).is_some();
+            let text = command.edit_language(session.document(), &two).err();
+            let named = command
+                .package_language_mut()
+                .filter(|asked| makes && two.written_in(asked).is_none())
+                .cloned();
+            if [text, named]
+                .iter()
+                .flatten()
+                .any(|asked| !af_terms::text::is_same_language(asked, language))
             {
                 return Err(Replayed {
                     index,

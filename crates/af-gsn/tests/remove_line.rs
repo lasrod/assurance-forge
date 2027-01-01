@@ -411,6 +411,33 @@ fn w37_w19_a_meta_claim_the_diagram_does_not_draw_refuses() {
         "setup: no ACP is drawn"
     );
     refused(&document, line("i", "g", "sub"), Refusal::Entangled);
+    // Nor does it draw one for a claim in another file.
+    let document = case(
+        &[
+            element("Claim", "g", ""),
+            element("Claim", "sub", ""),
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i" source="sub" target="g"><name content="i"/><metaClaim href="other.xmi#g9"/></argumentElement>"#.to_owned(),
+        ]
+        .concat(),
+    );
+    refused(&document, line("i", "g", "sub"), Refusal::Entangled);
+}
+
+#[test]
+fn w37_a_source_in_another_file_does_not_go_with_the_line() {
+    // #1830: the relationship has one source here and one in another file;
+    // removing the line from here took both.
+    for end in [
+        r#"<source href="other.xmi#g9"/>"#,
+        r#"<reasoning href="other.xmi#s9"/>"#,
+    ] {
+        let mut body = argument_body();
+        body.push(format!(
+            r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ext" target="top"><name content="ext"/><source xmi:idref="lone"/>{end}</argumentElement>"#
+        ));
+        let document = case(&body.concat());
+        refused(&document, line("ext", "top", "lone"), Refusal::Entangled);
+    }
 }
 
 #[test]

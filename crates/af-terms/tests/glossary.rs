@@ -243,3 +243,88 @@ fn a_lang_not_shaped_as_a_language_tag_is_not_listed() {
     };
     assert_eq!(text::languages(&document), ["en", "ja-JP"]);
 }
+
+/// A term, a category or a glossary named by an expression is named by its
+/// text, as every other name is read (L8, #1772).
+#[test]
+fn l8_a_name_that_is_an_expression_reads_as_its_text() {
+    let (mut document, _) = sample("terms.sacm.xmi");
+    let value = |document: &sacm::model::Document| {
+        let term = document.get("term_odd");
+        term.and_then(|term| term.value()).map(str::to_owned)
+    };
+    let odd = value(&document);
+    // Named by another term than itself: what it is called is not its value.
+    for id in ["tp_core", "cat_scope", "term_odd"] {
+        sacm::edit::apply(
+            &mut document,
+            sacm::edit::SetName::new(
+                id,
+                sacm::model::LangString::default().with_expression("term_hazard"),
+            ),
+        )
+        .unwrap_or_else(|error| panic!("setup: {id}: {error}"));
+    }
+    let found = glossary(&document, "en");
+    let core = &found.packages[0];
+    assert_eq!(core.name.as_deref(), Some("hazard"));
+    let category = core.categories.iter().find(|it| it.id == "cat_scope");
+    assert_eq!(category.and_then(|it| it.name.as_deref()), Some("hazard"));
+    assert_eq!(core.terms[0].name.as_deref(), Some("hazard"));
+    assert_eq!(core.terms[0].value, "ODD");
+    assert_eq!(value(&document), odd);
+    assert_eq!(core.terms[0].categories[0].name, "hazard");
+}
+
+/// AF-GLOS-003 leaves out the number of a document of the case; one that a
+/// pattern's copy in it holds is the pattern's, and is no document of the
+/// case (TP14, #1772).
+#[test]
+fn a_document_of_a_patterns_copy_is_none_of_the_cases() {
+    use sacm::edit::{
+        self, CreateArtifact, CreateArtifactPackage, CreateAssuranceCasePackage, CreateDescription,
+        SetFlag,
+    };
+    use sacm::model::{Flag, LangString};
+    let (mut document, _) = sample("terms.sacm.xmi");
+    let mut apply = |operation: edit::Operation| {
+        edit::apply(&mut document, operation).unwrap_or_else(|error| panic!("setup: {error}"));
+    };
+    let name = LangString::new;
+    apply(
+        CreateAssuranceCasePackage::new("case_terms", name("Pattern"))
+            .with_id("copy")
+            .into(),
+    );
+    apply(SetFlag::new("copy", Flag::IsAbstract, true).into());
+    for (holder, package) in [("copy", "theirs"), ("case_terms", "ours")] {
+        apply(
+            CreateArtifactPackage::new(holder, name("Evidence"))
+                .with_id(package)
+                .into(),
+        );
+    }
+    apply(
+        CreateArtifact::new("theirs", name("Test report FIT-07"))
+            .with_id("their_report")
+            .into(),
+    );
+    apply(
+        CreateArtifact::new("ours", name("Analysis HARA-02"))
+            .with_id("our_report")
+            .into(),
+    );
+    // A node to read: the case's own report, described.
+    apply(CreateDescription::new("our_report", "FIT-07 and HARA-02 agree.").into());
+    let nodes = [af_terms::problems::Node {
+        id: "our_report",
+        identifier: "G1",
+        statement_of: None,
+    }];
+    let acronyms: Vec<String> = af_terms::problems::problems(&document, &nodes)
+        .into_iter()
+        .filter(|finding| finding.rule == af_terms::problems::Rule::UndefinedAcronym)
+        .map(|finding| finding.text)
+        .collect();
+    assert_eq!(acronyms, ["FIT-07"]);
+}

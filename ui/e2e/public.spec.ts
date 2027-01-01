@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, test, type Page } from '@playwright/test';
 import { consequence, menuReason, toggletipSaid, subItem } from './patterns';
+import { reviewReady } from './reviewRow';
 import { wholeCase } from './wholeCase';
 
 // An agent's proposal, P1, that makes SSn1 public (written by the core's Save Review).
@@ -31,9 +32,9 @@ const moduleField = (page: Page) => dialog(page).getByTestId('away-module').getB
 const rows = (page: Page) => dialog(page).getByTestId('away-elements').getByRole('grid').locator('tbody [role="row"]');
 const listbox = (page: Page) => page.getByRole('listbox');
 
-async function opened(page: Page, language = 'en') {
+async function opened(page: Page, language = 'en', sample = SAMPLE) {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(`/?sample=${SAMPLE}&theme=light&lang=${language}`);
+  await page.goto(`/?sample=${sample}&theme=light&lang=${language}`);
   await expect.poll(async () => (await hook(page))?.revision).toBe(1);
   await expect.poll(async () => (await hook(page)).viewport?.scale ?? null).not.toBeNull();
   // A case of several modules opens on them (#1304): these tests work in the whole case.
@@ -192,6 +193,19 @@ test('the first public mark of a module with no interface is made at once, and t
   await expect(status(page)).toHaveText(shared);
   await expect(consequence(page)).toContainText(shared);
   await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(false);
+});
+
+test('the first public mark names the module references whose goals it changes (#1771)', async ({ page }) => {
+  // Vehicle names Braking twice, which stands for its top goal, BG1 (V16): with
+  // only BSn1 public it stands for none.
+  await opened(page, 'en', 'modular-references.sacm.xmi');
+  await showModule(page, 'Braking', 'pkg_braking');
+  await (await menuOf(page, 'BSn1')).getByRole('menuitem', { name: 'Make public' }).click();
+  await expect.poll(() => drawnPublic(page, 'BSn1')).toBe(true);
+  const said =
+    'BSn1 made public: Braking now shares only its public elements. Module references whose goals changed: Braking (Vehicle, SACM ID ref_braking), Braking (Vehicle, SACM ID ref_braking_context).';
+  await expect(status(page)).toHaveText(said);
+  await expect(consequence(page)).toContainText(said);
 });
 
 test('with an interface, the add-away dialog offers only what it publishes, and says so', async ({ page }) => {
@@ -371,11 +385,11 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
     await reviewTab(page);
     await page.getByTestId('review-panel').getByRole('option').first().click();
     await expect(page.getByTestId('proposal-banner')).toBeVisible();
+    await reviewReady(page, 'P1');
   }
 
   async function accept(page: Page) {
     await page.getByTestId('review-proposal-accept').click();
-    await page.getByTestId('proposal-accept-confirm').click();
   }
 
   test('says what it narrowed, as the menu does: in the status line and at the node, and Undo takes it back', async ({ page }) => {
@@ -397,6 +411,7 @@ test.describe('accepting an agent’s proposal that sets a public mark (#753)', 
   test('accepted with no preview open, says the same', async ({ page }) => {
     await chosen(page);
     await page.getByTestId('proposal-close').click();
+    await expect(page.getByTestId('review-proposal').getByRole('heading', { level: 3 })).toContainText('Proposal P1 waiting');
     await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
     await accept(page);
     await expect.poll(() => drawnPublic(page, 'SSn1')).toBe(true);

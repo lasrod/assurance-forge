@@ -20,11 +20,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use af_gsn::ElementKind;
 use af_gsn::commands::{self, AcpKind, Refusal, TextField};
+use af_gsn::pattern::{Carrier, PatternTopic};
 use af_gsn::view::{self, Edge, EdgeKind, MultiplicityKind, Node, NodeKind, View};
 use af_registers::edit::ArtifactField;
 use af_registers::evidence;
 use af_session::{ChangeRecord, Command, RunError, Session};
-use sacm::model::{Document, ElementKind as Sacm, SacmElement};
+use af_terms::edit::TermField;
+use sacm::model::{Document, ElementKind as Sacm, ReferenceEnd, SacmElement};
 
 use crate::meaning::{self, Difference};
 use crate::texts::{self, ENGLISH};
@@ -164,6 +166,11 @@ pub const ONE_WAY: &[(&str, &str, &str)] = &[
         "AF-EDIT-118",
         "a defeat with no challenge: a fault of the file, cleared (W88)",
     ),
+    (
+        "line defeat",
+        "AF-EDIT-118",
+        "a line defeated with no challenge against it: cleared but not marked again (W87, W88)",
+    ),
 ];
 
 const TEXT: &str = "Changed by the test.";
@@ -191,10 +198,20 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         found: Changed::default(),
     };
     let mine = |index: usize| index % parts.max(1) == part;
+    let pattern = af_gsn::pattern::is_pattern(case);
+    if pattern
+        && mine(0)
+        && let Some(root) = case.roots().next()
+    {
+        changer.pattern_topics(root);
+    }
     let nodes = changer.drawn.nodes.clone();
     let edges = changer.drawn.edges.clone();
     for (index, node) in nodes.iter().enumerate().filter(|(index, _)| mine(*index)) {
         changer.texts(node);
+        if pattern {
+            changer.participant(&node.id);
+        }
         changer.marks(node);
         changer.add(node, index);
         changer.challenge(node);
@@ -204,10 +221,49 @@ pub fn change_each(case: &Document, part: usize, parts: usize) -> Changed {
         changer.remove(node);
         changer.told_places(node, index);
     }
-    for (_, edge) in edges.iter().enumerate().filter(|(index, _)| mine(*index)) {
+    // R17: an ACP description has editable text like a Goal but is
+    // absent from the drawn nodes. One Claim can describe several lines.
+    for (index, description) in changer.drawn.descriptions.clone().iter().enumerate() {
+        if mine(index) {
+            changer.texts(description);
+        }
+    }
+    // W87 places the cross on the first line of a relationship. Find
+    // it before sharing the work, or each part can pick a different line.
+    let mut seen = BTreeSet::new();
+    for (index, edge) in edges.iter().enumerate() {
+        let first = seen.insert(&edge.relationship);
+        if !mine(index) {
+            continue;
+        }
+        if first {
+            changer.line_defeat(edge);
+        }
         changer.line(edge);
         changer.ball(edge);
         changer.acp(edge);
+    }
+    for (_, package) in case
+        .elements()
+        .enumerate()
+        .filter(|(index, _)| mine(*index))
+    {
+        if matches!(
+            package.kind(),
+            Sacm::AssuranceCasePackage | Sacm::ArgumentPackage | Sacm::ArgumentPackageBinding
+        ) && commands::describable(case, package)
+        {
+            changer.package_texts(package);
+        } else if matches!(package.kind(), Sacm::TerminologyPackage | Sacm::Category)
+            || texts::is_term(&package)
+        {
+            changer.glossary_entry(package);
+        } else if package.descriptions().next().is_some()
+            && commands::draws_line(&changer.drawn, package.id().as_str())
+            && !texts::description_names_a_term(package)
+        {
+            changer.line_description(package);
+        }
     }
     let pieces = evidence::evidence(case, &changer.drawn, ENGLISH);
     for (_, piece) in pieces.iter().enumerate().filter(|(index, _)| mine(*index)) {
@@ -374,12 +430,309 @@ impl Changer<'_> {
             .collect()
     }
 
+    /// Change one text. Only its own construct may differ, and restoring
+    /// the previous value must bring back the original meaning.
+    fn replace_text(
+        &mut self,
+        kind: &'static str,
+        on: &str,
+        code: &str,
+        construct: &str,
+        set: impl Fn(&str) -> Command,
+        was: &str,
+    ) {
+        self.there_and_back(&Edit {
+            kind,
+            on,
+            there: &set(TEXT),
+            does: &[&|d| d.code == code && d.construct == construct],
+            with_it: &|_| false,
+            back: &|_, _| vec![set(was)],
+            taken: &|_| false,
+            uneven: &[],
+        });
+    }
+
+    /// W109. A relationship may draw several lines, all of which show
+    /// the same description. Edit it once per language on the relationship.
+    fn line_description(&mut self, line: SacmElement<'_>) {
+        let id = line.id().as_str();
+        for (language, values) in texts::statement(line) {
+            let [was] = values.as_slice() else { continue };
+            let set = |text: &str| Command::SetText {
+                element: id.to_owned(),
+                field: TextField::Statement,
+                language: language.clone(),
+                text: text.to_owned(),
+            };
+            self.replace_text(
+                "line description",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &format!("line description {id}"),
+                set,
+                was,
+            );
+        }
+    }
+
+    /// W77. The case name and first description already cover name and intent.
+    fn pattern_topics(&mut self, root: SacmElement<'_>) {
+        for topic in PatternTopic::ALL {
+            let (Carrier::Text(key) | Carrier::Translated(key)) = topic.carrier() else {
+                continue;
+            };
+            if texts::tag_names_a_term(root, key) {
+                continue;
+            }
+            for (language, values) in texts::tag(root, key) {
+                let [was] = values.as_slice() else {
+                    continue;
+                };
+                let construct = format!("pattern {topic:?}@{}", texts::language_key(&language));
+                let set = |text: &str| Command::SetPatternText {
+                    topic,
+                    text: text.to_owned(),
+                    language: if matches!(topic.carrier(), Carrier::Text(_)) {
+                        ENGLISH.to_owned()
+                    } else {
+                        language.clone()
+                    },
+                };
+                self.replace_text(
+                    "pattern topic",
+                    &construct,
+                    meaning::PATTERN,
+                    &construct,
+                    set,
+                    was,
+                );
+            }
+        }
+    }
+
+    /// W78. Set one language of the participant, leaving any others intact.
+    fn participant(&mut self, id: &str) {
+        if texts::participant_names_a_term(self.case, id) {
+            return;
+        }
+        for (language, values) in texts::participant(self.case, id) {
+            let [was] = values.as_slice() else {
+                continue;
+            };
+            let set = |text: &str| Command::SetText {
+                element: id.to_owned(),
+                field: TextField::Participant,
+                language: language.clone(),
+                text: text.to_owned(),
+            };
+            let construct = format!("participant {id}");
+            self.replace_text(
+                "participant",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &construct,
+                set,
+                was,
+            );
+        }
+    }
+
+    /// W40 to W42, W110 and W111. Edit only existing names and sources,
+    /// and the first definition where a language has a single value.
+    fn glossary_entry(&mut self, entry: SacmElement<'_>) {
+        if af_terms::scope::pattern_package_of(self.case, entry).is_some() {
+            return;
+        }
+        let id = entry.id().as_str();
+        let mut change =
+            |kind: &'static str, was: &str, language: &str, field: Option<TermField>| {
+                let set = |text: &str| match field {
+                    Some(field) => Command::SetTermText {
+                        element: id.to_owned(),
+                        field,
+                        text: text.to_owned(),
+                        language: language.to_owned(),
+                    },
+                    None if entry.kind() == Sacm::Category => Command::SetCategoryName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: Some(language.to_owned()),
+                    },
+                    None => Command::SetGlossaryName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: Some(language.to_owned()),
+                    },
+                };
+                let what = if field == Some(TermField::Definition) {
+                    "definition"
+                } else {
+                    kind
+                };
+                let construct = format!("{what} {id}");
+                self.replace_text(
+                    kind,
+                    &format!("{id} ({language})"),
+                    meaning::GLOSSARY,
+                    &construct,
+                    set,
+                    was,
+                );
+            };
+        if let Some((language, name)) = texts::name(entry) {
+            let (kind, field) = match entry.kind() {
+                Sacm::TerminologyPackage => ("glossary name", None),
+                Sacm::Category => ("category name", None),
+                _ => ("term name", Some(TermField::Name)),
+            };
+            change(kind, &name, &language, field);
+        }
+        if texts::is_term(&entry) {
+            if let Some(value) = entry.value() {
+                change("term text", value, ENGLISH, Some(TermField::Text));
+            }
+            for (language, values) in texts::statement(entry) {
+                if let [was] = values.as_slice() {
+                    change(
+                        "term definition",
+                        was,
+                        &language,
+                        Some(TermField::Definition),
+                    );
+                }
+            }
+            if let Some(source) = entry.external_reference() {
+                change("term source", source, ENGLISH, Some(TermField::Source));
+            }
+            let categories = entry.references(ReferenceEnd::Category);
+            if !categories.is_empty() {
+                let set = |categories| Command::SetTermCategories {
+                    element: id.to_owned(),
+                    categories,
+                };
+                let construct = format!("term categories {id}");
+                self.there_and_back(&Edit {
+                    kind: "term categories",
+                    on: id,
+                    there: &set(Vec::new()),
+                    does: &[&|d| d.code == meaning::GLOSSARY && d.construct == construct],
+                    with_it: &|_| false,
+                    back: &|_, _| {
+                        vec![set(categories
+                            .iter()
+                            .map(|c| c.as_str().to_owned())
+                            .collect())]
+                    },
+                    taken: &|_| false,
+                    uneven: &[],
+                });
+            }
+        }
+    }
+
+    /// W58, W93 and W102. A missing description can be added and cleared.
+    /// A module without a name cannot be renamed back to an empty name.
+    fn package_texts(&mut self, package: SacmElement<'_>) {
+        let id = package.id().as_str();
+        let case = commands::is_the_case(package);
+        if let Some((_, name)) = texts::name(package) {
+            let rename = |text: &str| {
+                if case {
+                    Command::SetCaseName {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                        language: None,
+                    }
+                } else {
+                    Command::RenameModule {
+                        element: id.to_owned(),
+                        name: text.to_owned(),
+                    }
+                }
+            };
+            let kind = if case { "case name" } else { "module name" };
+            // A reference displays the identifier of just the module or
+            // contract it names (R27, R28, MX5).
+            let labels: BTreeSet<_> = self
+                .drawn
+                .nodes
+                .iter()
+                .filter(|node| node.reference.as_ref().is_some_and(|r| r.names == id))
+                .map(|node| format!("identifier {}", node.id))
+                .collect();
+            self.there_and_back(&Edit {
+                kind,
+                on: id,
+                there: &rename(TEXT),
+                does: &[&|d| {
+                    if case {
+                        d.code == meaning::CASE && d.construct == format!("case name {id}")
+                    } else {
+                        d.code == meaning::TEXT
+                            && ["module name", "module", "contract module"]
+                                .iter()
+                                .any(|label| d.construct == format!("{label} {id}"))
+                    }
+                }],
+                with_it: &|d| d.code == meaning::TEXT && labels.contains(&d.construct),
+                back: &|_, _| vec![rename(&name)],
+                taken: &|_| false,
+                uneven: &[],
+            });
+        }
+        let mut descriptions = texts::statement(package);
+        if package.descriptions().next().is_none() {
+            descriptions.insert(ENGLISH.to_owned(), vec![String::new()]);
+        }
+        for (language, values) in descriptions {
+            let [was] = values.as_slice() else { continue };
+            let set = |text: &str| Command::SetPackageDescription {
+                element: id.to_owned(),
+                text: text.to_owned(),
+                language: language.clone(),
+            };
+            self.replace_text(
+                "package description",
+                &format!("{id} ({language})"),
+                meaning::TEXT,
+                &format!("description {id}"),
+                set,
+                was,
+            );
+        }
+    }
+
     fn texts(&mut self, node: &Node) {
         let id = node.id.clone();
         let Some(element) = self.case.get(&id) else {
             return;
         };
-        let (name, statement) = (texts::name(element), texts::statement(element));
+        let name = texts::name(element);
+        let mut descriptions = texts::every_description(element).into_iter().enumerate();
+        let statement = descriptions
+            .next()
+            .map(|(_, texts)| texts)
+            .unwrap_or_default();
+        // W98 numbers further descriptions from one, in file order.
+        for (index, description) in descriptions {
+            for (language, values) in description {
+                let [was] = values.as_slice() else { continue };
+                self.replace_text(
+                    "further description",
+                    &format!("description {index}@{language} {id}"),
+                    meaning::TEXT,
+                    &format!("descriptions {id}"),
+                    |text| Command::SetDescriptionText {
+                        element: id.clone(),
+                        index,
+                        text: text.to_owned(),
+                        language: language.clone(),
+                    },
+                    was,
+                );
+            }
+        }
         let set = |field, text: &str, language: &str| Command::SetText {
             element: id.clone(),
             field,
@@ -965,12 +1318,39 @@ impl Changer<'_> {
         }
     }
 
+    /// Mark a relationship defeated, or clear its defeat (W87, W88).
+    fn line_defeat(&mut self, edge: &Edge) {
+        let construct = format!("defeated {}", edge.relationship);
+        let set = |defeated| Command::SetDefeated {
+            at: edge.relationship.clone(),
+            line: Some((edge.from.clone(), edge.to.clone())),
+            defeated,
+        };
+        self.there_and_back(&Edit {
+            kind: "line defeat",
+            on: &construct,
+            there: &set(!edge.defeated),
+            does: &[&|d| d.construct == construct],
+            with_it: &|_| false,
+            back: &|_, _| vec![set(edge.defeated)],
+            taken: &|_| false,
+            uneven: &[],
+        });
+    }
+
     /// The line taken away, and drawn again by Connect.
     fn line(&mut self, edge: &Edge) {
-        if !matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf) {
+        let was = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
+        let remove = Command::RemoveLine {
+            relationship: edge.relationship.clone(),
+            from: edge.from.clone(),
+            to: edge.to.clone(),
+        };
+        if matches!(edge.kind, EdgeKind::Challenge | EdgeKind::Neutral) {
+            // Neither goes alone, even when the challenge targets another line (W37).
+            self.told("line", &was, Some(Refusal::NotARemovableLine), &remove);
             return;
         }
-        let was = format!("line {} {}>{}", edge.relationship, edge.from, edge.to);
         // A Context, an Assumption or a Justification joined by support, a
         // fault of the file, comes back as context (W47).
         let repaired = edge.kind == EdgeKind::SupportedBy
@@ -986,11 +1366,7 @@ impl Changer<'_> {
         self.there_and_back(&Edit {
             kind: "line",
             on: &was,
-            there: &Command::RemoveLine {
-                relationship: edge.relationship.clone(),
-                from: edge.from.clone(),
-                to: edge.to.clone(),
-            },
+            there: &remove,
             does: &[&|d| d.construct == was],
             with_it: &|d| on_line.takes(d),
             back: &|_, _| {
@@ -1098,6 +1474,7 @@ impl Changer<'_> {
                 evidence: piece.id.clone(),
                 resource: Some(location.resource.clone()),
                 new_package_name: "Evidence".to_owned(),
+                new_package_language: None,
                 text: text.to_owned(),
                 language: language.clone(),
             };
@@ -1125,6 +1502,7 @@ impl Changer<'_> {
                     evidence: piece.id.clone(),
                     artifact: Some(artifact.artifact.clone()),
                     new_package_name: "Evidence".to_owned(),
+                    new_package_language: None,
                     field,
                     text: text.to_owned(),
                     language: None,

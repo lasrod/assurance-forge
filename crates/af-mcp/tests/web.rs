@@ -14,100 +14,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use af_api::agents::{AgentEvent, AgentSide, Call, Reply};
-use af_mcp::web::{MCP_PROOF, PAGE_PROOF, proof};
 use serde_json::{Value, json};
-use tungstenite::handshake::client::generate_key;
-use tungstenite::{Message, WebSocket};
+mod folder;
+mod page;
 
-/// The origin the scripted page says it is: let in with `--web-origin`.
-const ORIGIN: &str = "http://localhost:4199";
-const CODE: &str = "K7QM-4TXD-9PWR-H2FB-3NCE-6V8G-JA";
-const READ: &str = "K7QM4TXD9PWRH2FB3NCE6V8GJA";
+use folder::Folder;
+use page::*;
+use tungstenite::Message;
+use tungstenite::handshake::client::generate_key;
+
 /// A code of the 16 symbols (80 bits) pairing took before #920: the first
 /// 16 of [`READ`].
 const BEFORE: &str = "K7QM-4TXD-9PWR-H2FB";
-
-/// The ports the tests listen on: below the ephemeral range of each system
-/// as it is set by default (Linux's from 32768, Windows' and macOS's from
-/// 49152), so no port the system gives, to a `bind` of port 0 or to a
-/// connection, is one of them. A Linux host that widens it is checked by
-/// `each_test_holds_a_port_no_other_test_or_run_is_given`.
-const PORTS: std::ops::Range<u32> = 20_000..32_000;
-/// Where each run starts in [`PORTS`], apart from another run's.
-const STRIDE: u32 = 64;
-/// A claim older than this is of a run that ended without removing it: the
-/// web tests take seconds.
-const STALE: Duration = Duration::from_secs(600);
-
-/// A port held for one test, apart from the default and the browser tests'
-/// (#978): while it is, no other test, of this run or of another (a second
-/// checkout), is given it, as a file in the temporary folder names it, made
-/// new. Removed as the test ends.
-struct Port {
-    claim: std::path::PathBuf,
-}
-
-impl Drop for Port {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.claim);
-    }
-}
-
-/// A port of the test's own and the claim that holds it. A port the system
-/// had just given and taken back could be given again, to another test or
-/// process, before af-mcp bound it at `pair`, which then refused it
-/// (AF-MCP-019). These are counted out from a place of the range of the
-/// process's own, each claimed by a file made new, which only one test of
-/// any run can make, and stepped over while another program listens on it
-/// or holds it.
-fn port() -> (u16, Port) {
-    use std::sync::atomic::{AtomicU32, Ordering};
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    let claims = std::env::temp_dir().join("af-mcp-web-test-ports");
-    std::fs::create_dir_all(&claims).unwrap_or_else(|error| panic!("setup: {error}"));
-    // Where IPv6 is not there to bind on, it is not asked. Loopback only:
-    // a bind on every address (`0.0.0.0`, `::`) makes Windows ask the user to
-    // let the test through its firewall, as each new build of it is a new
-    // program; a loopback bind never does.
-    let ipv6 = std::net::TcpListener::bind(("::1", 0)).is_ok();
-    let span = PORTS.end - PORTS.start;
-    let start = std::process::id() % (span / STRIDE) * STRIDE;
-    for _ in 0..span {
-        let at = PORTS.start + (start + NEXT.fetch_add(1, Ordering::Relaxed)) % span;
-        let port = u16::try_from(at).unwrap_or_else(|_| panic!("setup: {at}"));
-        let claim = claims.join(port.to_string());
-        let stale = std::fs::metadata(&claim)
-            .and_then(|claimed| claimed.modified())
-            .is_ok_and(|at| at.elapsed().is_ok_and(|age| age > STALE));
-        if stale {
-            let _ = std::fs::remove_file(&claim);
-        }
-        if std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&claim)
-            .is_err()
-        {
-            continue;
-        }
-        let held = Port { claim };
-        // Free: bound on neither loopback address. Bound to see, not
-        // connected to: a connection to a port nothing listens on takes
-        // seconds to be refused on Windows. Never on every address, which
-        // would make Windows ask the user to let the test through its
-        // firewall; a program listening on every address is then caught on
-        // Windows and Linux, which refuse the loopback bind, but not on macOS,
-        // where af-mcp's own bind at `pair` would say so (AF-MCP-019).
-        let free = ["127.0.0.1", "::1"]
-            .iter()
-            .filter(|address| **address != "::1" || ipv6)
-            .all(|address| std::net::TcpListener::bind((*address, port)).is_ok());
-        if free {
-            return (port, held);
-        }
-    }
-    panic!("setup: no port free from {} to {}", PORTS.start, PORTS.end);
-}
 
 struct Client {
     child: Child,
@@ -142,7 +60,20 @@ impl Client {
 
     /// af-mcp, the client saying it is `info` (MCP's `clientInfo`).
     fn as_client(port: u16, waits: &[(&str, u64)], info: Value) -> Self {
+        Self::allowed(port, waits, info, None)
+    }
+
+    /// [`Client::as_client`], af-mcp allowed the folder `allowed`.
+    fn allowed(
+        port: u16,
+        waits: &[(&str, u64)],
+        info: Value,
+        allowed: Option<&std::path::Path>,
+    ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_af-mcp"));
+        if let Some(folder) = allowed {
+            command.arg("--allow").arg(folder);
+        }
         command
             .args(["--web-port", &port.to_string(), "--web-origin", ORIGIN])
             .env(
@@ -209,6 +140,8 @@ impl Client {
                 .read_line(&mut line)
                 .unwrap_or_else(|error| panic!("read: {error}"));
             assert!(read > 0, "af-mcp closed its output");
+            // MC7, of every answer to every test.
+            assert!(line.len() <= af_agent::ANSWER_BYTES_MAX, "{method}");
             let message: Value =
                 serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
             if message["id"] == id {
@@ -369,89 +302,6 @@ fn upgrade(port: u16, origin: Option<&str>, host: &str, path: &str) -> String {
         }
     }
     String::from_utf8_lossy(&answer).trim().to_owned()
-}
-
-/// A page dialled in, its WebSocket open, nothing said yet.
-fn dial(port: u16) -> WebSocket<TcpStream> {
-    try_dial(port).unwrap_or_else(|error| panic!("dial: {error}"))
-}
-
-/// A page dialling in: its WebSocket, or why it was not opened.
-fn try_dial(port: u16) -> Result<WebSocket<TcpStream>, String> {
-    let stream = TcpStream::connect(("127.0.0.1", port)).map_err(|error| error.to_string())?;
-    let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
-    let request = tungstenite::http::Request::builder()
-        .uri(format!("ws://127.0.0.1:{port}/"))
-        .header("Host", format!("127.0.0.1:{port}"))
-        .header("Origin", ORIGIN)
-        .header("Connection", "Upgrade")
-        .header("Upgrade", "websocket")
-        .header("Sec-WebSocket-Version", "13")
-        .header("Sec-WebSocket-Key", generate_key())
-        .body(())
-        .unwrap_or_else(|error| panic!("{error}"));
-    tungstenite::client(request, stream)
-        .map(|(socket, _)| socket)
-        .map_err(|error| error.to_string())
-}
-
-fn read(socket: &mut WebSocket<TcpStream>) -> Option<Value> {
-    loop {
-        match socket.read() {
-            Ok(Message::Text(text)) => return serde_json::from_str(text.as_str()).ok(),
-            Ok(Message::Ping(_) | Message::Pong(_)) => {}
-            _ => return None,
-        }
-    }
-}
-
-fn say(socket: &mut WebSocket<TcpStream>, value: &Value) {
-    socket
-        .send(Message::text(value.to_string()))
-        .unwrap_or_else(|error| panic!("{error}"));
-}
-
-/// How the scripted page's pairing ended.
-#[derive(Debug, PartialEq)]
-enum Paired {
-    Welcome,
-    /// af-mcp refused with this code.
-    Refused(String),
-    /// af-mcp's proof was not of the page's code: the page closed.
-    WrongProof,
-}
-
-/// Plays the page's side of the pairing, holding `code`; `proving` is the
-/// proof the page sends, when not its own.
-fn pair(socket: &mut WebSocket<TcpStream>, code: &str, proving: Option<&str>) -> Paired {
-    let page = "aa".repeat(32);
-    say(socket, &json!({ "pair": { "page": page } }));
-    let Some(answer) = read(socket) else {
-        return Paired::Refused("closed".to_owned());
-    };
-    if let Some(code) = answer["refused"]["code"].as_str() {
-        return Paired::Refused(code.to_owned());
-    }
-    let mcp = answer["challenge"]["mcp"]
-        .as_str()
-        .unwrap_or_default()
-        .to_owned();
-    let proven = answer["challenge"]["proof"].as_str().unwrap_or_default();
-    if proven != proof(code, MCP_PROOF, &page, &mcp) && proving.is_none() {
-        return Paired::WrongProof;
-    }
-    let ours = proof(code, PAGE_PROOF, &page, &mcp);
-    say(socket, &json!({ "proof": proving.unwrap_or(&ours) }));
-    match read(socket) {
-        Some(answer) if answer["welcome"]["session"].is_string() => Paired::Welcome,
-        Some(answer) => Paired::Refused(
-            answer["refused"]["code"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned(),
-        ),
-        None => Paired::Refused("closed".to_owned()),
-    }
 }
 
 /// The page's core, as its worker holds it: a sample open, and what the
@@ -1008,6 +858,52 @@ fn the_page_answers_once_the_user_lets_the_agent_read_and_file_and_applies_nothi
     );
 }
 
+/// A page that does not refuse `cited_file`, as the application's does, but
+/// names a file inside a folder af-mcp is allowed: af-mcp reads nothing on
+/// its word (WB6).
+#[test]
+fn a_file_the_page_names_is_not_read() {
+    let folder = Folder::new("named");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let file = folder.join("notes.txt");
+    std::fs::write(&file, "the user's own words").unwrap_or_else(|error| panic!("setup: {error}"));
+    let (port, _held) = port();
+    let mut client = Client::allowed(
+        port,
+        &[],
+        json!({ "name": "scripted", "version": "1.0.0" }),
+        Some(&folder),
+    );
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        let mut socket = dial(port);
+        assert_eq!(pair(&mut socket, READ, None), Paired::Welcome);
+        socket
+    });
+    assert_eq!(
+        client.answered("pair", json!({ "code": CODE }))["page"],
+        "connected"
+    );
+    let mut socket = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let asked = std::thread::spawn(move || {
+        let call = read(&mut socket);
+        say(
+            &mut socket,
+            &json!({ "reply": "answer", "answer": {
+                "of": { "case": "a.sacm", "state": "s", "mode": "application" },
+                "node": "Sn1", "resource": "R1", "location": file.to_string_lossy(),
+            } }),
+        );
+        // Open until af-mcp has answered.
+        (call, socket)
+    });
+    let refused = client.tool("cited_file", json!({ "node": "Sn1" }));
+    assert_eq!(refused, Err(("AF-MCP-037".to_owned(), Vec::new())));
+    // The page was asked, and so lists the request.
+    let (call, _socket) = asked.join().unwrap_or_else(|_| panic!("the page"));
+    assert_eq!(call.unwrap_or_default()["tool"], "cited_file");
+}
+
 #[test]
 fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
     // #965: a client whose clientInfo name is empty files a finding, a mark
@@ -1081,6 +977,56 @@ fn over_the_web_link_a_client_with_no_name_files_as_an_agent() {
         page.core.set_proposal_why(&id, Some("Mine.")),
         af_api::contract::ReviewResult::Refused { ref code, .. } if code == "AF-REVIEW-043"
     ));
+}
+
+#[test]
+fn over_the_web_link_an_answer_over_the_limit_is_not_sent() {
+    // MC7: what the page answers is held to the limit as what af-mcp reads
+    // from a file is: a read refused whole, a change said to be done.
+    let (port, _held) = port();
+    let mut client = Client::start(port, None);
+    let paired = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(300));
+        page_answering(port, "prechecks.sacm.xmi")
+    });
+    client.answered("pair", json!({ "code": CODE }));
+    let page = paired.join().unwrap_or_else(|_| panic!("the page"));
+    let lock = || {
+        page.lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    };
+    let allow = |asked: &[String]| {
+        lock()
+            .side
+            .answer_ask(&asked[0], af_agent::grants::Answer::Once, false)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    };
+    let (code, asked) = client.refused("review_packet", json!({ "node": "G3" }));
+    assert_eq!(code, "AF-MCP-004");
+    allow(&asked);
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    let problem: String = (10_000..15_000).map(|at| format!("G{at} ")).collect();
+    let finding = json!({
+        "packet": packet["packet_ref"], "pass": pass["id"],
+        "guideline": pass["guideline_ids"][0], "problem": problem
+    });
+    let (code, asked) = client.refused("file_finding", finding.clone());
+    assert_eq!(code, "AF-MCP-009");
+    allow(&asked);
+    assert_eq!(client.refused("file_finding", finding).0, "AF-MCP-056");
+    let filed = lock().core.review().map(|review| review.findings.len());
+    assert_eq!(filed, Some(1));
+    let long = "a".repeat(600_000);
+    let set = lock()
+        .core
+        .set_text("G3", af_api::contract::TextField::Statement, &long);
+    assert!(matches!(set, af_api::contract::EditResult::Applied { .. }));
+    assert_eq!(
+        client.refused("element", json!({ "id": "G3" })).0,
+        "AF-MCP-055"
+    );
+    client.answered("element", json!({ "id": "G1" }));
 }
 
 #[test]

@@ -76,15 +76,41 @@ pub fn own_tokens(document: &Document, id: &str) -> Vec<String> {
     texts_tokens(document, id, false)
 }
 
+/// The tokens the descriptions of the relationship `id` use (W109), each
+/// once, in the order found: the texts of a line, which a use builds with
+/// their tokens replaced (W81). Its name is no text of the argument.
+pub fn line_tokens(document: &Document, id: &str) -> Vec<String> {
+    let mut found: Vec<String> = Vec::new();
+    // Looked up, as in `texts_tokens`.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let values = document
+        .get(id)
+        .into_iter()
+        .flat_map(SacmElement::descriptions)
+        .filter_map(SacmElement::content)
+        .flat_map(|content| content.values());
+    for token in values
+        .filter_map(|value| value_text(document, value))
+        .flat_map(tokens)
+    {
+        if seen.insert(token) {
+            found.push(token.to_owned());
+        }
+    }
+    found
+}
+
 /// [`node_tokens`], with its ball's label when `label`.
 fn texts_tokens(document: &Document, id: &str, label: bool) -> Vec<String> {
     let Some(element) = document.get(id) else {
         return Vec::new();
     };
     let mut found: Vec<String> = Vec::new();
-    let mut add = |text: &str| {
+    // Looked up, not searched for in `found`: a text may hold very many.
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut add = |text| {
         for token in tokens(text) {
-            if !found.iter().any(|each| each == token) {
+            if seen.insert(token) {
                 found.push(token.to_owned());
             }
         }
@@ -112,7 +138,7 @@ fn texts_tokens(document: &Document, id: &str, label: bool) -> Vec<String> {
 /// The implementation constraints of `element` its ball's label tags name
 /// (R18), each once.
 fn labels(element: SacmElement<'_>) -> Vec<SacmElement<'_>> {
-    let named: Vec<&str> = element
+    let named: HashSet<&str> = element
         .tagged_values()
         .filter(|tag| {
             tag.key()
@@ -124,7 +150,7 @@ fn labels(element: SacmElement<'_>) -> Vec<SacmElement<'_>> {
         .collect();
     element
         .implementation_constraints()
-        .filter(|constraint| named.contains(&constraint.id().as_str()))
+        .filter(|constraint| named.contains(constraint.id().as_str()))
         .collect()
 }
 
@@ -138,20 +164,36 @@ fn own_texts(node: &Node) -> bool {
 /// Each token the nodes of `view`, the view of `document`, use, with the
 /// SACM ids of the nodes that use it, in the order first used (TP5): its
 /// nodes, then the claims its ACPs show as their description (R17), whose
-/// text is drawn and edited as a node's is.
+/// text is drawn and edited as a node's is, then its lines, by the id of
+/// their relationship, whose description may use one too (W109, #1770).
 pub fn token_uses(document: &Document, view: &View) -> Vec<(String, Vec<String>)> {
     let mut uses: Vec<(String, Vec<String>)> = Vec::new();
+    // Where each token is in `uses`.
+    let mut places: HashMap<String, usize> = HashMap::new();
     let mut seen: HashSet<&str> = HashSet::new();
+    let mut add = |id: &str, used: Vec<String>| {
+        for token in used {
+            match places.get(&token) {
+                Some(at) => uses[*at].1.push(id.to_owned()),
+                None => {
+                    places.insert(token.clone(), uses.len());
+                    uses.push((token, vec![id.to_owned()]));
+                }
+            }
+        }
+    };
     let texts = view.nodes.iter().chain(&view.descriptions);
     for node in texts.filter(|node| own_texts(node)) {
-        if !seen.insert(node.id.as_str()) {
-            continue;
+        if seen.insert(node.id.as_str()) {
+            add(&node.id, node_tokens(document, &node.id));
         }
-        for token in node_tokens(document, &node.id) {
-            match uses.iter_mut().find(|(each, _)| *each == token) {
-                Some((_, nodes)) => nodes.push(node.id.clone()),
-                None => uses.push((token, vec![node.id.clone()])),
-            }
+    }
+    for edge in &view.edges {
+        if seen.insert(edge.relationship.as_str()) {
+            add(
+                &edge.relationship,
+                line_tokens(document, &edge.relationship),
+            );
         }
     }
     uses
@@ -245,9 +287,10 @@ impl PatternRule {
 pub struct PatternFinding {
     pub rule: PatternRule,
     /// The SACM ids it is about, the first the one to show: the nodes that
-    /// use the token (AF-GSN-027), the parameter's term (AF-GSN-028), the
-    /// node (AF-GSN-029, AF-GSN-033), the tops (AF-GSN-030); none for the
-    /// pattern's own identifier and description (AF-GSN-031, AF-GSN-032).
+    /// use the token, an ACP's description or a line, by its relationship,
+    /// among them (AF-GSN-027), the parameter's term (AF-GSN-028), the node
+    /// (AF-GSN-029), the node, the description or the line (AF-GSN-033), the
+    /// tops (AF-GSN-030); none for the pattern's own identifier and description (AF-GSN-031, AF-GSN-032).
     pub elements: Vec<String>,
     /// The value its words take, by name: `token` (AF-GSN-027, 028),
     /// `tokens`, separated by spaces (AF-GSN-029, AF-GSN-033), or `topic`, the
@@ -279,8 +322,10 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
     let mut findings = Vec::new();
     let declared = parameters(document, af_terms::text::DEFAULT_LANGUAGE);
     let uses = token_uses(document, view);
+    let declares: HashSet<&str> = declared.iter().map(|each| each.token.as_str()).collect();
+    let used: HashSet<&str> = uses.iter().map(|(token, _)| token.as_str()).collect();
     for (token, nodes) in &uses {
-        if !declared.iter().any(|parameter| parameter.token == *token) {
+        if !declares.contains(token.as_str()) {
             findings.push(PatternFinding {
                 rule: PatternRule::UndeclaredToken,
                 elements: nodes.clone(),
@@ -289,7 +334,7 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
         }
     }
     for parameter in &declared {
-        if !uses.iter().any(|(token, _)| *token == parameter.token) {
+        if !used.contains(parameter.token.as_str()) {
             findings.push(PatternFinding {
                 rule: PatternRule::UnusedParameter,
                 elements: vec![parameter.id.clone()],
@@ -347,39 +392,67 @@ pub fn check(document: &Document, view: &View) -> Vec<PatternFinding> {
 /// AF-GSN-033 (T5): each node of `view`, the view of the case `document`,
 /// that is an instance of an element of a pattern package (R36) and whose
 /// texts, as [`node_tokens`] reads them, still hold a token a parameter of
-/// that package declares; in the view's order, its argument `tokens` those
-/// tokens in the order used. A token no parameter of that pattern declares
-/// is plain text, as any other in a case.
+/// that package declares, an ACP's description (R17) among them, then each
+/// line one of whose ends is such an instance and whose description does
+/// (#1770); in the view's order, its argument `tokens` those tokens in the
+/// order used. A token no parameter of that pattern declares is plain text,
+/// as any other in a case.
 pub fn tokens_left(document: &Document, view: &View) -> Vec<PatternFinding> {
     let mut declared: HashMap<String, HashSet<String>> = HashMap::new();
     let mut seen: HashSet<&str> = HashSet::new();
     let mut findings = Vec::new();
-    for node in view.nodes.iter().filter(|node| own_texts(node)) {
-        if !seen.insert(node.id.as_str()) {
-            continue;
+    // Those of `used`, the tokens of `element`, that a pattern one of
+    // `instances` is of declares.
+    let mut find = |element: &str, instances: &[&str], used: Vec<String>| {
+        let mut left: HashSet<String> = HashSet::new();
+        for instance in instances {
+            let Some((package, _)) = crate::pattern::instantiated(document, instance) else {
+                continue;
+            };
+            let tokens = declared
+                .entry(package.id().as_str().to_owned())
+                .or_insert_with(|| {
+                    std::iter::once(package)
+                        .chain(package.descendants().map(|(held, _)| held))
+                        .filter(|element| af_terms::is_parameter(*element))
+                        .filter_map(|element| element.value().map(str::to_owned))
+                        .collect()
+                });
+            left.extend(used.iter().filter(|token| tokens.contains(*token)).cloned());
         }
-        let Some((package, _)) = crate::pattern::instantiated(document, &node.id) else {
-            continue;
-        };
-        let tokens = declared
-            .entry(package.id().as_str().to_owned())
-            .or_insert_with(|| {
-                std::iter::once(package)
-                    .chain(package.descendants().map(|(held, _)| held))
-                    .filter(|element| af_terms::is_parameter(*element))
-                    .filter_map(|element| element.value().map(str::to_owned))
-                    .collect()
-            });
-        let left: Vec<String> = node_tokens(document, &node.id)
+        let left: Vec<String> = used
             .into_iter()
-            .filter(|token| tokens.contains(token))
+            .filter(|token| left.contains(token))
             .collect();
         if !left.is_empty() {
             findings.push(PatternFinding {
                 rule: PatternRule::TokenInInstance,
-                elements: vec![node.id.clone()],
+                elements: vec![element.to_owned()],
                 argument: Some(("tokens", left.join(" "))),
             });
+        }
+    };
+    let texts = view.nodes.iter().chain(&view.descriptions);
+    for node in texts.filter(|node| own_texts(node)) {
+        if seen.insert(node.id.as_str()) {
+            find(&node.id, &[&node.id], node_tokens(document, &node.id));
+        }
+    }
+    // The ends of each relationship, in one pass: it may be drawn as several
+    // lines.
+    let mut lines: Vec<(&str, Vec<&str>)> = Vec::new();
+    let mut places: HashMap<&str, usize> = HashMap::new();
+    for edge in &view.edges {
+        let at = *places.entry(&edge.relationship).or_insert_with(|| {
+            lines.push((&edge.relationship, Vec::new()));
+            lines.len() - 1
+        });
+        lines[at].1.extend([edge.from.as_str(), edge.to.as_str()]);
+    }
+    for (relationship, ends) in lines {
+        let used = line_tokens(document, relationship);
+        if !used.is_empty() {
+            find(relationship, &ends, used);
         }
     }
     findings
@@ -441,12 +514,18 @@ pub fn tops(view: &View) -> Vec<String> {
         .collect()
 }
 
-/// Whether a text of `document` outside its glossaries uses `token`: a
+/// Whether a text of `document` outside its glossaries uses `token`, as
+/// [`tokens_used`] reads them.
+pub fn token_used(document: &Document, token: &str) -> bool {
+    tokens_used(document).contains(token)
+}
+
+/// The tokens the texts of `document` outside its glossaries use: a
 /// name, or a value of a description, a tagged value or an implementation
 /// constraint, of any element, drawn or not. What a repair that removes a
 /// parameter asks before it is offered (AF-GSN-028), beside the check's
 /// reading of what the view draws.
-pub fn token_used(document: &Document, token: &str) -> bool {
+pub(crate) fn tokens_used(document: &Document) -> HashSet<&str> {
     let in_glossary = |element: SacmElement<'_>| {
         std::iter::successors(Some(element), |each| each.parent())
             .any(|each| each.kind() == SacmKind::TerminologyPackage)
@@ -454,17 +533,16 @@ pub fn token_used(document: &Document, token: &str) -> bool {
     document
         .elements()
         .filter(|element| !in_glossary(*element))
-        .any(|element| {
+        .flat_map(|element| {
             let name = element.name().and_then(|name| name.content());
             let values = element
                 .content()
                 .into_iter()
                 .flat_map(|content| content.values())
                 .filter_map(|value| value_text(document, value));
-            name.into_iter()
-                .chain(values)
-                .any(|text| tokens(text).contains(&token))
+            name.into_iter().chain(values).flat_map(tokens)
         })
+        .collect()
 }
 
 /// The definition of the parameter written `token` in `document`, read in
@@ -497,7 +575,8 @@ pub struct Listed {
     pub token: String,
     /// The parameter that declares it; `None` when none does (AF-GSN-027).
     pub parameter: Option<Parameter>,
-    /// The SACM ids of the nodes whose texts use it, in the view's order;
+    /// The SACM ids of the nodes whose texts use it, an ACP's description
+    /// or a line, by its relationship, among them, in the view's order;
     /// empty for a parameter no text uses (AF-GSN-028).
     pub nodes: Vec<String>,
 }
@@ -509,19 +588,21 @@ pub struct Listed {
 /// declare is the first's (AF-GLOS-001 says the two are written alike).
 pub fn listed(document: &Document, view: &View, language: &str) -> Vec<Listed> {
     let declared = parameters(document, language);
+    let mut first: HashMap<&str, &Parameter> = HashMap::new();
+    for parameter in &declared {
+        first.entry(&parameter.token).or_insert(parameter);
+    }
     let mut rows: Vec<Listed> = token_uses(document, view)
         .into_iter()
         .map(|(token, nodes)| Listed {
-            parameter: declared
-                .iter()
-                .find(|parameter| parameter.token == token)
-                .cloned(),
+            parameter: first.get(token.as_str()).map(|each| (*each).clone()),
             token,
             nodes,
         })
         .collect();
+    let mut listed: HashSet<String> = rows.iter().map(|row| row.token.clone()).collect();
     for parameter in declared {
-        if !rows.iter().any(|row| row.token == parameter.token) {
+        if listed.insert(parameter.token.clone()) {
             rows.push(Listed {
                 token: parameter.token.clone(),
                 parameter: Some(parameter),

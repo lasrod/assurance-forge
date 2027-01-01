@@ -1,10 +1,10 @@
 // The marks and the texts of an element, a module and a pattern.
 import { useCallback } from 'react';
-import type { Core, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
+import type { Core, EditResult, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
 import type { DocumentState, EditShown, Promotion } from './documentState';
 import type { Edits } from './edits';
 
-export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | 'followingEdits'>) {
+export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
   /**
    * Marks the Goal `id` undeveloped, or clears the mark, as asked at
    * `revision`; the view keeps the Goal in place. The core refuses it if the
@@ -14,8 +14,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
   const setUndeveloped = useCallback(
     (id: string, undeveloped: boolean, revision: number, identifier: string, onShown: EditShown, onMade?: (revision: number) => void, wasContract = false) =>
       edit(
-        async (on) => {
-          const result = await on.setUndeveloped(id, undeveloped, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.setUndeveloped(id, undeveloped, await following(revision));
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -25,7 +25,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         onShown,
         { kind: 'undevelopedSet', undeveloped, identifier, wasContract },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Marks the node `id` uninstantiated, or clears the mark (W54), as asked
@@ -35,14 +35,14 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
   const setUninstantiated = useCallback(
     (id: string, uninstantiated: boolean, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
       edit(
-        async (on) => on.setUninstantiated(id, uninstantiated, await followingEdits(revision)),
+        async (on, following) => on.setUninstantiated(id, uninstantiated, await following(revision)),
         'mark',
         id,
         about,
         onShown,
         { kind: 'uninstantiatedSet', uninstantiated, identifier },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Clears the away element `id`'s own identifier, name and statement (W95,
@@ -52,8 +52,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
    */
   const clearAwayText = useCallback(
     (id: string, revision: number, identifier: string, about: NodeKind | null, onShown: EditShown) =>
-      edit(async (on) => on.clearAwayText(id, await followingEdits(revision)), 'mark', id, about, onShown, { kind: 'awayTextCleared', identifier }),
-    [edit, followingEdits],
+      edit(async (on, following) => on.clearAwayText(id, await following(revision)), 'mark', id, about, onShown, { kind: 'awayTextCleared', identifier }),
+    [edit],
   );
   /**
    * Makes the node `id` public, or private (W67, MX16): a citation of it in
@@ -73,10 +73,11 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       cited?: string,
       onMade?: (revision: number) => void,
       into?: { module: string; promotion: Promotion },
+      references?: string,
     ) =>
       edit(
-        async (on) => {
-          const result = await on.setPublic(id, isPublic, await followingEdits(revision), into?.module);
+        async (on, following) => {
+          const result = await on.setPublic(id, isPublic, await following(revision), into?.module);
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -84,9 +85,9 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         id,
         about,
         onShown,
-        { kind: 'publicSet', isPublic, identifier, module, cited, promotion: into?.promotion },
+        { kind: 'publicSet', isPublic, identifier, module, cited, references, promotion: into?.promotion },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Marks the Goal `id` to be supported by contract, or clears the mark
@@ -106,8 +107,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       onMade?: (revision: number) => void,
     ) =>
       edit(
-        async (on) => {
-          const result = await on.setSupportedByContract(id, supportedByContract, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.setSupportedByContract(id, supportedByContract, await following(revision));
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -117,7 +118,7 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         onShown,
         { kind: 'contractSet', supportedByContract, identifier, wasUndeveloped },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Makes the repair a problem of `revision` offers: the element joined by a
@@ -131,14 +132,14 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       about: { kind: NodeKind | null; identifier: string },
       onShown: EditShown,
     ) =>
-      edit(async (on) => on.repairJoin(offered.element, offered.relationship, await followingEdits(revision)), 'mark', offered.element, about.kind, onShown, {
+      edit(async (on, following) => on.repairJoin(offered.element, offered.relationship, await following(revision)), 'mark', offered.element, about.kind, onShown, {
         kind: 'repaired',
         repaired: about.kind,
         identifier: about.identifier,
         // The relationship it leaves keeps its description (#944).
         described: offered.described ?? [],
       }),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Renumbers the nodes `nodes`, which share one identifier, the first
@@ -176,7 +177,8 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
    * Answers what the core made of it: a refusal is also said in the status.
    * `onMade` hears the revision an applied edit made, for its Undo;
    * `onRefused`, the code of a refusal as it comes, answering whether the
-   * field says it, which then marks the status line's as said there (#1300).
+   * field says it, which then marks the status line's as said there (#1300);
+   * null where the core did not answer (#1812).
    */
   const setText = useCallback(
     (
@@ -188,12 +190,18 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       marks?: string,
       language?: string,
       onMade?: (revision: number) => void,
-      onRefused?: (code: string) => boolean,
+      onRefused?: (code: string | null) => boolean,
     ) => {
       let taken = false;
       return edit(
         async (on) => {
-          const result = await on.setText(id, field, text, language);
+          let result: EditResult;
+          try {
+            result = await on.setText(id, field, text, language);
+          } catch (error) {
+            onRefused?.(null);
+            throw error;
+          }
           if (result.result === 'applied') onMade?.(result.revision);
           if (result.result === 'refused') taken = onRefused?.(result.code) ?? false;
           return result;
@@ -238,7 +246,10 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
    * with the number its label shows (`place`). A set's key may be on its
    * way, an add's answer: the set is sent at once, among the edits a save
    * waits for, and made once the key is known; with none (the add
-   * refused), its text is added instead, its key given to `made`.
+   * refused), its text is added instead, its key given to `made`. A
+   * removal's key may be on its way too (#1769); with none, it changes
+   * nothing, nor does a text emptied. `onMade` hears the revision an
+   * applied change made.
    */
   const furtherDescription = useCallback(
     (
@@ -246,9 +257,10 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
       change:
         | { kind: 'add'; text: string; language: string; place: number; made?: (key: string) => void }
         | { kind: 'set'; key: string | Promise<string | null>; place: number; text: string; language: string; made?: (key: string) => void }
-        | { kind: 'remove'; key: string; place: number },
+        | { kind: 'remove'; key: string | Promise<string | null>; place: number },
       about: NodeKind | null,
       onShown: EditShown,
+      onMade?: (revision: number) => void,
     ) => {
       const said: DocumentState = {
         kind: 'furtherDescription',
@@ -261,16 +273,22 @@ export function useTextCommands({ edit, followingEdits }: Pick<Edits, 'edit' | '
         if (key !== undefined) made?.(key);
         return result;
       };
+      const run = async (on: Core): Promise<EditResult> => {
+        if (change.kind === 'add') return added(on, change.text, change.language, change.made);
+        const key = await change.key;
+        if (key === null) {
+          if (change.kind === 'remove' || change.text.trim() === '') return { result: 'unchanged' };
+          if (said.kind === 'furtherDescription') said.action = 'added';
+          return added(on, change.text, change.language, change.made);
+        }
+        if (change.kind === 'remove') return on.removeDescription(id, key);
+        return on.setDescriptionText(id, key, change.text, change.language);
+      };
       return edit(
         async (on) => {
-          if (change.kind === 'add') return added(on, change.text, change.language, change.made);
-          if (change.kind === 'remove') return on.removeDescription(id, change.key);
-          const key = await change.key;
-          if (key === null) {
-            if (said.kind === 'furtherDescription') said.action = 'added';
-            return added(on, change.text, change.language, change.made);
-          }
-          return on.setDescriptionText(id, key, change.text, change.language);
+          const result = await run(on);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
         },
         'mark',
         id,

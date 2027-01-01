@@ -6,6 +6,7 @@
 // the library holds only the patterns shipped with the application.
 
 import type { LibrarySource, OpenedFile, OpenResult, PatternLibrary } from './Core';
+import { request, within } from './indexedDb';
 
 const DATABASE = 'assurance-forge-patterns';
 const FILES = 'files';
@@ -49,13 +50,6 @@ export function fileText(bytes: Uint8Array): string {
   }
 }
 
-function request<T>(made: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    made.onsuccess = () => resolve(made.result);
-    made.onerror = () => reject(made.error ?? new Error('indexeddb'));
-  });
-}
-
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const opening = indexedDB.open(DATABASE, VERSION);
@@ -70,12 +64,7 @@ function database(): Promise<IDBDatabase> {
 }
 
 async function store<T>(mode: IDBTransactionMode, work: (files: IDBObjectStore) => Promise<T>): Promise<T> {
-  const db = await database();
-  try {
-    return await work(db.transaction(FILES, mode).objectStore(FILES));
-  } finally {
-    db.close();
-  }
+  return within(database(), [FILES], mode, work);
 }
 
 let made = 0;
@@ -119,18 +108,16 @@ export function createWebPatterns(
     addFolder: null,
     addFiles: async (picked) => {
       const now = Date.now();
-      const adding = newlyPicked(await all(), picked.map((file, at) => ({ ...file, id: newId(), addedAt: now + at })));
-      if (adding.length === 0) return;
+      const candidates = picked.map((file, at) => ({ ...file, id: newId(), addedAt: now + at }));
+      if (candidates.length === 0) return;
       await store('readwrite', async (files) => {
+        // Another tab can add the same pattern while this one is choosing it.
+        const adding = newlyPicked(await request(files.getAll() as IDBRequest<KeptPattern[]>), candidates);
         for (const file of adding) await request(files.put({ id: file.id, name: file.name, bytes: file.bytes, addedAt: file.addedAt } satisfies KeptPattern));
       });
     },
     remove: async (id) => {
-      try {
-        await store('readwrite', (files) => request(files.delete(id)));
-      } catch {
-        // Nothing was kept.
-      }
+      await store('readwrite', (files) => request(files.delete(id)));
     },
     open: async (id, wanted): Promise<OpenedFile | null> => {
       let kept: KeptPattern | undefined;

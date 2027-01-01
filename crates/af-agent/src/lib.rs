@@ -22,6 +22,7 @@ pub mod meanings;
 mod answers;
 mod case;
 pub mod change;
+mod find;
 mod patterns;
 mod prompts;
 mod requests;
@@ -38,6 +39,7 @@ pub use case::{
     HeldConsistent, Line, ModuleRelationship, Multiplicity, Names, NodeRef, NodeToken, Overview,
     Problem, Problems, TableElement, Tree, TreeRow,
 };
+pub use find::{FindAnswer, FindRequest, FindRow, FoundCount, FoundInstead, FoundNode, FoundText};
 pub use meanings::{explain, explain_with, meaning, refusal_meaning};
 pub use patterns::{
     FormAlternative, FormBall, FormChoice, FormParameter, PatternListed, PatternParameter,
@@ -45,23 +47,26 @@ pub use patterns::{
 };
 pub use prompts::{PROMPTS, Prompt, prompt};
 pub use requests::{
-    AmendFinding, AskedReview, AssessGuideline, AssessRequest, CITED_PAGE_BYTES, ChallengeSetting,
+    AmendFinding, AskedReview, AssessGuideline, AssessGuidelines, AssessRequest, CITED_PAGE_BYTES,
     CiteRequest, CitedFileRequest, CitedLocation, DEFAULT_CITED_LINES, DEFAULT_LIMIT, Doubt,
-    ElementRequest, FileFinding, GuidelinesRequest, InApplication, MAX_CITED_LINES, MAX_DEPTH,
-    MAX_LIMIT, MAX_WAIT, MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest, Nothing,
-    OpenCase, OutcomeRequest, PACKET_GUIDELINE_FIELDS, PacketRequest, PairRequest, PatternRequest,
-    ProblemsRequest, ProposeRequest, ProposedCommand, Request, ReviewChangesRequest, ReviewRequest,
-    TreeRequest, WhichRequest, WithdrawFinding, is_web_address,
+    ElementRequest, FileFinding, FoundProblem, GivenReview, GuidelinesRequest, InApplication,
+    KnownTexts, MAX_CITED_LINES, MAX_DEPTH, MAX_FINDINGS_AT_ONCE, MAX_LIMIT, MAX_PACKET_NODES,
+    MAX_REVIEWS, MAX_WAIT, MAX_WHOLE_GUIDELINES, MarkRequest, NoLongerAppliesRequest, NodeReview,
+    Nothing, OpenCase, OutcomeRequest, PACKET_GUIDELINE_FIELDS, PacketRequest, PacketsRequest,
+    PairRequest, PatternRequest, ProblemsRequest, ProposeRequest, ProposedCommand,
+    REQUEST_NODES_LISTED, RecordReviews, Request, ReviewChangesRequest, ReviewRequest, TreeRequest,
+    WhichRequest, WithdrawFinding, is_web_address,
 };
 pub use review::{
-    Assessment, CannotJudge, DescriptionKept, Filed, Finding, Mark, Packet, Proposal, Proposed,
-    Reason, Renamed, Requested, RequestedNode, Resolved, Review, ReviewChanges, ReviewRequested,
-    SaidNoLonger, Warning,
+    Assessment, CannotJudge, DescriptionKept, Filed, Finding, Mark, NodePacket, Packet, Packets,
+    Proposal, Proposed, Reason, Recorded, RecordedNode, Renamed, Requested, RequestedNode,
+    Resolved, Review, ReviewChanges, ReviewRequested, SaidNoLonger, SharedData, Skipped,
+    SkippedNode, Warning,
 };
 pub use schemars::Schema;
 pub use tools::{
-    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, TOOLS, Tool, WRITING, WRITING_FINDINGS,
-    WRITING_NODES, call, cursor, limit, read_cursor, tool,
+    Call, INSTRUCTIONS, RESOURCE_TEMPLATES, RESOURCES, REVIEW_ANOTHER_ROLE, REVIEW_EVIDENCE, TOOLS,
+    Tool, WRITING, WRITING_FINDINGS, WRITING_NODES, call, cursor, limit, read_cursor, tool,
 };
 
 /// The `AF-MCP-*` codes (MF5 to MF13; DL of step 2).
@@ -164,19 +169,8 @@ pub mod codes {
     /// one a person edited, confirmed or removed since. Only a slip in what
     /// this session filed is corrected by it.
     pub const NOT_THIS_REVIEW: &str = "AF-MCP-028";
-    /// `file_finding`, `mark_nothing_found`, `cite_finding`: a finding with
-    /// a kind of doubt (a challenge), a node marked as challenged with
-    /// nothing found (CR6), or an earlier challenge cited as still holding,
-    /// that the user's setting for when an agent may challenge does
-    /// not take (CR11 of the challenge round): with `whenAsked`, outside an
-    /// active challenge request or on a node not of it; with `never`, at
-    /// any time. The setting's word and the node's id are the arguments.
-    pub const CHALLENGE_NOT_ASKED: &str = "AF-MCP-029";
-    /// `propose`: a command that challenges (`challenge`, a counter goal or
-    /// counter evidence) while the user's setting for when an agent may
-    /// challenge is `whenAsked` or `never` (CR11). The setting's word and the
-    /// command's place, from 1, are the arguments.
-    pub const COUNTER_NOT_ASKED: &str = "AF-MCP-030";
+    // AF-MCP-029 and AF-MCP-030 refused a challenge by a setting that is gone
+    // (CR17 of the challenge round): neither number is used again.
     /// `open_case` with a `language` the case holds no text in (#806): the
     /// language asked is the first argument, the case's languages follow.
     /// The case open stays as it was.
@@ -265,6 +259,47 @@ pub mod codes {
     /// `change_impact`, `suggest_decision`: the user has no change file open
     /// beside the case (WC11, #1489).
     pub const NO_CHANGE_FILE: &str = "AF-MCP-050";
+    /// A tool only the application open answers (MF28), with none open, or
+    /// while af-mcp holds a review of a file that is not saved.
+    pub const ONLY_OPEN: &str = "AF-MCP-051";
+    /// `review_packet` of a whole packet larger than
+    /// [`super::PACKET_BYTES_MAX`], of a node whose profile has passes: the
+    /// packet's size and then the passes to ask for one by one are the
+    /// arguments (#1788).
+    pub const PACKET_TOO_LARGE: &str = "AF-MCP-052";
+
+    /// `review_packets` skips a node whose own data package is missing,
+    /// such as a goal with no text (#1924): nothing can be judged, and
+    /// nothing is filed from its packet. The package and its state are the
+    /// argument.
+    pub const NOT_PERFORMED: &str = "AF-MCP-053";
+
+    /// A node of `record_reviews` with more findings than the user lets an
+    /// agent file at a time (#1924), which no answer of theirs would let in
+    /// together: how many were given and how many are let are the arguments.
+    pub const OVER_A_BATCH: &str = "AF-MCP-054";
+
+    /// The answer of a call that only reads, a preview among them, or of a
+    /// resource or a prompt,
+    /// is larger than [`super::ANSWER_BYTES_MAX`]: nothing of it was sent,
+    /// never a part. Its size and the limit, in bytes, are the arguments.
+    pub const ANSWER_TOO_LARGE: &str = "AF-MCP-055";
+
+    /// A tool that may change something did what it was asked, and its answer
+    /// is larger than [`super::ANSWER_BYTES_MAX`], so it was not sent. Apart
+    /// from [`ANSWER_TOO_LARGE`], as an agent told that a call was refused
+    /// makes it again. Its size and the limit are the arguments.
+    pub const DONE_NOT_SENT: &str = "AF-MCP-056";
+
+    /// Whether `code` says that the application asked its user something
+    /// and the answer is not given yet: the question's id is its argument.
+    #[must_use]
+    pub fn asks(code: &str) -> bool {
+        matches!(
+            code,
+            ASKED_TO_READ | ASKED_TO_FILE | ASKED_TO_SAVE | ASKED_TO_READ_FILES | FINDINGS_BATCH
+        )
+    }
 }
 
 /// What stopped, AF-MCP-047's argument (#1144): the part the user starts
@@ -277,10 +312,23 @@ pub mod stopped {
     pub const AF_MCP: &str = "af-mcp";
 }
 
+/// The largest whole packet `review_packet` answers with, about 16,000
+/// tokens: Claude Code would not show one of 102 KB, and other clients show
+/// less. A larger one of a profile with passes is refused (AF-MCP-052), to
+/// be read a pass at a time; a pass, or a packet of a profile without
+/// passes, is sent whatever its size, as nothing smaller can be asked for.
+pub const PACKET_BYTES_MAX: usize = 64_000;
+
 /// The largest file `cited_file` reads (#1025): 1 MiB of text, a long
 /// report, which is about 250,000 tokens, more than an agent's context
 /// holds well; a larger file is refused (AF-MCP-043), never cut.
 pub const CITED_BYTES_MAX: u64 = 1024 * 1024;
+
+/// The largest answer af-mcp sends an agent (MC7): 1 MiB, the message as it
+/// is written, in which a tool's answer is twice, as text and as structured
+/// content. A larger one is not sent (AF-MCP-055, or AF-MCP-056 of a call
+/// that may have changed something), and never cut.
+pub const ANSWER_BYTES_MAX: usize = 1024 * 1024;
 
 /// How the application saves (#1045, option 4): what `saved_by` says.
 pub mod saves {

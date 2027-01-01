@@ -3,6 +3,7 @@
 import { flushSync } from 'react-dom';
 import type { LanguageSide } from '../languages/languageView';
 import { SECOND_FIELD } from './ElementProperties';
+import { FIELDS_OF, OPENS, samePlace, unappliedTexts, type UnappliedText } from './keptDraft';
 
 /** A field of Element Properties that an action leaves ready to type in. */
 export type TypedField = 'name' | 'statement' | 'location';
@@ -41,6 +42,70 @@ function typeInto(field: TypedField, choose: (side: LanguageSide) => void) {
 export function typeIntoSoon(field: TypedField, choose: (side: LanguageSide) => void, frames = 10) {
   if (typedField(field) || (field === 'name' && heldName()) || frames <= 0) typeInto(field, choose);
   else requestAnimationFrame(() => typeIntoSoon(field, choose, frames - 1));
+}
+
+/** Frames a panel is given to draw the field, before what may hide it is changed; and after that, before it is taken to have none. */
+const DRAWN_IN = 10;
+const NONE_IN = 120;
+
+/**
+ * Focuses the field that keeps `text`, once the question it was asked in has
+ * closed and what shows it is drawn (S11, #1775). Where there is no field, what
+ * opens one is pressed (`OPENS`): a name's Replace, or Add a description;
+ * and then `other`, given where the text's language is not known, shows the
+ * other one. With none after that, or in five seconds, `none` is called.
+ * Given up once a key or the pointer is pressed.
+ */
+export function returnToField(text: UnappliedText, other: (() => void) | null, none: () => void) {
+  const until = performance.now() + 5000;
+  const { place } = text;
+  const round = place && `[${FIELDS_OF}="${CSS.escape(place.whose)}"]`;
+  let waited = 0;
+  let stays = 0;
+  let opened = false;
+  let turned = other === null;
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    window.removeEventListener('keydown', stop, true);
+    window.removeEventListener('pointerdown', stop, true);
+  };
+  window.addEventListener('keydown', stop, true);
+  window.addEventListener('pointerdown', stop, true);
+  const look = () => {
+    if (stopped) return;
+    if (performance.now() > until) {
+      stop();
+      return none();
+    }
+    requestAnimationFrame(look);
+    if (document.querySelector('[role="alertdialog"]')) return;
+    const field = unappliedTexts().find((each) => each.field?.isConnected && (each.field === text.field || (place && each.place && samePlace(each.place, place))))?.field;
+    if (field) {
+      // In a section closed since, which is `hidden`.
+      const closed = field.closest('[hidden]');
+      if (closed?.id) document.querySelector<HTMLElement>(`[aria-controls="${CSS.escape(closed.id)}"][aria-expanded="false"]`)?.click();
+      // Focused until it stays so: the dialog gives the focus back as it goes.
+      if (document.activeElement !== field) field.focus();
+      else if ((stays += 1) > 2) stop();
+      return;
+    }
+    if (place && (!document.querySelector(round!) || (waited += 1) < DRAWN_IN)) return;
+    const opener = opened || !place ? null : document.querySelector<HTMLElement>(`${round} [${OPENS}="${CSS.escape(place.what)}"]`);
+    if (opener) {
+      opened = true;
+      waited = 0;
+      opener.click();
+    } else if (!turned && place) {
+      turned = true;
+      waited = 0;
+      other?.();
+    } else if (!place || waited > NONE_IN) {
+      stop();
+      none();
+    }
+  };
+  requestAnimationFrame(look);
 }
 
 /** Focuses the diagram's canvas: its host, which takes its focus (#1293). */

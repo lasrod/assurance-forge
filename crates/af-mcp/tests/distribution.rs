@@ -7,11 +7,14 @@
 //! names, and opens the cases of the folder the user chose. And what the
 //! skill and the agent tell an agent to read is what af-mcp answers.
 
+mod folder;
+
 use std::collections::BTreeSet;
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use folder::Folder;
 use serde_json::{Value, json};
 use xtask::distribution::{self, Os};
 
@@ -24,10 +27,8 @@ fn host() -> Os {
 }
 
 /// `files` written under a scratch folder for `test`, af-mcp runnable.
-fn lay_out(test: &str, files: &[distribution::File]) -> PathBuf {
-    let folder =
-        std::env::temp_dir().join(format!("af-mcp-distribution-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+fn lay_out(test: &str, files: &[distribution::File]) -> Folder {
+    let folder = Folder::new(&format!("distribution-{test}"));
     for file in files {
         let path = folder.join(&file.path);
         std::fs::create_dir_all(path.parent().unwrap_or(&folder)).unwrap_or_else(|e| panic!("{e}"));
@@ -257,7 +258,6 @@ fn the_plugins_mcp_json_launches_af_mcp_which_answers_initialize_and_tools_list(
         let answer = client.send("tools/call", json!({ "name": "cases", "arguments": {} }));
         assert!(answer.to_string().contains("AF-MCP-002"), "{answer}");
     }
-    let _ = std::fs::remove_dir_all(folder);
 }
 
 #[test]
@@ -310,7 +310,6 @@ fn the_bundles_manifest_launches_af_mcp_which_answers_initialize_and_tools_list(
             .to_string()
             .contains("sacm_example_core_argument.sacm.xmi")
     );
-    let _ = std::fs::remove_dir_all(folder);
 }
 
 /// What the challenger may call (G2 of the challenge round): what the pass
@@ -357,18 +356,190 @@ fn each_agent_of_the_plugin_names_only_af_mcps_tools() {
     assert!(agents > 0);
 }
 
+/// #1860: the coordinator handles repairs after the isolated passes.
+#[test]
+fn the_review_skill_proposes_supported_repairs_after_the_passes() {
+    let path = root()
+        .join(distribution::PLUGIN)
+        .join("skills/review/SKILL.md");
+    let skill = std::fs::read_to_string(path).expect("review skill");
+    let words = skill.split_whitespace().collect::<Vec<_>>().join(" ");
+    for rule in [
+        "Apply `review_pass_merge` to their reports before you propose",
+        "propose nothing for the node",
+        "only this node's current, open findings",
+        "call `propose` with `answers` set to its finding id",
+        "`after` with the preceding proposal id",
+        "name any missing fact, evidence or decision",
+        "proposals need the application",
+        "findings only, skip proposals",
+        "Never propose a change for a challenge",
+    ] {
+        assert!(words.contains(rule), "missing review rule: {rule}");
+    }
+}
+
+/// One node or many, a review judges evidence, and does with a finding of
+/// another role, by the same words, which the server's prompts give too
+/// (#1924, #1931).
+#[test]
+fn both_ways_of_reviewing_say_the_same_of_evidence_and_of_another_role() {
+    for path in [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
+    ] {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"))
+            .replace('`', "");
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains(af_agent::REVIEW_EVIDENCE), "{path}");
+        assert!(words.contains(af_agent::REVIEW_ANOTHER_ROLE), "{path}");
+    }
+    for name in ["review_node", "review_case"] {
+        let prompt = (af_agent::PROMPTS.iter())
+            .find(|prompt| prompt.name == name)
+            .unwrap_or_else(|| panic!("{name}"));
+        assert!(prompt.text.contains(af_agent::REVIEW_EVIDENCE), "{name}");
+        assert!(
+            prompt.text.contains(af_agent::REVIEW_ANOTHER_ROLE),
+            "{name}"
+        );
+    }
+}
+
+/// Wherever a reviewer is told not to file an open problem again, the
+/// exception is said with it: the rule on a finding of another role files
+/// one again (#1931).
+#[test]
+fn no_word_against_filing_again_leaves_out_another_role() {
+    let mut texts: Vec<(String, String)> = [
+        "skills/review/SKILL.md",
+        "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
+    ]
+    .into_iter()
+    .map(|path| {
+        let text = std::fs::read_to_string(root().join(distribution::PLUGIN).join(path))
+            .unwrap_or_else(|e| panic!("{e}"));
+        (path.to_owned(), text)
+    })
+    .collect();
+    for prompt in af_agent::PROMPTS {
+        if ["review_node", "review_case"].contains(&prompt.name) {
+            texts.push((prompt.name.to_owned(), prompt.text.to_owned()));
+        }
+    }
+    for tool in af_agent::TOOLS {
+        if ["record_reviews", "cite_finding"].contains(&tool.name) {
+            texts.push((tool.name.to_owned(), tool.description.to_owned()));
+        }
+    }
+    let instructions = af_agent::INSTRUCTIONS.to_owned();
+    texts.push(("the instructions".to_owned(), instructions));
+    assert_eq!(texts.len(), 8, "setup");
+    for (name, text) in texts {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        let mut said = 0;
+        for against in [
+            "not filed again",
+            "not file again",
+            "instead of filed again",
+            "instead of filing the same problem again",
+            "not file that problem again",
+        ] {
+            for (at, _) in words.match_indices(against) {
+                let after = &words[at + against.len()..];
+                assert!(
+                    after.starts_with(", unless") || after.starts_with(" unless"),
+                    "{name}: {against}"
+                );
+                let clause = after.split([';', '.', ':']).next().unwrap_or_default();
+                assert!(clause.contains("of another role"), "{name}: {clause}");
+                said += 1;
+            }
+        }
+        assert!(said > 0, "{name} says it in words this does not know");
+    }
+}
+
+/// A challenge that could not read the evidence is not finished, however it
+/// is asked for: no mark says that nothing was found (CR6).
+#[test]
+fn a_challenge_with_evidence_not_read_marks_nothing() {
+    let skill = root()
+        .join(distribution::PLUGIN)
+        .join("skills/challenge/SKILL.md");
+    let skill = std::fs::read_to_string(skill).unwrap_or_else(|e| panic!("{e}"));
+    let prompt = (af_agent::PROMPTS.iter())
+        .find(|prompt| prompt.name == "challenge_node")
+        .unwrap_or_else(|| panic!("challenge_node"));
+    for text in [skill.as_str(), prompt.text] {
+        let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        assert!(words.contains("do not mark the node"), "{words}");
+        assert!(words.contains("not finished"), "{words}");
+        assert!(words.contains("read all the evidence the node rests on"));
+    }
+}
+
 /// What the pass reviewer may call: af-mcp's tools, and of them only those
 /// a reviewer of one pass needs (no `propose`, no `save_review`, no
-/// `open_case`; no `review`, `problems` or `case_overview`, which give what
+/// `open_case`; no `review`, `problems`, `case_overview` or `find`, which give what
 /// the other passes of its review filed, MF17; `cited_file`, for what a
 /// Solution's or Context's file shows, #1025), by the plugin's server and
 /// by the name the MCP dialog registers it under.
 #[test]
 fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
+    may_call_only(
+        "pass-reviewer",
+        &[
+            "status",
+            "element",
+            "cited_file",
+            "argument_tree",
+            "guidelines",
+            "review_packet",
+            "file_finding",
+            "mark_nothing_found",
+            "assess",
+            "cite_finding",
+            "no_longer_applies",
+            "amend_finding",
+            "withdraw_finding",
+            "outcome",
+        ],
+    );
+}
+
+/// What the batch reviewer may call (#1924): what the pass reviewer may, by
+/// the tools for many nodes, and likewise nothing that changes the case,
+/// saves, opens another, or gives what others filed.
+#[test]
+fn the_batch_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
+    may_call_only(
+        "batch-reviewer",
+        &[
+            "element",
+            "cited_file",
+            "guidelines",
+            "review_packets",
+            "record_reviews",
+            "review_packet",
+            "file_finding",
+            "cite_finding",
+            "no_longer_applies",
+            "amend_finding",
+            "withdraw_finding",
+            "outcome",
+        ],
+    );
+}
+
+fn may_call_only(agent: &str, reviewing: &[&str]) {
     let text = std::fs::read_to_string(
         root()
             .join(distribution::PLUGIN)
-            .join("agents/pass-reviewer.md"),
+            .join(format!("agents/{agent}.md")),
     )
     .unwrap_or_else(|e| panic!("{e}"));
     let (keys, _) = distribution::frontmatter(&text.replace("\r\n", "\n"))
@@ -376,23 +547,7 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     let tools = distribution::agent_tools(&keys["tools"], distribution::NAME)
         .unwrap_or_else(|tool| panic!("{tool}"));
     let listed = listed();
-    let reviewing: BTreeSet<&str> = [
-        "status",
-        "element",
-        "cited_file",
-        "argument_tree",
-        "guidelines",
-        "review_packet",
-        "file_finding",
-        "mark_nothing_found",
-        "assess",
-        "cite_finding",
-        "no_longer_applies",
-        "amend_finding",
-        "withdraw_finding",
-        "outcome",
-    ]
-    .into();
+    let reviewing: BTreeSet<&str> = reviewing.iter().copied().collect();
     for (server, tool) in &tools {
         assert_eq!(server, distribution::NAME);
         assert!(listed.contains(tool), "{tool} is not af-mcp's");
@@ -401,6 +556,51 @@ fn the_pass_reviewer_may_call_only_af_mcps_reading_and_filing_tools() {
     assert_eq!(names, reviewing);
     // Each under both names.
     assert_eq!(tools.len(), 2 * reviewing.len());
+}
+
+/// What af-mcp answers to `review_packet` of a goal with an open finding
+/// filed when it was a Solution: its report says so.
+fn packet_with_a_finding_of_another_role() -> Value {
+    use af_api::contract::{OpenResult, ReviewResult, ReviewWrite};
+    let case = "prechecks.sacm.xmi";
+    let bytes = std::fs::read(Path::new(&samples()).join(case)).unwrap_or_else(|e| panic!("{e}"));
+    let mut core = af_api::Core::without_fonts(af_layout::Style::default(), "en");
+    assert!(matches!(core.open(&bytes), OpenResult::Opened { .. }));
+    let filed = core.file_finding("G3", &["LF.5".to_owned()], "Dry roads.", None, None, 1.0);
+    assert!(matches!(filed, ReviewResult::Done { .. }), "{filed:?}");
+    let ReviewWrite::Written { json, .. } = core.write_review(case, 2.0) else {
+        panic!("setup: not written");
+    };
+    let mut report: Value = serde_json::from_str(&json).unwrap_or_else(|e| panic!("{e}"));
+    report["findings"][0]["filedAgainst"]["role"] = "evidence".into();
+    report["findings"][0]["pass"] = Value::Null;
+    let beside = af_review::report::name_beside(case, "json");
+    let file = |path: &str, bytes: Vec<u8>| distribution::File {
+        path: path.to_owned(),
+        bytes,
+        executable: false,
+    };
+    let folder = lay_out(
+        "another-role",
+        &[
+            file(case, bytes),
+            file(&beside, report.to_string().into_bytes()),
+        ],
+    );
+    let mut client = Client::launch(
+        env!("CARGO_BIN_EXE_af-mcp"),
+        &["--allow".to_owned(), slashed(&folder)],
+    );
+    client.initialize();
+    let path = slashed(&folder.join(case));
+    client.call("open_case", json!({ "path": path }));
+    let one = client.call("review_packet", json!({ "node": "G3" }));
+    let many = client.call("review_packets", json!({ "nodes": ["G3"] }));
+    let said = json!([{ "finding_id": "F1", "element_role": "evidence" }]);
+    for element in [&one["packet"]["element"], &many["nodes"][0]["element"]] {
+        assert_eq!(element["findings_of_another_role"], said, "{element}");
+    }
+    one
 }
 
 /// Each name the skill and the agent put in code (`like_this`) is a tool of
@@ -442,6 +642,8 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
         })
         .collect();
     answers.extend(schemas);
+    // A packet's element has this only where there is one to say.
+    answers.push(packet_with_a_finding_of_another_role());
 
     let mut fields = BTreeSet::new();
     fn walk(value: &Value, fields: &mut BTreeSet<String>) {
@@ -492,18 +694,22 @@ fn what_the_skill_and_the_agent_name_is_what_af_mcp_answers() {
     // Values `outcome` and `status` give (`saved_by`'s too, #1045), and the
     // agent's own name.
     let values = [
+        "not_performed",
         "allowed",
         "refused",
         "file",
         af_agent::saves::DOWNLOAD,
         "assurance-forge:pass-reviewer",
+        "assurance-forge:batch-reviewer",
         "assurance-forge:challenger",
         "challenge",
     ];
 
     for path in [
+        "skills/build/SKILL.md",
         "skills/review/SKILL.md",
         "agents/pass-reviewer.md",
+        "agents/batch-reviewer.md",
         "skills/challenge/SKILL.md",
         "agents/challenger.md",
     ] {

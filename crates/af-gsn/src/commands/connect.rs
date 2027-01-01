@@ -39,6 +39,7 @@ use super::named::{Names, deleted_by, unnamed};
 use super::{
     AddError, Added, Nodes, Refusal, argument_package, changeable, held_place, package_of,
 };
+use crate::across::Circles;
 use crate::view::{Edge, EdgeKind, Node, NodeKind, View};
 
 /// Whether one node can take the node connected, or, from the parent's side
@@ -124,7 +125,7 @@ pub fn connect_targets(
     let index = Nodes::of(view);
     let lines = Lines::of(view);
     let connectors = Connector::either(document, &index, &lines, id)?;
-    let under = under_connected(view, &index, id);
+    let under = under_connected(document, view, &index, id);
     let citing = citing_parents(view, &index, id);
     let strategies = Strategies::of(document, view);
     let names = Names::new(document);
@@ -134,6 +135,7 @@ pub fn connect_targets(
         .map(|node| {
             let circular = Circular {
                 drawn: under.drawn.contains(node.id.as_str()),
+                support: under.support.contains(node.id.as_str()),
                 held: under.held.contains(node.id.as_str()),
                 cited: citing.contains(node.id.as_str()),
             };
@@ -190,9 +192,10 @@ pub fn connect_node_as(
 ) -> Result<Connected, AddError> {
     let index = Nodes::of(view);
     let lines = Lines::of(view);
-    let under = under_connected(view, &index, id);
+    let under = under_connected(document, view, &index, id);
     let circular = Circular {
         drawn: under.drawn.contains(to),
+        support: under.support.contains(to),
         held: under.held.contains(to),
         cited: citing_parents(view, &index, id).contains(to),
     };
@@ -255,7 +258,9 @@ pub fn connect_children(
     // What the parent is under, by the lines a connection may not close a
     // circle through: a child among them is under itself there (#954).
     let drawn = above_drawn(view, parent);
-    let held = super::acp::holding(view, parent);
+    // And through other modules (#1757).
+    let circles = Circles::of(document, view);
+    let through = circles.above([parent]);
     let unjoined = unjoined_away(document, view, &lines, &home);
     // What the away elements under the parent cite, found once (H4).
     let cited = cited_under(view, &index, parent);
@@ -276,7 +281,8 @@ pub fn connect_children(
             // Reused, the element is cited as a new away element would cite
             // it: what Add Away refuses of it is refused (MX6, W60, W66).
             if reused.is_some() {
-                let planner = away.get_or_insert_with(|| AwayPlanner::new(document, view, parent));
+                let planner =
+                    away.get_or_insert_with(|| AwayPlanner::new(document, view, &circles, parent));
                 let mut target = away_answer(document, view, &index, planner, node);
                 if target.refusal.is_some() {
                     target.reuses = reused.map(str::to_owned);
@@ -298,7 +304,8 @@ pub fn connect_children(
                                     .get_or_insert_with(|| super::away::above(view, parent))
                                     .contains(away.cites.as_str())
                             }),
-                    held: held.contains(child),
+                    support: through.support.contains(child),
+                    held: through.confidence.contains(child),
                     // A child under the parent already is refused so too.
                     cited: index
                         .get(child)
@@ -325,7 +332,8 @@ pub fn connect_children(
             // An element of another module, cited from here (W60, W66); not
             // again where an away element under the parent cites it, once
             // it could be cited.
-            let planner = away.get_or_insert_with(|| AwayPlanner::new(document, view, parent));
+            let planner =
+                away.get_or_insert_with(|| AwayPlanner::new(document, view, &circles, parent));
             let target = away_answer(document, view, &index, planner, node);
             if target.refusal.is_none() && cited.contains(node.id.as_str()) {
                 return refused(&node.id, Refusal::AlreadyThere, None);
@@ -377,10 +385,11 @@ pub fn connect_child(
             .get(child)
             .map(|away| (*away).to_owned())
     };
+    let circles = Circles::of(document, view);
     // Reused, the element is cited as a new away element would cite it:
     // what Add Away refuses of it is refused (MX6, W60, W66).
     if reused.is_some() {
-        let planner = AwayPlanner::new(document, view, parent);
+        let planner = AwayPlanner::new(document, view, &circles, parent);
         if let Some(refusal) = away_answer(document, view, &index, &planner, node).refusal {
             return Err(AddError::Refused(refusal));
         }
@@ -397,7 +406,7 @@ pub fn connect_child(
     // Cited under the parent already: what the menu says of it, its own
     // refusal first (W96).
     if cited {
-        let planner = AwayPlanner::new(document, view, parent);
+        let planner = AwayPlanner::new(document, view, &circles, parent);
         let target = away_answer(document, view, &index, &planner, node);
         return Err(AddError::Refused(
             target.refusal.unwrap_or(Refusal::AlreadyThere),
@@ -415,7 +424,7 @@ pub fn connect_child(
     let as_context = as_context.or_else(|| {
         (kind == super::ElementKind::Goal)
             .then(|| {
-                let planner = AwayPlanner::new(document, view, parent);
+                let planner = AwayPlanner::new(document, view, &circles, parent);
                 let target = away_answer(document, view, &index, &planner, node);
                 match (target.support, target.context) {
                     (true, true) => None,
@@ -441,10 +450,23 @@ pub fn connect_child(
 /// under every node the element it repeats stands above, where W60 refuses
 /// an away element repeating it (AF-EDIT-018): one joined to nothing,
 /// connected, would argue in a circle as a new one would (#1324).
-fn under_connected<'v>(view: &'v View, index: &Nodes<'v>, id: &'v str) -> Under<'v> {
-    let mut under = Under::of(view, id);
-    if let Some(away) = index.get(id).and_then(|node| node.away.as_ref()) {
+fn under_connected<'v>(
+    document: &Document,
+    view: &'v View,
+    index: &Nodes<'v>,
+    id: &'v str,
+) -> Under<'v> {
+    let mut under = Under::of(document, view, id);
+    let node = index.get(id);
+    if let Some(away) = node.and_then(|node| node.away.as_ref()) {
         under.drawn.extend(under_cited(view, &away.cites));
+        // The top away goal of a contract module supports what it cites;
+        // under another, it is supported by it, and by all that supports it.
+        if node.is_some_and(|node| node.contract.is_some()) {
+            let cited = Circles::of(document, view).below([away.cites.as_str()]);
+            under.support.extend(cited.support);
+            under.held.extend(cited.confidence);
+        }
     }
     under
 }
@@ -615,6 +637,8 @@ fn away_answer(
 #[derive(Clone, Copy)]
 struct Circular {
     drawn: bool,
+    /// A line of support would, through another module (#1757).
+    support: bool,
     held: bool,
     /// The node is an away element, and another away element under `to`
     /// cites what it cites: a second there is refused as there already
@@ -1019,9 +1043,12 @@ impl Connector {
         if argument_package(element).as_ref() != Some(&self.package) {
             return Err(Refusal::OtherPackage);
         }
-        // #954: a place GSN would take, which closes a circle through an
-        // ACP; asked last, so a place no node of the kind could take gives
+        // #1757, #954: a place GSN would take, which closes a circle of
+        // support through another module, or one through an ACP; asked last, so a place no node of the kind could take gives
         // that reason.
+        if self.role == Role::Support && circular.support {
+            return Err(Refusal::UnderItself);
+        }
         if circular.held {
             return Err(Refusal::ConfidenceOfItself);
         }
@@ -1045,6 +1072,9 @@ impl Connector {
         }
         if node.kind != NodeKind::Goal {
             return Err(Refusal::UnderAway);
+        }
+        if self.role == Role::Support && circular.support {
+            return Err(Refusal::UnderItself);
         }
         if circular.held {
             return Err(Refusal::ConfidenceOfItself);

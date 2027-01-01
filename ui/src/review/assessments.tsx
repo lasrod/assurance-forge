@@ -9,6 +9,7 @@ import type { GuidelinePackage, ReviewAssessment, ReviewFinding, ReviewMark } fr
 import { Button, ReferenceLink } from '../design';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
+import { NOT_NAMED } from './useReviewer';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -130,7 +131,8 @@ export function usePassCommands<Row extends HTMLElement>(shown: string, unavaila
     setRefusal(null);
     const why = await run();
     setBusy(false);
-    if (why !== null) setRefusal({ why, shown });
+    // With no name given nothing was recorded, and there is nothing to say (#1925).
+    if (why !== null && why !== NOT_NAMED) setRefusal({ why, shown });
   };
   return {
     act,
@@ -172,14 +174,14 @@ function stopped(assessment: ReviewAssessment, packages: readonly GuidelinePacka
   const words: Record<string, MessageKey> = { available: 'packetAvailable', partial: 'passStoppedPartial', empty: 'passStoppedEmpty' };
   return {
     name: packages.find((each) => each.id === assessment.package)?.displayName ?? assessment.package ?? '',
-    state: t(words[assessment.packageState ?? ''] ?? 'passStoppedAbsent'),
+    state: assessment.packageState ? t(words[assessment.packageState] ?? 'passStoppedAbsent') : '',
   };
 }
 
 /** What stopped a guideline being judged, as "Evidence item: incomplete". */
 export function stoppedText(assessment: ReviewAssessment, packages: readonly GuidelinePackage[], t: T): string {
   const { name, state } = stopped(assessment, packages, t);
-  return `${name}: ${state}`;
+  return state ? `${name}: ${state}` : name;
 }
 
 /** `stoppedText`, the package's name marked as the English it is. */
@@ -187,7 +189,7 @@ export function Stopped({ assessment, packages, t }: { assessment: ReviewAssessm
   const { name, state } = stopped(assessment, packages, t);
   return (
     <span data-testid="pass-stopped">
-      <span lang="en">{name}</span>: {state}
+      <span lang="en">{name}</span>{state && `: ${state}`}
     </span>
   );
 }

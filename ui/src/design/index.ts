@@ -24,6 +24,7 @@ export {
   FieldLabel,
   FieldMenu,
   ListBox,
+  MarkedText,
   Menu,
   MenuBar,
   MenuBarMenu,
@@ -38,6 +39,7 @@ export {
   QuantityField,
   ReadOnlyField,
   ReferenceLink,
+  SearchField,
   Section,
   RadioGroup,
   RadioList,
@@ -69,6 +71,7 @@ export type {
   ChoiceFieldOption,
   ChoiceFieldValue,
   ContextMenuSource,
+  ListBoxHandle,
   ListGroup,
   ListItem,
   MenuAction,
@@ -90,7 +93,7 @@ export type {
   WorkspaceMeasure,
 } from '@assurance-forge/datum-react';
 export { watchCanvasStyle, type CanvasStyle } from '@assurance-forge/datum-charts';
-export { PANEL_OF } from './returnFocus';
+export { afterReturn, PANEL_OF } from './returnFocus';
 // Until DATUM has a tooltip anchored at a rectangle: its stand-in.
 export { AnchoredTooltip, type AnchorRect } from './AnchoredTooltip';
 // The toggletip and the popup at a control (UT2, UT3 of
@@ -103,33 +106,41 @@ export { Dialog, type DialogProps } from './Dialog';
 // A label row with no <label> in it, such as a count and its (?): DATUM's
 // label row (FieldLabel draws it round a <label>), for a line that names no control.
 export { FieldLabelRow } from './FieldLabelRow';
+export { IconLine } from './IconLine';
+// Before adding an icon, or using one again, see what it already means here
+// (#1952): a chevron opens and closes what is under it or goes back, and an up
+// or down arrow steps to the previous or the next.
 export {
+  ArrowDown,
+  ArrowUp,
   BookOpen,
   Check,
-  CircleHelp,
-  ClipboardCheck,
   ChevronDown,
   ChevronLeft,
-  ChevronUp,
   CircleMinus,
   CircleX,
+  ClipboardCheck,
   FilePlus,
   FileText,
+  Folder,
   FolderOpen,
   Info,
+  LayoutTemplate,
+  // Stop citing (W104, #1380): a link ended, never a deletion.
+  LinkBroken,
   Maximize,
-  MessageCircleQuestion,
+  MessagesSquare,
   Minus,
+  PanelBottomClose,
+  PanelBottomOpen,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   Shapes,
-  Trash2,
-  TriangleAlert,
-  // Stop citing (W104, #1380): a link ended, never a deletion.
-  Unlink,
+  Trash,
+  TriangleExclamationPoint,
   Workflow,
   X,
 } from 'lucide-react';

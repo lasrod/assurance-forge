@@ -104,10 +104,16 @@ pub const SAVE_RELINK_IN_PROPOSAL: &str = "AF-SAVE-011";
 /// by an interface's proxy or an expression, which no edit rewrites (SF8).
 pub const SAVE_LINKED_NOT_REWRITTEN: &str = "AF-SAVE-012";
 
+/// AF-SAVE-017: a save to another folder is refused: a file the case cites by
+/// a relative `href` is reached through a link to another computer, which is
+/// not followed (#1823).
+pub const SAVE_LINKED_NOT_FOLLOWED: &str = "AF-SAVE-017";
+
 /// AF-RECOVER-001: nothing is open.
 pub(crate) const RECOVER_NOTHING_OPEN: &str = "AF-RECOVER-001";
 
-/// Nothing is open to review, or the catalogue built in is not there.
+/// Nothing is open to review, the catalogue built in is not there, or a
+/// packet could not be written.
 pub(crate) const REVIEW_UNAVAILABLE: &str = "AF-REVIEW-010";
 
 /// AF-RECOVER-002: not a recovery copy this version reads.
@@ -129,18 +135,14 @@ pub(crate) const RECOVER_INTO_READ_ONLY: &str = "AF-RECOVER-006";
 
 /// AF-RECOVER-007: a copy is there but could not be read just now (held
 /// open by another program, say): a shell says so and leaves it where it
-/// is, to be offered again when its file is next opened (#1106).
+/// is, to be offered again when its file is next opened (#1106). Said too of
+/// one not to be read that could not be moved aside (#1748).
 pub const RECOVER_NOT_READ: &str = "AF-RECOVER-007";
 
 /// AF-RECOVER-008: a copy is there but no later read will read it either
 /// (a folder under its name, say): set aside as one the core cannot read is
 /// (R7, #1106).
 pub const RECOVER_NOT_READABLE: &str = "AF-RECOVER-008";
-
-/// AF-RECOVER-009: no copy of the changes is kept, as the file's own copy
-/// from an earlier session is held open by another program and nothing may
-/// be written over it; kept again once it is read and set aside (#1116).
-pub const RECOVER_HELD: &str = "AF-RECOVER-009";
 
 pub(crate) fn write_refused(code: &str) -> WriteResult {
     WriteResult::Refused {

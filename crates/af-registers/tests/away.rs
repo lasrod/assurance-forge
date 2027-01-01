@@ -358,6 +358,7 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
         let place = Place {
             resource: None,
             new_package_name: "Evidence",
+            new_package_language: None,
         };
         assert!(
             matches!(
@@ -374,6 +375,7 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
             let place = ArtifactPlace {
                 artifact: None,
                 new_package_name: "Evidence",
+                new_package_language: None,
             };
             assert!(
                 matches!(
@@ -405,6 +407,7 @@ fn af_evid_001_an_away_solution_s_location_version_and_date_are_the_cited_one_s(
     let place = Place {
         resource: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     set_location(&mut document, &shown, "BSn1", place, "report.pdf", "en").expect("BSn1");
 }

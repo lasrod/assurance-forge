@@ -4,6 +4,8 @@
 //! document's revision and history (FI6); and the recovery copy carrying the
 //! findings, version 1 copies still read (FI12).
 
+mod shown;
+
 use af_api::contract::{
     ArgumentValue, EditResult, FindingChange, FindingState, FindingStatus, OpenResult, Problem,
     ProblemSeverity, ProblemSource, ReviewResult, TextField,
@@ -128,6 +130,7 @@ fn a_finding_is_filed_and_changed_through_the_core() {
     assert_eq!(
         done(core.edit_finding(
             "F1",
+            None,
             &[claim_guideline()],
             "Vaguer.",
             Some("Say how."),
@@ -136,7 +139,7 @@ fn a_finding_is_filed_and_changed_through_the_core() {
         (2, Some("F1".to_owned()))
     );
     assert_eq!(
-        done(core.resolve_finding("F1", Some("Bo"), None, AT + 2.0)).0,
+        done(core.resolve_finding("F1", None, Some("Bo"), Some("Reworded."), AT + 2.0)).0,
         3
     );
     assert!(matches!(
@@ -145,7 +148,12 @@ fn a_finding_is_filed_and_changed_through_the_core() {
         Some(FindingStatus::Resolved { .. })
     ));
     assert_eq!(done(core.reopen_finding("F1")).0, 4);
-    assert_eq!(done(core.confirm_finding("F1")).0, 4, "current: no change");
+    let shown = shown::shown(&core, "F1").unwrap_or_else(|| panic!("no F1"));
+    assert_eq!(
+        done(core.confirm_finding("F1", &shown)).0,
+        4,
+        "current: no change"
+    );
     assert_eq!(done(core.remove_finding("F1")), (5, None));
     assert!(
         core.review()
@@ -219,7 +227,7 @@ fn fi10_open_findings_are_warnings_in_the_review_source() {
     assert_eq!(reviewed(&mut core)[0].code, "AF-REVIEW-101");
 
     // Resolved: no problem.
-    done(core.resolve_finding("F1", None, None, AT));
+    done(core.resolve_finding("F1", None, None, Some("Reworded."), AT));
     assert!(reviewed(&mut core).is_empty());
 }
 
@@ -400,7 +408,7 @@ fn two_guidelines_are_refused_through_the_core() {
     );
     done(file(&mut core, "G3"));
     assert_eq!(
-        code(core.edit_finding("F1", &two, "Vague.", None, AT + 1.0)),
+        code(core.edit_finding("F1", None, &two, "Vague.", None, AT + 1.0)),
         "AF-REVIEW-060"
     );
     let review = core.review().unwrap_or_else(|| panic!("open"));

@@ -8,7 +8,7 @@
 //!   case, with `missing` (a check Forge does not run is not passed);
 //! - each `packets` expectation: the package of the node's review packet,
 //!   its state, `omitted`, the ids of each field (in order when `order` is
-//!   `exact`), `details` and `count`;
+//!   `exact`), `details`, `count`, `via`, `support_origins` and `unavailable_citations`;
 //! - an `ambiguous` result either way.
 //!
 //! What Forge does not match yet is listed in
@@ -183,9 +183,10 @@ impl<'a> Writer<'a> {
         for node in nodes {
             if let Some(named) = node["cites_module"].as_str()
                 && !modules.iter().any(|each| each == named)
-                && nodes
-                    .iter()
-                    .any(|other| other["module"].as_str() == Some(named))
+                && (case["hollow_modules"] == true
+                    || nodes
+                        .iter()
+                        .any(|other| other["module"].as_str() == Some(named)))
             {
                 modules.push(named.to_owned());
             }
@@ -226,7 +227,7 @@ impl<'a> Writer<'a> {
 
     fn fresh(&mut self, prefix: &str) -> String {
         self.next += 1;
-        format!("{prefix}{}", self.next)
+        format!("_{prefix}{}", self.next)
     }
 
     /// The modules a contract reference names: written as bindings.
@@ -334,6 +335,25 @@ impl<'a> Writer<'a> {
                     r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="{id}" referencedArtifactElement="{named}"><name content=""/>{text}</argumentElement>"#
                 )
             }
+            // R37: a Choice, the reasoning of the line into it.
+            "GSN Choice" => format!(
+                r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="{id}"><name content="{id}"/><taggedValue xmi:id="tv_{id}"><key><value content="assuranceForge.gsn.role"/></key><content><value content="Choice"/></content></taggedValue>{text}</argumentElement>"#
+            ),
+            // R7: a Claim declared `asCited` that cites nothing says no GSN
+            // type; one of another notation is recorded as it is (V40).
+            kind @ ("Unknown" | "Other") => {
+                let recorded = if kind == "Other" {
+                    format!(
+                        r#"<taggedValue xmi:id="tv_{id}"><key><value content="sacm.import.extensionType"/></key><content><value content="{}"/></content></taggedValue>"#,
+                        escaped(text_of(node, "source_type"))
+                    )
+                } else {
+                    String::new()
+                };
+                format!(
+                    r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}" assertionDeclaration="asCited"><name content="{id}"/>{recorded}{text}</argumentElement>"#
+                )
+            }
             other => panic!("setup: a node of type {other} is not written here"),
         };
         self.push(&module, &element);
@@ -402,7 +422,20 @@ impl<'a> Writer<'a> {
         let meta = self.meta_claim(from, to);
         let written = match type_ {
             // A Strategy's support is written with the line into it.
-            "supported_by" if from_kind == "GSN Strategy" => return,
+            "supported_by" if from_kind == "GSN Strategy" => {
+                // A nested strategy is a source of its parent's inference.
+                // Its own outgoing links still need their SACM relationships.
+                if !self.links.iter().any(|each| {
+                    text_of(each, "to") == from
+                        && self.kind(text_of(each, "from")) == "GSN Strategy"
+                }) {
+                    return;
+                }
+                let id = self.fresh("I");
+                format!(
+                    r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{to}" target="{from}"{meta}><name content="{id}"/></argumentElement>"#
+                )
+            }
             "in_context_of" => {
                 let id = self.fresh("X");
                 format!(
@@ -422,7 +455,7 @@ impl<'a> Writer<'a> {
                         r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="{id}" source="{to}" target="{from}"{meta}><name content="{id}"/></argumentElement>"#
                     )
                 }
-                "GSN Strategy" => {
+                "GSN Strategy" | "GSN Choice" => {
                     let mut children: Vec<String> = self
                         .links
                         .iter()
@@ -572,6 +605,98 @@ fn gsn_only(mut file: Value) -> (Value, usize) {
     (file, dropped.len())
 }
 
+/// A case about siblings whose strategies are at the top: each gets a goal,
+/// at the end of the order. SACM holds a strategy's line as an inference,
+/// which needs a conclusion; a goal above adds no sibling.
+fn with_goals_above(mut file: Value) -> Value {
+    if !list(&file["expect"], "packets")
+        .iter()
+        .any(|each| text_of(each, "package") == "SIBLING_CLAIMS")
+    {
+        return file;
+    }
+    let tops: Vec<String> = list(&file["case"], "nodes")
+        .iter()
+        .filter(|node| text_of(node, "type") == "GSN Strategy")
+        .map(|node| text_of(node, "id").to_owned())
+        .filter(|id| {
+            !list(&file["case"], "links")
+                .iter()
+                .any(|link| text_of(link, "to") == id)
+        })
+        .collect();
+    for id in tops {
+        let goal = format!("Above{id}");
+        if let Some(nodes) = file["case"]["nodes"].as_array_mut() {
+            nodes.push(serde_json::json!({"id": goal, "type": "GSN Goal", "text": goal}));
+        }
+        if let Some(links) = file["case"]["links"].as_array_mut() {
+            links.push(serde_json::json!({"from": goal, "to": id, "type": "supported_by"}));
+        }
+    }
+    file
+}
+
+/// A case with counter claims that challenge nothing: each gets a goal to
+/// challenge, at the end of the order. Forge reads a counter claim by the
+/// challenge line that leaves it (V10), so one with none is a claim.
+fn with_goals_challenged(mut file: Value) -> Value {
+    let loose: Vec<String> = list(&file["case"], "nodes")
+        .iter()
+        .filter(|node| text_of(node, "type") == "GSN Counter Claim")
+        .map(|node| text_of(node, "id").to_owned())
+        .filter(|id| {
+            !list(&file["case"], "links")
+                .iter()
+                .any(|link| match text_of(link, "type") {
+                    "challenges" => text_of(link, "from") == id,
+                    // Written as a challenge too.
+                    "supported_by" => text_of(link, "to") == id,
+                    _ => false,
+                })
+        })
+        .collect();
+    for id in loose {
+        let goal = format!("Challenged{id}");
+        if let Some(nodes) = file["case"]["nodes"].as_array_mut() {
+            nodes.push(serde_json::json!({"id": goal, "type": "GSN Goal", "text": goal}));
+        }
+        if let Some(links) = file["case"]["links"].as_array_mut() {
+            links.push(serde_json::json!({"from": id, "to": goal, "type": "challenges"}));
+        }
+    }
+    file
+}
+
+/// The cases about how a module or contract reference is typed, whose
+/// modules they show nothing of: each is written, empty. Forge draws a
+/// reference by the module it names (R27, R28), and one whose module is not
+/// in the file by the lines that reach it (V40).
+const HOLLOW_MODULES: [&str; 1] = ["packet-element-types"];
+
+fn with_hollow_modules(mut file: Value) -> Value {
+    let hollow = HOLLOW_MODULES.contains(&text_of(&file, "id"));
+    file["case"]["hollow_modules"] = hollow.into();
+    file
+}
+
+/// A payload as Forge words it: the names of `relationship_types` are the
+/// tool's own, and the fixture gives those of its links.
+fn in_forge_words(payload: &Value) -> Value {
+    let mut payload = payload.clone();
+    if let Some(names) = payload
+        .get_mut("relationship_types")
+        .and_then(Value::as_array_mut)
+    {
+        for name in names {
+            if name == "supported_by" {
+                *name = "SupportedBy".into();
+            }
+        }
+    }
+    payload
+}
+
 // Comparing --------------------------------------------------------------
 
 /// An item of a case compared, and what is wrong with it, if anything.
@@ -710,10 +835,81 @@ fn ids_of(value: &Value) -> Vec<String> {
 
 fn state_name(state: Availability) -> &'static str {
     match state {
+        Availability::Withheld => "withheld",
         Availability::Available => "available",
         Availability::Partial => "partial",
         Availability::Empty => "empty",
         Availability::NotImplemented => "not_implemented",
+    }
+}
+
+/// Compare the complete maps in contract 5 fixtures, including empty maps.
+/// The order of links within each entry matters even for unordered fields.
+fn compare_paths(expected: &Value, data: &serde_json::Map<String, Value>, wrong: &mut Vec<String>) {
+    for (key, fields) in [
+        ("via", ["supported_claims", "intermediates"]),
+        ("support_origins", ["path_elements", "evidence_items"]),
+        ("unavailable_citations", ["path_elements", "evidence_items"]),
+    ] {
+        let Some(want) = expected.get(key) else {
+            continue;
+        };
+        let mut got = serde_json::Map::new();
+        for field in fields {
+            for item in data
+                .get(field)
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+            {
+                let value = if key == "unavailable_citations" {
+                    if item["citation_unavailable"] != true {
+                        continue;
+                    }
+                    &item["cites"]
+                } else {
+                    &item[key]
+                };
+                let id = text_of(item, "element_id");
+                if got.insert(id.to_owned(), value.clone()).is_some() {
+                    wrong.push(format!("{key}: repeated element {id}"));
+                }
+            }
+        }
+        let got = Value::Object(got);
+        if &got != want {
+            wrong.push(format!("{key} {got}, expected {want}"));
+        }
+    }
+}
+
+#[test]
+fn path_maps_check_both_lists_and_the_order_of_each_elements_links() {
+    use serde_json::json;
+    let data = json!({
+        "supported_claims": [{"element_id":"G", "via":["S"]}],
+        "intermediates": [{"element_id":"S", "via":["E"]}],
+        "path_elements": [{"element_id":"A", "support_origins":["G"], "cites":"X", "citation_unavailable":true}],
+        "evidence_items": [{"element_id":"E", "support_origins":["G","J"]}]
+    });
+    let data = data.as_object().expect("package fields");
+    let expected = json!({
+        "via":{"G":["S"], "S":["E"]},
+        "support_origins":{"A":["G"], "E":["G","J"]},
+        "unavailable_citations":{"A":"X"}
+    });
+    let mut wrong = Vec::new();
+    compare_paths(&expected, data, &mut wrong);
+    assert!(wrong.is_empty(), "{wrong:?}");
+    for mismatch in [
+        json!({"via":{"G":["S"]}}),
+        json!({"support_origins":{"A":["G"], "E":["J","G"]}}),
+        json!({"unavailable_citations":{}}),
+        json!({"unavailable_citations":{"A":"Y"}}),
+    ] {
+        wrong.clear();
+        compare_paths(&mismatch, data, &mut wrong);
+        assert_eq!(wrong.len(), 1, "{mismatch}");
     }
 }
 
@@ -753,6 +949,17 @@ fn packet_compared(expected: &Value, built: &Result<Packet, String>) -> Option<S
         }
     }
     let data = package.data.clone().unwrap_or_default();
+    compare_paths(expected, &data, &mut wrong);
+    // The whole data as a tool sends it (contract 5.1.0's cases).
+    if expected["payload"].is_object()
+        && in_forge_words(&expected["payload"]) != Value::Object(data.clone())
+    {
+        wrong.push(format!(
+            "payload {}, expected {}",
+            serde_json::json!(data),
+            expected["payload"]
+        ));
+    }
     let exact = text_of(expected, "order") == "exact";
     if let Some(fields) = expected["ids"].as_object() {
         for (field, want) in fields {
@@ -851,6 +1058,7 @@ fn packets_compared(file: &Value, held: &Read) -> Vec<Outcome> {
 /// Every item of a fixture, compared.
 fn compared(file: Value) -> Vec<Outcome> {
     let (file, cae) = gsn_only(file);
+    let file = with_hollow_modules(with_goals_challenged(with_goals_above(file)));
     let mut outcomes = Vec::new();
     if cae > 0 {
         outcomes.push(Outcome {

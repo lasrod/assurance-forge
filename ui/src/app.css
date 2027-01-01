@@ -42,6 +42,15 @@
     font-weight: var(--datum-font-weight-semibold);
   }
 
+  /* An icon given a colour of its own keeps it in forced colours, where the
+     system may have a ground it is not seen on: there each takes the colour of
+     the words beside it (#1989). Important, over every rule that colours one. */
+  @media (forced-colors: active) {
+    .lucide {
+      color: inherit !important;
+    }
+  }
+
   /* A closed dock's rail names its panels as their titles do: the same
      weight, starting where a title starts, in a bar as high as a header. */
   .datum-rail[data-orientation="horizontal"] {
@@ -50,6 +59,14 @@
 
   .datum-rail > .datum-button[data-workspace-rail-view] {
     font-weight: var(--datum-font-weight-semibold);
+  }
+
+  /* The bottom dock's rail ends 2px under its buttons, where the workspace
+     clips, and the first row's bin in a pattern's table is under the heading
+     that stays: the focus ring is drawn inside, as the open dock's is (#1989). */
+  .datum-rail[data-dock="bottom"] > .datum-button:focus-visible,
+  .af-instance-table td .datum-button:focus-visible {
+    outline-offset: calc(-1 * var(--datum-focus-width));
   }
 
   /* The diagram's own colours: a cool ground with a grid, apart from the
@@ -82,6 +99,9 @@
        too, told from a proposal's marks by its round corners and its tick,
        and never shown with them. */
     --af-diagram-requested: var(--datum-status-info);
+    /* What Find found (FN14): neither the selection's blue nor a status
+       colour, 3:1 and more on the ground. */
+    --af-diagram-found: #8a3fc2;
     /* The keyboard's active node or line (#1293, #1291): DATUM's focus
        ring, drawn around it, since the focus is on the canvas's host. */
     --af-diagram-focus: var(--datum-focus-ring);
@@ -100,6 +120,7 @@
       --af-diagram-selected-line: #74b4ff;
       --af-diagram-on-error: #0a0d12;
       --af-diagram-on-warning: #0a0d12;
+      --af-diagram-found: #c58fff;
     }
   }
 
@@ -115,6 +136,7 @@
     --af-diagram-selected-line: #74b4ff;
     --af-diagram-on-error: #0a0d12;
     --af-diagram-on-warning: #0a0d12;
+    --af-diagram-found: #c58fff;
   }
 
   /* The frame: the menu bar and the status bar sit on it, at its edges. */
@@ -180,6 +202,11 @@
   .datum-dialog.af-whats-new-dialog {
     inline-size: min(36rem, calc(100vw - 2 * var(--datum-space-24)));
   }
+  /* Its text has the focus as it opens: DATUM's ring, inside, as the dialog's body has it. */
+  .af-whats-new:focus-visible {
+    outline: var(--datum-focus-width) solid var(--datum-focus-ring);
+    outline-offset: calc(-1 * var(--datum-focus-width));
+  }
   /* Under the release's title: its chevron and the gap after it. */
   .af-whats-new-release {
     padding-inline-start: 21px;
@@ -241,11 +268,12 @@
     padding-inline: var(--datum-space-12) var(--datum-space-8);
   }
 
+  /* As large as a button's: at the words' 12px its line is under a pixel (#1952). */
   .af-agents-button-icon {
-    inline-size: 1em;
-    block-size: 1em;
+    inline-size: var(--datum-icon-size-small);
+    block-size: var(--datum-icon-size-small);
     margin-inline-end: var(--datum-space-4);
-    vertical-align: -0.125em;
+    vertical-align: -0.25em;
   }
 
   .af-build {
@@ -345,12 +373,12 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Rename… under the current diagram's name (#1358): on the value's
-     line, at its own width, so a longer label (Japanese) is never cut at
-     the label column. */
+  /* Rename… under the current diagram's name (#1358): on a row of its own,
+     as the value's column is narrower than the longer labels (#2000). */
   .af-text-property > .af-package-rename {
-    grid-column: 2 / -1;
+    grid-column: 1 / -1;
     justify-self: start;
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-support {
@@ -438,7 +466,8 @@
     grid-column: 2 / -1;
     display: flex;
     flex-direction: column;
-    gap: var(--datum-space-4);
+    /* Links 24px apart, centre to centre (WCAG 2.5.8). */
+    gap: var(--datum-space-8);
     margin: 0 0 var(--datum-space-4);
     padding: 0 calc(var(--datum-space-8) + var(--datum-stroke-structural));
     list-style: none;
@@ -610,8 +639,11 @@
   /* The centre's header: the views, the zoom controls, then what a move in
      progress asks of the user. Whole groups wrap onto another row where they
      do not fit, as a DATUM toolbar's do (#1703, WCAG 1.4.10). At the row's
-     top, so a banner of several lines moves no control under the pointer. */
+     top, so a banner of several lines moves no control under the pointer.
+     Padded as a toolbar: the centre's edge is round and clips, and would cut
+     the corner of a control against it, and its focus ring (#1850). */
   .af-centre-header {
+    padding: var(--datum-space-4) var(--datum-space-12);
     display: flex;
     flex-wrap: wrap;
     align-items: flex-start;
@@ -672,6 +704,45 @@
     list-style: none;
   }
 
+  /* The findings accepting a proposal resolves, one a line. */
+  .af-resolve-answered {
+    display: grid;
+    justify-items: start;
+    gap: var(--datum-space-4);
+    margin-block: var(--datum-space-8);
+  }
+
+  /* Those to confirm in one step (#1929): each its checkbox, its problem and the agent's reason under it. */
+  .af-confirm-all-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .af-confirm-all .af-recorded-as {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list > li + li {
+    margin-block-start: var(--datum-space-16);
+  }
+
+  .af-confirm-all-list p,
+  .af-confirm-all-list blockquote {
+    margin: var(--datum-space-4) 0 0;
+    margin-inline-start: var(--datum-space-24);
+  }
+
+  /* Japanese breaks between phrases, not inside a word. */
+  .af-confirm-all-list :is(p, blockquote):lang(ja) {
+    word-break: auto-phrase;
+  }
+
+  .af-confirm-all-list blockquote {
+    padding-inline-start: var(--datum-space-12);
+    border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
   /* What the marks on the diagram mean: a solid outline for what the
      proposal adds, a dashed one for what it changes, in its colour. */
   .af-proposal-legend {
@@ -710,6 +781,109 @@
 
   .af-zoom-bar .datum-quantity-cell {
     inline-size: 6rem;
+  }
+
+  /* Find (#1918): its field and what the search came to stay over the
+     results, which alone scroll: a bar that stuck over them would hide the
+     row with the focus (WCAG 2.4.11). */
+  .af-find {
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+  }
+
+  .af-find-bar {
+    flex: none;
+    display: grid;
+    gap: var(--datum-space-4);
+    padding: var(--datum-space-8) var(--datum-space-12);
+    border-bottom: 1px solid var(--datum-line-divider);
+  }
+
+  .af-find .af-find-results {
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: auto;
+  }
+
+  .af-find-filters {
+    flex-wrap: wrap;
+    align-items: start;
+    min-inline-size: 0;
+    gap: 0;
+    padding: 0;
+  }
+
+  .af-find-filters > .datum-button {
+    margin-block: var(--datum-space-4);
+    margin-inline-end: var(--datum-space-4);
+  }
+
+  /* The filters chosen, beside Filter or in rows under it. One with a long name takes the lines it needs, never more
+     than the dock's width. */
+  .af-find-chosen {
+    display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
+    gap: var(--datum-space-4);
+    /* Many of them scroll, two rows and a little of the next in sight, so that the results keep their place. */
+    max-block-size: calc(2.5 * var(--datum-control-height) + 3 * var(--datum-space-4));
+    overflow-y: auto;
+    /* Room for the focus ring, which the edge would cut. */
+    padding: var(--datum-space-4);
+    margin-inline: calc(-1 * var(--datum-space-4));
+  }
+
+  /* A part of a result's last line stays whole where it can. */
+  .af-find-part {
+    display: inline-block;
+    max-inline-size: 100%;
+  }
+
+  .af-find-status {
+    display: flex;
+    align-items: start;
+    justify-content: space-between;
+    gap: var(--datum-space-8);
+  }
+
+  .af-find-outcome {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .af-find-outcome .datum-button {
+    margin-block-start: var(--datum-space-4);
+  }
+
+  .af-find-outcome p {
+    margin: 0;
+  }
+
+  .af-find-id {
+    font-family: var(--datum-font-family-mono);
+  }
+
+  .af-find-language {
+    color: var(--datum-text-secondary);
+  }
+
+  /* A date is read whole, never "2026-08-" and then "07". */
+  .af-find-date {
+    white-space: nowrap;
+  }
+
+  .af-find-scope {
+    margin: 0;
+    padding: var(--datum-space-8) var(--datum-space-12);
+  }
+
+  .af-find-scope dt {
+    color: var(--datum-text-secondary);
+  }
+
+  .af-find-scope dd {
+    margin: 0 0 var(--datum-space-8);
   }
 
   .af-dock-empty {
@@ -813,6 +987,18 @@
   .af-glossary-detail {
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
     padding: var(--datum-space-4) var(--datum-space-12);
+  }
+
+  /* The node identifier in the action can be longer than the dock. */
+  .af-glossary-context {
+    margin-block-end: var(--datum-space-4);
+  }
+
+  .af-glossary-context > .datum-button {
+    max-inline-size: 100%;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
   }
 
   .af-glossary .datum-list-item-meta {
@@ -1456,6 +1642,20 @@
     padding-inline-start: var(--datum-space-16);
   }
 
+  /* What scrolls inside a dialog holds the hidden words in it too: without
+     this they count as the dialog's body's, which then scrolls into nothing
+     (#1848). */
+  .af-agents-clients,
+  .af-packet,
+  .af-use-pattern-answers,
+  .af-use-pattern-master-list,
+  .af-export-split-list,
+  .af-export-split-files,
+  .af-away-table,
+  .af-import-refusals {
+    position: relative;
+  }
+
   .af-packet {
     display: grid;
     gap: var(--datum-space-12);
@@ -1549,6 +1749,12 @@
     block-size: clamp(10rem, 40vh, 17.5rem);
   }
 
+  /* The reviews the browser keeps from Save (#1821): as many as there are, and
+     the question's title and buttons stay in view. */
+  .af-reports-kept {
+    max-block-size: clamp(8rem, 40vh, 17.5rem);
+  }
+
   /* A finding saved citing several guidelines, from before SCCG 0.12 (D2):
      said above the picker, its (?) beside it. */
   .af-finding-form .af-finding-earlier {
@@ -1569,10 +1775,18 @@
   }
 
   /* A proposal's changes in words, in the order made (PP9): numbered, as
-     Make again names the one that no longer applies by its place. */
+     Make again names the one that no longer applies by its place. The list
+     sets its own indent, by its widest number (#1816). */
   .af-proposal-changes {
     margin: 0 0 var(--datum-space-8);
-    padding-inline-start: var(--datum-space-24);
+  }
+
+  /* Before the line, where a list's own marker is, and on its baseline. */
+  .af-proposal-number-before {
+    display: inline-flex;
+    inline-size: 0;
+    justify-content: flex-end;
+    white-space: pre;
   }
 
   /* The Review tab (FI9): the bar wraps in a narrow dock; a finding's texts
@@ -1619,7 +1833,6 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--datum-space-8);
-    margin-inline-end: auto;
   }
 
   .af-review-item-actions {
@@ -1629,6 +1842,20 @@
     gap: var(--datum-space-4);
     padding-inline-start: var(--datum-space-8);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
+  }
+
+  /* For an item gone through one after another, the button that decides stays
+     in its place, whatever the others beside it (#1948): what the bar offers
+     differs from one to the next, so where the most it offers does not fit
+     beside the rest of the bar, it has a line of its own for each. */
+  @container (max-width: 116rem) {
+    .af-review-item-actions[data-leads] {
+      /* After the note that the review is checked, which keeps to the first line. */
+      order: 1;
+      flex-basis: 100%;
+      padding-inline-start: 0;
+      border-inline-start: none;
+    }
   }
 
   .af-review-item-id {
@@ -1651,6 +1878,28 @@
     margin-block: var(--datum-space-12) 0;
   }
 
+  .af-reviewers-used {
+    margin-block-start: var(--datum-space-12);
+  }
+
+  /* Who is reviewing (#1925), a line of its own above the tab's filters. */
+  .af-reviewing-as {
+    flex-basis: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+
+  /* Its text starts at the tab's left edge, its padding outside it, and a long name wraps. */
+  .af-reviewing-as > .datum-reference {
+    margin-inline: calc(-1 * var(--datum-control-pad-inline)) 0;
+    min-inline-size: 0;
+    max-inline-size: calc(100% + var(--datum-control-pad-inline));
+    block-size: auto;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+
   /* Who what is filed or decided is recorded as (RT10), in a form or dialog. */
   .af-recorded-as {
     flex-basis: 100%;
@@ -1661,6 +1910,18 @@
   @container (max-width: 34rem) {
     .af-review[data-pane='list'] .af-review-item-actions {
       display: none;
+    }
+  }
+
+  /* At 320 CSS px the bar's wrapped lines leave the list and the detail
+     almost no height: they keep enough to read in, and the tab scrolls. */
+  @media (max-width: 30rem) {
+    .af-review.af-glossary {
+      overflow: auto;
+    }
+
+    .af-review > .af-glossary-body {
+      min-block-size: 10rem;
     }
   }
 
@@ -1788,6 +2049,13 @@
     padding-inline-start: var(--datum-space-12);
     border-inline-start: var(--datum-stroke-structural) solid var(--datum-line-divider);
     white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  /* Over the rule for a word under a line of the Checked filter, which has no space. */
+  .af-finding li > .af-proposal-field {
+    display: block;
+    margin-block-start: var(--datum-space-4);
   }
 
   .af-finding h3 {
@@ -2046,7 +2314,10 @@
     min-inline-size: 0;
     max-block-size: max(18rem, calc(100dvh - 15rem));
     overflow-y: auto;
-    padding-inline-end: var(--datum-space-4);
+    /* Room at the start for a field's focus ring, and at the top for a table's headings. */
+    margin-inline-start: calc(-1 * var(--datum-space-4));
+    padding-inline: var(--datum-space-4);
+    scroll-padding-block-start: var(--datum-space-32);
   }
 
   .af-use-pattern-group {
@@ -2154,6 +2425,51 @@
   .af-use-pattern-list {
     font-family: var(--datum-font-family-mono);
     tab-size: 12;
+  }
+
+  /* #1967: the instances of a ball with several columns, a field each. */
+  .af-instance-table {
+    inline-size: 100%;
+    table-layout: fixed;
+    border-spacing: 0;
+  }
+
+  .af-instance-table :is(th, td) {
+    padding: 0 var(--datum-space-8) var(--datum-space-8) 0;
+    text-align: start;
+    vertical-align: top;
+  }
+
+  /* The headings stay in sight over long rows. */
+  .af-instance-table thead :is(th, td) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding-block-end: var(--datum-space-4);
+    background: var(--datum-surface-panel);
+  }
+
+  .af-instance-table tr > :first-child {
+    inline-size: var(--datum-space-24);
+    padding-inline-end: var(--datum-space-4);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .af-instance-table tbody > tr > :first-child {
+    padding-block-start: var(--datum-space-4);
+  }
+
+  .af-instance-table tr > :last-child {
+    inline-size: var(--datum-control-height);
+    padding-inline-end: 0;
+  }
+
+  .af-instance-table th {
+    font-weight: inherit;
+  }
+
+  .af-instance-table textarea {
+    inline-size: 100%;
   }
 
   .af-use-pattern-preview {
@@ -2299,14 +2615,22 @@
     background: var(--datum-surface-raised);
   }
 
-  .af-away-table .datum-table-head {
-    background: var(--datum-surface-raised);
+  /* What DATUM paints over the rows takes the table's ground: its heading
+     row, and the column kept in place as the table scrolls sideways. */
+  .af-away-table .datum-table,
+  .af-import-refusals .datum-table {
+    --datum-surface-panel: var(--datum-surface-raised);
   }
 
-  /* A row's radio mark, before its identifier: the rows are one choice.
-     The Identifier heading starts where the identifiers do. */
-  .af-away-table .datum-table-heading[data-column='identifier'] {
+  /* A row's radio mark, first in its first column: the rows are one choice.
+     That column's heading starts where its text does. */
+  .af-away-table .datum-table-heading:first-child {
     padding-inline-start: calc(0.875rem + var(--datum-space-8));
+  }
+
+  /* Kept in place, the column's box takes in the row's space at its start. */
+  .af-away-table .datum-table[data-pinned] .datum-table-heading:first-child {
+    padding-inline-start: calc(0.875rem + var(--datum-space-8) + var(--datum-space-12));
   }
 
   .af-away-radio {
@@ -2381,8 +2705,10 @@
 
   /* A tree row is one line: a name too long for the dock is cut with an
      ellipsis, and the dock can be widened. Its trailing text (an identifier,
-     a kind) is kept whole. */
+     a kind) is kept whole, and beside it: DATUM would put it on a line of its
+     own, with the name still cut above it. */
   .datum-tree > .datum-list-item {
+    flex-wrap: nowrap;
     padding-block: 0;
     gap: var(--datum-space-4);
   }
@@ -3155,8 +3481,20 @@
     overflow-wrap: anywhere;
   }
 
-  /* Where the list is narrow, the counts give way before the name, as in
-     DATUM's list, between the counts: in Japanese too, not a character a line. */
+  .af-recent-whole {
+    white-space: nowrap;
+  }
+
+  /* With room, the counts stay on the name's line, however long the folder
+     under it is. */
+  @container af-recent-files (width >= 28rem) {
+    .af-welcome-recent > .datum-list-item > .datum-list-item-label {
+      flex-basis: 0;
+    }
+  }
+
+  /* Where the list is narrow, the counts go under the name, and wrap between
+     them where one line is too short: in Japanese too, not a character a line. */
   @container af-recent-files (width < 28rem) {
     .af-welcome-recent .af-tree-meta {
       white-space: normal;
@@ -3855,8 +4193,10 @@
     display: block;
   }
 
-  /* Two-way scrolling where the window is narrow: names keep their room. */
+  /* Scrolls sideways where the window is narrow: names keep their room. */
   .af-overview-scroll {
+    /* A scroller in a column may shrink to nothing: the overview scrolls instead (#2001). */
+    flex: none;
     overflow-x: auto;
   }
 
@@ -3932,17 +4272,33 @@
   }
 
   /* The contract table covers the canvas, which stays as it was beneath it:
-     its view and selection come back with the diagram. It scrolls. */
+     its view and selection come back with the diagram. It scrolls down;
+     sideways each part does by itself. */
   .af-contract-table {
+    container: af-contract / inline-size;
     position: absolute;
     inset: 0;
     z-index: 1;
     overflow: auto;
-    padding: var(--datum-space-16);
-    background: var(--datum-surface-canvas, var(--datum-surface-base));
+    padding-block: var(--datum-space-16);
+    background: var(--datum-surface-panel);
     display: flex;
     flex-direction: column;
     gap: var(--datum-space-16);
+  }
+
+  .af-contract-table > * {
+    margin-inline: var(--datum-space-16);
+  }
+
+  /* Where the widest, Goals matched, does not fit (36.5rem and the space at
+     its sides), each table scrolls sideways under its own heading (#1999).
+     Only there: in a scroller of its own a table's heading row does not stay
+     in sight as the parts scroll down. */
+  @container af-contract (max-width: 40rem) {
+    .af-contract-part {
+      overflow-x: auto;
+    }
   }
 
   .af-contract-title {
@@ -4005,7 +4361,7 @@
     overflow-wrap: anywhere;
   }
 
-  /* The challenge round (CR7, CR10, CR11 of docs/roadmap/challenge-round.md). */
+  /* The challenge round (CR7, CR10 of docs/roadmap/challenge-round.md). */
   /* How a challenge ends: the three choices on a row of their own, the note and the buttons under them. */
   .af-challenge-resolve > .af-challenge-ending {
     flex-basis: 100%;
@@ -4014,6 +4370,11 @@
   /* A refutation also recorded in the case (CR8): on its own row, after the note it takes as a statement; the note across the row, as it may become a goal statement. */
   .af-challenge-resolve > .af-challenge-also-record,
   .af-challenge-resolve > .af-challenge-note {
+    flex-basis: 100%;
+  }
+
+  /* How a finding was resolved is a sentence: the row's width, its buttons under it. */
+  .af-review-asks .af-finding-resolve > .datum-field {
     flex-basis: 100%;
   }
 
@@ -4038,12 +4399,7 @@
     flex: 1;
   }
 
-  /* When an agent may challenge, in the Agents dialog. */
-  .af-agents-challenges {
-    margin-block: var(--datum-space-12);
-  }
-
-  /* How many findings before the user is asked (#1151): under the challenge setting, a short field for a number up to 500. */
+  /* How many findings before the user is asked (#1151): a short field for a number up to 500. */
   .af-agents-findings-cap {
     margin-block-end: var(--datum-space-12);
   }
@@ -4064,10 +4420,6 @@
     overflow: auto;
     border: var(--datum-stroke-structural) solid var(--datum-line-divider);
     border-radius: var(--datum-radius-control);
-    background: var(--datum-surface-raised);
-  }
-
-  .af-import-refusals .datum-table-head {
     background: var(--datum-surface-raised);
   }
 

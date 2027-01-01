@@ -132,6 +132,26 @@ class LinuxPackages(unittest.TestCase):
         self.assertTrue(any("only the application opens any" in p for p in problems), problems)
         self.assertTrue(any("ui/dist-connect" in p for p in problems), problems)
 
+    def test_updater_artifacts_are_refused_in_both_configurations(self) -> None:
+        bundle = {"createUpdaterArtifacts": True}
+        for check in (gate.check_config, gate.check_packages):
+            problems: list[str] = []
+            check({"bundle": bundle}, problems)
+            self.assertTrue(any("has no updater" in p for p in problems), problems)
+
+    def test_connect_defines_no_type(self) -> None:
+        # The application's own type, which the application may define.
+        source = self.write("af.xml", mime_file(""))
+        bundle = {"linux": {"deb": {"files": {"/usr/share/mime/packages/af.xml": str(self.base / source)}}}}
+        for check in (
+            lambda problems, program: gate.check_packages({"bundle": bundle}, problems, program),
+            lambda problems, program: gate.check_config({"bundle": bundle}, problems, program),
+        ):
+            for program, refused in ((gate.CONNECT, True), (gate.DESKTOP, False)):
+                problems: list[str] = []
+                check(problems, program)
+                self.assertEqual(any("defines a type" in p for p in problems), refused, problems)
+
     def test_the_repository_configuration_passes(self) -> None:
         for name in (gate.CONFIG, gate.PACKAGES):
             config = json.loads((gate.DESKTOP / name).read_text(encoding="utf-8"))

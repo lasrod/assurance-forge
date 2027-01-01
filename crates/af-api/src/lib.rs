@@ -32,6 +32,7 @@
 //! from the open, and what validation, the GSN checks and the view find now.
 
 mod agent;
+mod agent_find;
 pub mod agents;
 pub mod changes;
 mod choices;
@@ -41,6 +42,7 @@ mod details;
 mod drawing;
 mod editing;
 mod exporting;
+mod finding;
 mod glossary;
 pub mod gsn_metamodel;
 mod languages;
@@ -55,6 +57,7 @@ mod recovery;
 mod reference;
 mod refusals;
 mod registers;
+mod review_many;
 mod reviewing;
 #[cfg(test)]
 mod same_answers;
@@ -70,8 +73,8 @@ pub use agent::{
 pub use drawing::FacesWanted;
 pub use opening::{OpenWatch, Unwatched, case_bytes_max};
 pub use refusals::{
-    RECOVER_HELD, RECOVER_NOT_READ, RECOVER_NOT_READABLE, RECOVER_TOO_LARGE,
-    REVIEW_CHANGED_MEANWHILE, SAVE_LINKED_NOT_NAMED, SAVE_LINKED_NOT_REWRITTEN,
+    RECOVER_NOT_READ, RECOVER_NOT_READABLE, RECOVER_TOO_LARGE, REVIEW_CHANGED_MEANWHILE,
+    SAVE_LINKED_NOT_FOLLOWED, SAVE_LINKED_NOT_NAMED, SAVE_LINKED_NOT_REWRITTEN,
     SAVE_LINKED_NOT_THERE, SAVE_OVER_LINKED, SAVE_RELINK_IN_PROPOSAL,
 };
 pub(crate) use refusals::{REVIEW_UNAVAILABLE, refused};
@@ -85,11 +88,13 @@ use af_gsn::view::{self, View};
 use af_layout::{Engine, Fonts, SharedLeaves, Style};
 use af_session::{ChangeRecord, Session};
 
-pub use af_agent::ChallengeSetting;
 use contract::EditResult;
 pub use contract::{FoundRecovery, KeepResult, RecoveryCopy};
 
-pub use linked::{href_documents, is_relative as linked_is_relative, linked_path, uri_of};
+pub use linked::{
+    from_any_folder as linked_from_any_folder, href_documents, is_relative as linked_is_relative,
+    linked_path, local_path, uri_of,
+};
 // The bench's generator, which the tests of P3 make cases with, names this
 // crate as the examples do.
 #[cfg(test)]
@@ -121,9 +126,6 @@ pub struct Core {
     /// Counts the reviews agents were told of (AU7): a `since` of one is
     /// not read in another.
     told: u32,
-    /// When an agent may challenge (CR11 of the challenge round), as the
-    /// shell last set it from the page: kept from one file to the next.
-    challenges: af_agent::ChallengeSetting,
     /// How the shell saves, as an agent is told it (`af_agent::saves`,
     /// #1045): files, or the browser's downloads.
     saved_by: &'static str,
@@ -219,6 +221,9 @@ struct Open {
     /// for the case as the proposal leaves it; only saving, the recovery
     /// copy and whether the case is saved reach the case.
     proposed: Option<Proposed>,
+    /// The problem list in words, as the interface last handed it in for a
+    /// search (#1918).
+    find_problems: finding::Problems,
     /// What each af-mcp session filed in the review it is doing, by its
     /// session (MF17).
     sessions: agent::Sessions,
@@ -238,6 +243,10 @@ struct Kept {
     cse: std::cell::OnceCell<contract::CseRegister>,
     glossary: std::cell::OnceCell<contract::Glossary>,
     term_uses: std::cell::OnceCell<contract::TermUses>,
+    /// The texts a search looks through, folded (FN15 of
+    /// `docs/architecture/find.md`): of the review and the problems too, and made
+    /// again when those change.
+    find: std::cell::RefCell<Option<finding::Kept>>,
     /// The problem list's own problems, without the review's: kept while
     /// only the review changes. Dropped too when the CSE register's
     /// problems are turned on or off.
@@ -261,7 +270,12 @@ fn kept<T: Clone>(cell: &std::cell::OnceCell<T>, make: impl FnOnce() -> Option<T
 /// The proposal open, and the case's session put by while it is.
 struct Proposed {
     id: String,
+    /// The case, set aside while the proposal is shown; the proposal's own
+    /// session while `answering`.
     case: Session,
+    /// Whether an agent is being answered: the case is then in
+    /// [`Open::session`] and the proposal here (`agent.rs`, `case_in_view`).
+    answering: bool,
 }
 
 impl Open {
@@ -273,11 +287,35 @@ impl Open {
             && !(self.review.is_empty() && self.review_saved_empty)
     }
 
-    /// The case's session, whether or not a proposal is shown.
+    /// The proposals whose accept is the case's last change, for Undo to
+    /// open again with it (#1949): none while a proposal is open, or while
+    /// Redo has edits to make again, made after the accept.
+    fn undoes_accept(&self) -> Vec<String> {
+        let made = self.session.can_undo();
+        let accept = matches!(
+            self.session.undo_command(),
+            Some(af_session::Command::Accept { .. })
+        );
+        if !accept || self.proposed.is_some() || self.session.can_redo().is_some() {
+            return Vec::new();
+        }
+        self.review
+            .proposals()
+            .iter()
+            .filter(|proposal| {
+                matches!(proposal.status, af_review::ProposalStatus::Accepted { revision, .. } if revision == made)
+            })
+            .map(|proposal| proposal.id.clone())
+            .collect()
+    }
+
+    /// The case's session, whether or not a proposal is shown, while an
+    /// agent is answered too.
     fn case(&self) -> &Session {
-        self.proposed
-            .as_ref()
-            .map_or(&self.session, |proposed| &proposed.case)
+        match self.proposed.as_ref() {
+            Some(proposed) if !proposed.answering => &proposed.case,
+            _ => &self.session,
+        }
     }
 
     /// The case's document and the review, borrowed apart: what the rebase
@@ -297,8 +335,8 @@ impl Open {
 
     fn case_mut(&mut self) -> &mut Session {
         match self.proposed.as_mut() {
-            Some(proposed) => &mut proposed.case,
-            None => &mut self.session,
+            Some(proposed) if !proposed.answering => &mut proposed.case,
+            _ => &mut self.session,
         }
     }
 }
@@ -328,7 +366,6 @@ impl Core {
             rebase_in_slices: false,
             library: Vec::new(),
             told: 0,
-            challenges: af_agent::ChallengeSetting::default(),
             saved_by: af_agent::saves::FILE,
         }
     }
@@ -376,6 +413,24 @@ impl Core {
         // Made with the languages its texts are written in (LG7, #1322).
         let language = self.fallback();
         if let Some(open) = self.open.as_mut() {
+            // What the review names is not what this command made with its
+            // id (#1782): first, as what it named is to be reserved still.
+            if open.proposed.is_none() {
+                let session = &open.session;
+                let gone = (open.review).given_anew(record.revision, session.document(), &|id| {
+                    session.gave_anew(id)
+                });
+                open.sessions.named_anew(&gone);
+            } else if !record.given.is_empty() {
+                // Before record adds the replacement to the proposal's own
+                // steps. Only proposals built on it see the draft (#1782).
+                let session = &open.session;
+                open.review.given_in_proposal(
+                    record.revision,
+                    session.document(),
+                    record.given.iter().filter(|id| session.gave_anew(id)),
+                );
+            }
             // Before the open proposals are made again on the case: a review
             // a recovery copy restored names ids the case may not reserve
             // yet (#1094).
@@ -394,7 +449,29 @@ impl Core {
                 let _ = open.review.rebase(open.session.document(), &language);
             }
         }
+        let marked = self
+            .open
+            .as_ref()
+            .map_or_else(Vec::new, |open| open.review.marks().to_vec());
         self.derive();
+        // The marks a challenge open again took (#1854).
+        let left = self
+            .open
+            .as_ref()
+            .map_or(&[][..], |open| open.review.marks());
+        let unmarked = marked
+            .into_iter()
+            .filter(|was| {
+                !left
+                    .iter()
+                    .any(|mark| mark.node == was.node && mark.pass == was.pass)
+            })
+            .map(|mark| contract::Unmarked {
+                node: mark.node,
+                pass: mark.pass,
+                challenge: None,
+            })
+            .collect();
         // An identifier the user changed in the proposal is the one its
         // renamed element has now (AU3).
         if let Some(open) = self.open.as_mut()
@@ -408,6 +485,8 @@ impl Core {
             created: record.created.clone(),
             changed: record.changed.clone(),
             deleted: record.deleted.clone(),
+            unmarked,
+            reopened: Vec::new(),
         }
     }
 

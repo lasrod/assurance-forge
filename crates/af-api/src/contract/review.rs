@@ -16,6 +16,10 @@ use ts_rs::TS;
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub struct Review {
+    /// Data supplied for each packet set in review order.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub snapshots: Option<Vec<ReviewSnapshot>>,
     /// Goes up with every change to the findings or proposals, or to which
     /// proposal is open, and only then.
     pub revision: u32,
@@ -199,8 +203,66 @@ impl From<af_review::Doubt> for Doubt {
     }
 }
 
-/// How a challenge ended (CR7 of the challenge round).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// What a finding said as it was shown to the person who now edits it,
+/// resolves it or records it in the case: refused with `AF-REVIEW-076` when it says
+/// something else since, as its agent amended it, or is another review's
+/// (#1800).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FindingShown {
+    /// The node's SACM id.
+    pub node: String,
+    pub guidelines: Vec<String>,
+    pub problem: String,
+    pub repair: Option<String>,
+    pub doubt: Option<Doubt>,
+    /// How it was resolved, null while it was open: resolved by another
+    /// since, it is another's decision that would be written over.
+    pub resolved: Option<ResolvedShown>,
+    /// An agent's word that it no longer applies, null for none: checked by
+    /// what confirms that word or takes it away (#1929).
+    pub no_longer_applies: Option<WordShown>,
+}
+
+/// A finding a person decides on together with others, as it was shown to
+/// them (#1929): one to confirm as no longer applying, or one that accepting
+/// a proposal is to resolve.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FindingRead {
+    pub id: String,
+    pub shown: FindingShown,
+}
+
+/// An agent's word that a finding no longer applies, as it was shown.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct WordShown {
+    pub at: f64,
+    pub by: Option<String>,
+    pub client: Option<String>,
+    pub reason: String,
+    /// `against` of the word shown, what tells the element it was said of;
+    /// null for a word with none.
+    pub against: Option<String>,
+}
+
+/// How a finding was resolved, as it was shown.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ResolvedShown {
+    pub by: Option<String>,
+    pub note: Option<String>,
+    pub outcome: Option<ChallengeOutcome>,
+}
+
+/// How a challenge ended (CR7 of the challenge round), or that a finding with
+/// no doubt was confirmed as no longer applying (#1929).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum ChallengeOutcome {
@@ -210,6 +272,9 @@ pub enum ChallengeOutcome {
     Refuted,
     /// It stays, as a counter goal in the case.
     Recorded,
+    /// A person confirmed an agent's word that the finding no longer
+    /// applies; a challenge confirmed so is `fixed`.
+    NoLongerApplies,
 }
 
 /// How a person ends a challenge without a change to the case here (CR7):
@@ -354,6 +419,9 @@ pub struct NodeCoverage {
     pub profile: String,
     /// In the profile's order.
     pub passes: Vec<PassCoverage>,
+    /// Its passes were judged from different packets (#1834): said, and
+    /// nothing is stale by it.
+    pub different_data: bool,
 }
 
 /// A pass and how each of its guidelines stands (D3): completed when each
@@ -383,7 +451,7 @@ pub struct GuidelineCoverage {
 
 /// One guideline to assess (D3), as the interface asks: `code` one of
 /// `no_finding`, `not_applicable` and `cannot_judge`; for `cannot_judge`,
-/// `package` and `packageState`, and optionally `reason`.
+/// `package` and a non-blank `reason`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -393,9 +461,6 @@ pub struct AssessGuideline {
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub package: Option<String>,
-    #[serde(default)]
-    #[cfg_attr(feature = "typescript", ts(optional))]
-    pub package_state: Option<String>,
     #[serde(default)]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub reason: Option<String>,
@@ -485,7 +550,8 @@ pub struct PacketPackageShown {
     /// Why it is not implemented: an `AF-REVIEW-*` code and what it names.
     pub reason: Option<PacketReason>,
     /// For a `partial` package, how many items each list cut at the
-    /// catalogue's `max_items` left out, by the field's name.
+    /// catalogue's `max_items` left out, by the field's name, and how many
+    /// terms of the glossary were too long to be looked for (PK3).
     #[cfg_attr(feature = "typescript", ts(type = "Record<string, number>"))]
     pub omitted: std::collections::BTreeMap<String, usize>,
 }
@@ -608,6 +674,26 @@ pub struct NoLongerApplies {
     pub client: Option<String>,
     /// Why it no longer applies, as the agent wrote it.
     pub reason: String,
+    /// What tells the element it was said of from another, not to be shown:
+    /// given back in `WordShown`. Null for a word that kept none.
+    pub against: Option<String>,
+    /// Whether it is of the element as it is now (#1929).
+    pub standing: WordStanding,
+}
+
+/// Whether an agent's word that a finding no longer applies is of the
+/// element as it is now (#1929).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum WordStanding {
+    /// The element is as it was when the word was given.
+    Current,
+    /// The element has changed since, or is not in the case.
+    OutOfDate,
+    /// The word was recorded before it was kept what the element was: it
+    /// cannot be told.
+    Unknown,
 }
 
 /// The node as it was when the finding was filed.
@@ -650,7 +736,8 @@ pub enum FindingStatus {
         at: f64,
         by: Option<String>,
         note: Option<String>,
-        /// How a challenge ended (CR7); absent for a finding with no doubt.
+        /// How a challenge ended (CR7), and `noLongerApplies` for a finding
+        /// with no doubt confirmed so (#1929); absent for any other.
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         outcome: Option<ChallengeOutcome>,
@@ -666,6 +753,17 @@ pub enum FindingStatus {
         #[serde(skip_serializing_if = "Option::is_none")]
         #[cfg_attr(feature = "typescript", ts(optional))]
         countered_by: Option<String>,
+        /// True where the person confirmed an agent's word that it no longer
+        /// applies (#1929), kept as `noLongerApplies`: also a challenge's
+        /// that is `fixed`. Absent for any other.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        confirmed: Option<bool>,
+        /// How many were confirmed as no longer applying together, in one
+        /// step, this one with them (#1929); absent for one decided alone.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        together: Option<u32>,
     },
 }
 
@@ -722,6 +820,11 @@ pub enum ReviewResult {
         /// (PK7): a finding filed, edited, reopened or confirmed in a marked
         /// pass, or a mark removed.
         unmarked: Vec<Unmarked>,
+        /// How many findings `take_back_finding` took back (#1929); absent
+        /// for any other change.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        taken_back: Option<u32>,
     },
     /// Refused, with an `AF-REVIEW-*` code and what it names (FI3):
     /// `AF-REVIEW-010` when nothing is open or the catalogue is not there.
@@ -729,4 +832,26 @@ pub enum ReviewResult {
         code: String,
         arguments: Vec<String>,
     },
+}
+
+/// Each package in a reviewed packet, including those no assessment cites.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSnapshot {
+    pub node: String,
+    pub sccg_version: String,
+    pub packages: Vec<SuppliedPackage>,
+    pub not_performed: Option<String>,
+    /// The passes judged from it that count now, in the profile's order;
+    /// null for that of a profile with none (#1834).
+    pub passes: Vec<Option<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+pub struct SuppliedPackage {
+    pub id: String,
+    pub state: String,
+    pub omitted: std::collections::BTreeMap<String, usize>,
 }

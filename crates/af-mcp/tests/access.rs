@@ -4,11 +4,14 @@
 //! case open. af-api's `tests/access.rs` holds the links. No link is
 //! looked for and nothing listens: `pair`, af-mcp's own, is not called.
 
+mod folder;
+
 use std::path::PathBuf;
 
 use af_agent::access::{ACCESS, Access, Mode};
 use af_agent::codes;
 use af_mcp::Server;
+use folder::Folder;
 use serde_json::{Value, json};
 
 const AT: f64 = 1_764_000_000_000.0;
@@ -39,6 +42,8 @@ fn arguments(tool: &str) -> Value {
         "pattern" => json!({ "copy": "P1" }),
         "review_changes" => json!({ "since": "0" }),
         "review_packet" => json!({ "node": "G1" }),
+        "review_packets" => json!({ "nodes": ["G1"] }),
+        "record_reviews" => json!({ "reviews": [{ "packet": "x" }] }),
         "file_finding" => json!({ "packet": "x", "guideline": "", "problem": "p" }),
         "mark_nothing_found" => json!({ "packet": "x" }),
         "assess" => json!({ "packet": "x", "assessments": [] }),
@@ -68,6 +73,8 @@ fn on_file() -> impl Iterator<Item = &'static Access> {
 
 #[test]
 fn on_a_file_the_tools_refused_and_those_needing_a_case_are_those_recorded() {
+    // The folder `folder` names, removed as the test ends.
+    let _folder = Folder::new("access");
     sample_in_folder();
     let mut server = Server::new(&[folder()], "access");
     // Nothing open yet: `open_case` is called below, as it opens one.
@@ -128,5 +135,4 @@ fn on_a_file_the_tools_refused_and_those_needing_a_case_are_those_recorded() {
             ),
         }
     }
-    let _ = std::fs::remove_dir_all(folder());
 }

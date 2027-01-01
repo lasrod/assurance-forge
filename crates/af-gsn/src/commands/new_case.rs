@@ -6,6 +6,7 @@
 //! A new pattern (W64) is the same, its root abstract with its identifier
 //! and version (pattern templates plan, TP2, TP3).
 
+use af_terms::text::DEFAULT_LANGUAGE;
 use sacm::edit::{
     self, BatchError, CreateArgumentPackage, CreateAssuranceCasePackage, CreateTaggedValue, SetFlag,
 };
@@ -28,16 +29,33 @@ pub struct NewCase {
 /// `ArgumentPackage` in it named `package_name`, and in that package one
 /// Goal added as W8 adds a top-level Goal, so asserted, with the identifier
 /// `G1` (W10), an empty name and no statement (W12). The two names are the
-/// interface's words, written as a package W34 makes is named: without a
-/// language, as the interface gave them.
+/// interface's words: the case's is the case's text, tagged `language`, the
+/// interface's (#1772); the module's is its identifier, in no language, as
+/// a package W34 makes is named.
 ///
 /// # Errors
 ///
 /// [`AddError::Edit`] when libSACM refuses an operation: a name holds a
 /// character a file cannot hold. [`AddError::Refused`] would be a fault in
 /// these rules.
+pub fn new_case_in(
+    case_name: &str,
+    package_name: &str,
+    language: &str,
+) -> Result<NewCase, AddError> {
+    // As given: a character a file cannot hold is refused, not dropped with
+    // the space around the name.
+    let name = LangString::new(case_name).with_lang(language);
+    made(name, package_name, None)
+}
+
+/// [`new_case_in`] English.
+///
+/// # Errors
+///
+/// As [`new_case_in`].
 pub fn new_case(case_name: &str, package_name: &str) -> Result<NewCase, AddError> {
-    made(case_name, package_name, None)
+    new_case_in(case_name, package_name, DEFAULT_LANGUAGE)
 }
 
 /// What [`new_pattern`] writes of the pattern beside its packages (TP3).
@@ -64,18 +82,20 @@ pub fn new_pattern(
     package_name: &str,
     named: PatternNamed<'_>,
 ) -> Result<NewCase, AddError> {
-    made(pattern_name, package_name, Some(named))
+    // The dialog has the author type the name, in any language, and nothing
+    // says which, so it is given none (#1772).
+    made(LangString::new(pattern_name), package_name, Some(named))
 }
 
 /// W51, and with `pattern` W64: the root abstract and the pattern's tags.
 fn made(
-    case_name: &str,
+    case_name: LangString,
     package_name: &str,
     pattern: Option<PatternNamed<'_>>,
 ) -> Result<NewCase, AddError> {
     let mut document = Document::new();
     edit::batch(&mut document, |tx| -> Result<(), BatchError> {
-        let case = tx.apply(CreateAssuranceCasePackage::root(LangString::new(case_name)))?;
+        let case = tx.apply(CreateAssuranceCasePackage::root(case_name))?;
         let case = case.created_ids()[0].clone();
         if let Some(named) = pattern {
             tx.apply(SetFlag::new(case.clone(), Flag::IsAbstract, true))?;
@@ -101,7 +121,7 @@ fn made(
     })
     .map_err(AddError::Edit)?;
     // W8, W9: the one argument package is the first in document order.
-    let shown = view(&document, crate::commands::DEFAULT_LANGUAGE);
+    let shown = view(&document, DEFAULT_LANGUAGE);
     let added = add(&mut document, &shown, Target::Canvas, ElementKind::Goal)?;
     Ok(NewCase {
         document,

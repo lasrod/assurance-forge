@@ -11,10 +11,14 @@
 //! never `empty`. `PARENT` and `STRATEGY` list every parent and strategy,
 //! and `INHERITED_CONTEXT` walks every path up (contract 4.0.0, PK5).
 
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
-use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
+use af_gsn::challenges::challenges;
+use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
+use af_gsn::wellformed::{left_undeveloped, support_by_contracts, supported};
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
+use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UNKNOWN};
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
@@ -29,11 +33,18 @@ pub const NO_CARRIER: &str = "AF-REVIEW-020";
 pub const NO_PACKET: &str = "AF-REVIEW-021";
 /// The package of the user's intent, which no profile of 0.12.0 names.
 const INTENT: &str = "USER_REVIEW_INTENT";
+/// The package of the glossary's terms the packet's texts use.
+const GLOSSARY: &str = "PROJECT_GLOSSARY";
 /// The package of a node's prior findings. Every profile of SCCG 0.12.0
 /// names it (#1040), as a packet needs it: a node's open prior findings are
 /// what an agent cites or says no longer apply, and a pass with one open is
 /// not marked nothing found (AF-REVIEW-022).
-const HISTORY: &str = "CHANGE_HISTORY";
+pub(crate) const HISTORY: &str = "CHANGE_HISTORY";
+/// The other claims under the selected claim's strategies (contract 5.1.0).
+/// They only say which claim covers which case.
+const SIBLINGS: &str = "SIBLING_CLAIMS";
+/// The field of a supported claim that names its other direct evidence.
+pub(crate) const OTHER_EVIDENCE: &str = "other_evidence_ids";
 /// Filed from a packet: the finding's node is not the packet's (PK9).
 pub const NOT_THE_PACKETS_NODE: &str = "AF-REVIEW-024";
 /// Filed from a packet: a guideline is not in the pass named (PK9).
@@ -44,6 +55,10 @@ pub const ANOTHER_VERSION: &str = "AF-REVIEW-026";
 /// A node's review packet (PK1). Its JSON is snake_case, as SCCG's names are.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Packet {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
     pub sccg_version: String,
     pub schema_version: String,
     pub element: Selected,
@@ -75,7 +90,7 @@ pub struct Selected {
     /// agent's tree and element name it.
     pub identifier: String,
     pub element_role: String,
-    /// The `selectable_elements` name of its role.
+    /// The `element_types` name of its role.
     pub element_type: String,
     /// For a confidence claim drawn as a node, each assurance claim point
     /// that shows it (E11): the asserted relationship whose `metaClaim`
@@ -93,6 +108,70 @@ pub struct Selected {
     /// parent in `PARENT` (`line_defeated`, V21).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub defeated: bool,
+    /// What the packet says of the node that SCCG names no field for
+    /// (PK11, #1931).
+    #[serde(flatten)]
+    pub beside: Beside,
+}
+
+/// What Assurance Forge sends of a node beside SCCG's data packages, as
+/// SCCG 0.17.0 names no field for it (PK11, #1931). Its texts are the
+/// case's, as the packages' are. Each field is absent when there is nothing
+/// to say.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct Beside {
+    /// The node's name, where it has one beside its statement: the term a
+    /// Context defines, or a Solution's document. SCCG's `text` is the
+    /// statement.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The name of each other Context the packages hold that has one beside
+    /// its statement: its `element_id` and `name`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub context_names: Vec<Value>,
+    /// Each challenge of the node, and of a line at it: an element as in a
+    /// package's list, with its `identifier`, `challenge`, the id of its
+    /// challenge relationship, and its `standing` (`stands`, `answered` by
+    /// a challenge that stands, or `defeated`). One of a line
+    /// has `line`: the `relationship` challenged, which is challenged whole,
+    /// and in `joins` the id of each node it joins, or, where it is itself a
+    /// challenge of a relationship, of that. One of an away element that
+    /// repeats the node, or of a line at it, has `on_away`, the id of each
+    /// such away element it is of or at, in argument order: those have no
+    /// packet of their own. A line at the node itself as well has it in
+    /// `joins`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub challenges: Vec<Value>,
+    /// The ids of the challenge relationships of the node, or of a line at
+    /// it, that name a challenger, or are of a line, the view cannot place
+    /// whole (AF-VIEW-009): what they say is not known in full. One drawn in
+    /// part is in `challenges` too, by the same id as its `challenge`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub challenges_unplaced: Vec<String>,
+    /// Each node below it, by support at any depth, left without support on
+    /// purpose, as the Overview's gaps are: marked so, with no support and
+    /// not defeated; an away goal by the goal it repeats. Nearest
+    /// first, at most [`UNDEVELOPED_MAX`], as an element with its
+    /// `identifier`. `EVIDENCE_PATH` holds only what leads to evidence.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub undeveloped_below: Vec<Value>,
+    /// How many more of them there are.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub undeveloped_below_omitted: usize,
+    /// Each open finding of the node filed while it had another role, in an
+    /// earlier review or in this one:
+    /// its `finding_id`, and `element_role` as it was. It does not judge its
+    /// guideline of the node as it is now.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub findings_of_another_role: Vec<Value>,
+}
+
+/// The most nodes of [`Beside::undeveloped_below`]: enough to see that the
+/// support is not complete, and where.
+pub const UNDEVELOPED_MAX: usize = 20;
+
+fn is_zero(count: &usize) -> bool {
+    *count == 0
 }
 
 /// An assurance claim point that shows the packet's node (V33): the
@@ -126,6 +205,7 @@ pub struct PacketReviewResult {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PacketProfile {
+    pub data_rationale: af_sccg::catalogue::DataRationale,
     pub id: String,
     pub display_name: String,
 }
@@ -143,10 +223,12 @@ pub struct PacketPass {
 }
 
 /// The state of a package (PK3), as the catalogue names it: `partial` when
-/// a list of it was cut at the catalogue's `max_items` for it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+/// a list of it was cut at the catalogue's `max_items` for it, or the
+/// glossary holds terms too long to be looked for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Availability {
+    Withheld,
     Available,
     Partial,
     Empty,
@@ -171,7 +253,9 @@ pub struct PacketPackage {
     /// Why it is not implemented.
     pub reason: Option<Reason>,
     /// For a `partial` package, how many items each list cut at its
-    /// `max_items` left out, by the field's name; none for any other.
+    /// `max_items` left out, by the field's name, and for the glossary how
+    /// many of its terms were not looked for in the texts, used there or not
+    /// ([`af_terms::TERM_LOOKED_FOR_MAX`]); none for any other.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub omitted: BTreeMap<String, usize>,
     /// The profile's exception for it when it is not available.
@@ -213,6 +297,26 @@ pub struct Sources<'a> {
     pub current: &'a BTreeSet<String>,
 }
 
+/// The profile whose packets are the largest, and the packages it says why
+/// it sends: what a reviewer must know to use them. A sibling's case is no
+/// gap in the claim, and a claim is judged against its own assignment (SCCG
+/// #108). The rest say which guideline needs which package, which the
+/// guidelines given already do.
+const SAID_FOR_CLAIMS: (&str, [&str; 2]) = ("claim_review", [SIBLINGS, "PARENT"]);
+
+/// The catalogue's words on why `profile` sends each package, verbatim: all
+/// of them, but for a claim [`SAID_FOR_CLAIMS`] alone (#1788).
+fn rationales(profile: &af_sccg::catalogue::Profile) -> af_sccg::catalogue::DataRationale {
+    let mut said = profile.data_rationale.clone();
+    let (claims, packages) = SAID_FOR_CLAIMS;
+    if profile.id == claims {
+        for each in [&mut said.required, &mut said.optional] {
+            each.retain(|rationale| packages.contains(&rationale.id.as_str()));
+        }
+    }
+    said
+}
+
 /// The packet of `node` in `case` (PK1), with the user's `intent`, if any.
 /// `case.view` is the whole case's view in the packet's language: its texts
 /// are the packet's.
@@ -244,12 +348,16 @@ pub fn packet(
         node: at,
         role: node_role,
         intent,
+        support: OnceCell::new(),
     };
     let acp_of = builder.acp_of();
     let built = builder.packages(profile, &acp_of);
+    let beside = builder.beside(&built);
     let candidates = prechecks(case.document, case.view, catalogue);
     let prechecks = precheck_results(catalogue, profile, &built, &candidates, at);
-    Ok(Packet {
+    let mut packet = Packet {
+        status: None,
+        reason: None,
         sccg_version: catalogue.sccg_version.clone(),
         schema_version: catalogue.schema_version.clone(),
         element: Selected {
@@ -259,8 +367,10 @@ pub fn packet(
             element_type: builder.reviewed_type(),
             acp_of,
             defeated: at.defeated,
+            beside,
         },
         profile: PacketProfile {
+            data_rationale: rationales(profile),
             id: profile.id.clone(),
             display_name: profile.display_name.clone(),
         },
@@ -280,10 +390,33 @@ pub fn packet(
             .collect(),
         data_packages: built,
         prechecks,
-    })
+    };
+    packet.check_selected(catalogue);
+    Ok(packet)
 }
 
 impl Packet {
+    /// A missing selected element gives the caller a result with no work
+    /// for a reviewer, even for a profile with one unnamed pass.
+    pub fn check_selected(&mut self, catalogue: &Catalogue) {
+        if let Some(selected) = self.data_packages.iter().find(|p| {
+            p.state != Availability::Available
+                && catalogue
+                    .data_package(&p.id)
+                    .is_some_and(|d| d.role == "selected_element")
+        }) {
+            self.status = Some("not_performed");
+            self.reason = Some(format!(
+                "{} ({})",
+                selected.id,
+                json!(selected.state).as_str().unwrap_or_default()
+            ));
+            self.passes.clear();
+            self.guidelines.clear();
+            self.prechecks.clear();
+        }
+    }
+
     /// The packet for one pass's reviewer (#807): only the pass `pass`, with
     /// its instruction, only its guidelines, in the profile's order, and only
     /// the pre-checks related to one of them. The rest is the packet's, so a finding filed from it cites the same
@@ -380,30 +513,31 @@ fn passes(profile: &Profile, instruction: Option<&str>) -> Vec<PacketPass> {
         .collect()
 }
 
-/// SCCG 0.12's `selectable_elements` name for an ACP's description: of the
+/// SCCG's `element_types` name for an ACP's description: of the
 /// justification role, as `GSN Justification` is, so not found by the role.
 const CONFIDENCE_ARGUMENT: &str = "GSN Confidence Argument";
 
-/// The `selectable_elements` name of `role` in GSN.
+/// The `element_types` name of `role` in GSN.
 fn element_type(case: Case<'_>, role: Role) -> Option<String> {
     case.catalogue
-        .selectable_elements
+        .element_types
         .iter()
-        .find(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .find(|element| element.is_gsn(role))
         .map(|element| element.element.clone())
 }
 
 /// The type of `node` as a package's list names it, always a string
-/// (contract 4.0.0's `element`): the `selectable_elements` name of its role;
+/// (contract 4.0.0's `element`): the `element_types` name of its role;
 /// for a node with none, of the kind it is drawn as (a goal a challenge line
 /// leaves a counter claim), which for an away element whose element the
 /// case does not hold is that element's (MX3); a module or contract
-/// reference, and a choice, by its GSN name, as SCCG's own conformance cases
-/// name a reference; `""` for a node whose kind the file does not say (R7),
-/// as `selectable_elements` names none for it.
-fn gsn_type(case: Case<'_>, node: &Node) -> String {
+/// reference, and a choice, by its GSN name (contract 6.0.0); a node
+/// drawn neutral by what the file states it is (V40): `Unknown` for nothing,
+/// `Other` for a type SCCG has no name for, which is the second value, the
+/// element's `source_type`.
+fn gsn_type(case: Case<'_>, node: &Node) -> (String, Option<String>) {
     if let Some(found) = role(case.view, node).and_then(|found| element_type(case, found)) {
-        return found;
+        return (found, None);
     }
     let drawn = match node.kind {
         // A goal a challenge line leaves is a counter claim, as `role`
@@ -423,12 +557,25 @@ fn gsn_type(case: Case<'_>, node: &Node) -> String {
         NodeKind::Context => Role::Context,
         NodeKind::Assumption => Role::Assumption,
         NodeKind::Justification => Role::Justification,
-        NodeKind::ModuleReference => return "GSN Module Reference".to_owned(),
-        NodeKind::ContractReference => return "GSN Contract Reference".to_owned(),
-        NodeKind::Choice => return "GSN Choice".to_owned(),
-        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => return String::new(),
+        NodeKind::ModuleReference => return (MODULE_REFERENCE.to_owned(), None),
+        NodeKind::ContractReference => return (CONTRACT_REFERENCE.to_owned(), None),
+        NodeKind::Choice => return (CHOICE.to_owned(), None),
+        NodeKind::Neutral | NodeKind::Module | NodeKind::Contract => {
+            return match stated_type(case.document, &node.id) {
+                Some(StatedType::Context) => {
+                    let name = element_type(case, Role::Context);
+                    (name.unwrap_or_else(|| UNKNOWN.to_owned()), None)
+                }
+                Some(StatedType::Choice) => (CHOICE.to_owned(), None),
+                Some(StatedType::Other(stated)) => (OTHER.to_owned(), Some(stated)),
+                None => (UNKNOWN.to_owned(), None),
+            };
+        }
     };
-    element_type(case, drawn).unwrap_or_default()
+    (
+        element_type(case, drawn).unwrap_or_else(|| UNKNOWN.to_owned()),
+        None,
+    )
 }
 
 /// What a package's builder gives: its fields, or why it has none.
@@ -443,7 +590,12 @@ struct Builder<'a> {
     node: &'a Node,
     role: Role,
     intent: Option<&'a str>,
+    /// [`Builder::support`], which two parts of a packet read.
+    support: OnceCell<Support<'a>>,
 }
+
+/// The support of the case, and what each node cites that is not here.
+type Support<'a> = (Routes<'a>, Vec<Option<String>>);
 
 impl<'a> Builder<'a> {
     fn packages(&self, profile: &Profile, acp_of: &[AcpOf]) -> Vec<PacketPackage> {
@@ -457,7 +609,7 @@ impl<'a> Builder<'a> {
         // names, so they are built after the others.
         let mut later: Vec<(&str, bool)> = Vec::new();
         for (id, required) in ids {
-            if id == "PROJECT_GLOSSARY" || id == HISTORY {
+            if id == GLOSSARY || id == HISTORY {
                 later.push((id, required));
                 out.push(placeholder(id, required));
                 continue;
@@ -465,7 +617,9 @@ impl<'a> Builder<'a> {
             let built = self.build(id);
             out.push(self.package(profile, id, required, built));
         }
-        let mut named = named_elements(&self.node.id, &out);
+        let (siblings, others): (Vec<PacketPackage>, Vec<PacketPackage>) =
+            out.iter().cloned().partition(|each| each.id == SIBLINGS);
+        let mut named = named_elements(&self.node.id, &others);
         // The ends of the lines whose ACPs the packet names are its
         // elements too (V33): their terms and findings with the rest.
         for acp in acp_of {
@@ -477,11 +631,19 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        // A sibling is not under review: its terms are looked up, as its
+        // text is in the packet, and its findings are not sent.
+        let reviewed = named.clone();
+        for id in named_elements(&self.node.id, &siblings) {
+            if !named.contains(&id) {
+                named.push(id);
+            }
+        }
         for (id, required) in later {
-            let built = if id == "PROJECT_GLOSSARY" {
+            let built = if id == GLOSSARY {
                 self.glossary(&named)
             } else {
-                self.history(&named)
+                self.history(&reviewed)
             };
             let package = self.package(profile, id, required, built);
             if let Some(slot) = out.iter_mut().find(|each| each.id == *id) {
@@ -504,7 +666,9 @@ impl<'a> Builder<'a> {
     /// The package `id` in its state (PK3): available when every required
     /// field is there and one field is populated, empty when none is;
     /// partial when a list was cut at its `max_items`, its first items kept
-    /// in the field's order and the count left out in `omitted`.
+    /// in the field's order and the count left out in `omitted`. The glossary
+    /// is partial too, even with no term in it, when it holds terms that were
+    /// not looked for: it does not say that the texts use none.
     fn package(&self, profile: &Profile, id: &str, required: bool, built: Built) -> PacketPackage {
         let definition = self.case.catalogue.data_package(id);
         let mut omitted: BTreeMap<String, usize> = BTreeMap::new();
@@ -532,6 +696,19 @@ impl<'a> Builder<'a> {
                                 items.truncate(most);
                             }
                         }
+                    }
+                    // Counted only for the claims that are sent.
+                    let cut = self.cut_other_evidence(&mut fields);
+                    if cut > 0 {
+                        omitted.insert(OTHER_EVIDENCE.to_owned(), cut);
+                    }
+                    let unsought = if id == GLOSSARY {
+                        self.sources.glossary.not_looked_for().count()
+                    } else {
+                        0
+                    };
+                    if unsought > 0 {
+                        *omitted.entry("terms".to_owned()).or_default() += unsought;
                     }
                     let state = if !omitted.is_empty() {
                         Availability::Partial
@@ -581,6 +758,7 @@ impl<'a> Builder<'a> {
             return self.selected(definition);
         }
         match id {
+            SIBLINGS => self.sibling_claims(),
             "PARENT" => self.parent(),
             "CHILDREN" => self.children(),
             "DIRECT_CONTEXT" => self.direct_context(),
@@ -589,6 +767,7 @@ impl<'a> Builder<'a> {
             "CONFIDENCE_OF" => self.confidence_of(),
             "EVIDENCE_ITEM" => self.evidence_item(),
             "EVIDENCE_PATH" => self.evidence_path(),
+            "SUPPORTED_CLAIMS" => self.supported_claims(),
             INTENT => fields([(
                 "review_intent",
                 json!(self.intent.map(str::trim).unwrap_or_default()),
@@ -601,6 +780,247 @@ impl<'a> Builder<'a> {
 
     fn node(&self, id: &str) -> Option<&'a Node> {
         self.case.node(id)
+    }
+
+    /// What the packet says beside `packages` (PK11).
+    fn beside(&self, packages: &[PacketPackage]) -> Beside {
+        let context_names = named_elements(&self.node.id, packages)
+            .iter()
+            .filter(|id| **id != self.node.id)
+            .filter_map(|id| self.node(id))
+            .filter(|node| node.kind == NodeKind::Context)
+            .filter_map(|node| Some(json!({ "element_id": node.id, "name": own_name(node)? })))
+            .collect();
+        let (undeveloped_below, undeveloped_below_omitted) = self.undeveloped_below();
+        let (challenges, challenges_unplaced) = self.challenges();
+        Beside {
+            name: own_name(self.node).map(str::to_owned),
+            context_names,
+            challenges,
+            challenges_unplaced,
+            undeveloped_below,
+            undeveloped_below_omitted,
+            findings_of_another_role: self.findings_of_another_role(),
+        }
+    }
+
+    /// An element as a package's list has it, with its identifier, by which
+    /// a finding names it.
+    fn identified(&self, node: &Node) -> Value {
+        let mut element = self.element(node);
+        element["identifier"] = json!(node.shown_identifier());
+        element
+    }
+
+    /// The node, with nothing beside it, and each away element that repeats
+    /// it, with its place in the argument.
+    fn repeats(&self) -> HashMap<&'a str, Option<usize>> {
+        let id = self.node.id.as_str();
+        let nodes = self.case.view.nodes.iter().enumerate();
+        nodes
+            .filter(|(_, node)| node.away.as_ref().is_some_and(|away| away.cites == id))
+            .map(|(place, node)| (node.id.as_str(), Some(place)))
+            .chain([(id, None)])
+            .collect()
+    }
+
+    /// The challenges of the node and of the lines at it, or at an away
+    /// element that repeats it, in the case's order, each with how it
+    /// stands; and the ids of those the view could not place whole.
+    fn challenges(&self) -> (Vec<Value>, Vec<String>) {
+        let view = self.case.view;
+        let at = self.repeats();
+        // Each relationship with a line at one of them, and the away
+        // elements among those, by their places.
+        let mut lines: HashMap<&str, BTreeSet<usize>> = HashMap::new();
+        for edge in &view.edges {
+            let to = (!edge.to_relationship).then_some(edge.to.as_str());
+            for end in std::iter::once(edge.from.as_str()).chain(to) {
+                if let Some(&away) = at.get(end) {
+                    let had = lines.entry(edge.relationship.as_str()).or_default();
+                    had.extend(away);
+                }
+            }
+        }
+        let standing = challenges(view);
+        let challenged: HashSet<&str> = standing
+            .iter()
+            .filter(|(edge, _)| edge.to_relationship && lines.contains_key(edge.to.as_str()))
+            .map(|(edge, _)| edge.to.as_str())
+            .collect();
+        // What each challenged one joins, each once.
+        let mut joins: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut seen: HashSet<(&str, &str)> = HashSet::new();
+        for edge in &view.edges {
+            let relationship = edge.relationship.as_str();
+            if challenged.contains(relationship) {
+                for end in [edge.from.as_str(), edge.to.as_str()] {
+                    if seen.insert((relationship, end)) {
+                        joins.entry(relationship).or_default().push(end);
+                    }
+                }
+            }
+        }
+        let mut said = Vec::new();
+        let mut unplaced: BTreeSet<&str> = BTreeSet::new();
+        for (challenge, standing) in standing {
+            let of = challenge.to.as_str();
+            let of_line = challenge.to_relationship;
+            let away: Option<Vec<usize>> = if of_line {
+                lines.get(of).map(|away| away.iter().copied().collect())
+            } else {
+                at.get(of).map(|away| away.iter().copied().collect())
+            };
+            let Some(away) = away else {
+                continue;
+            };
+            // The view draws no line from what it does not draw.
+            let Some(challenger) = self.node(&challenge.from) else {
+                unplaced.insert(&challenge.relationship);
+                continue;
+            };
+            let mut each = self.identified(challenger);
+            each["challenge"] = json!(challenge.relationship);
+            each["standing"] = json!(standing.as_str());
+            if of_line {
+                each["line"] = json!({ "relationship": of, "joins": joins.get(of) });
+            }
+            if !away.is_empty() {
+                let ids: Vec<&str> = away.iter().map(|&n| view.nodes[n].id.as_str()).collect();
+                each["on_away"] = json!(ids);
+            }
+            said.push(each);
+        }
+        unplaced.extend(self.challenges_unplaced(&at, &lines));
+        let unplaced = unplaced.into_iter().map(str::to_owned).collect();
+        (said, unplaced)
+    }
+
+    /// The challenges of `at` or of a line at them, drawn (`lines`) or not,
+    /// that the view did not draw from every challenger they name, or whose
+    /// line it did not draw whole: what that line joins is then not all
+    /// said.
+    fn challenges_unplaced<'b>(
+        &'b self,
+        at: &HashMap<&str, Option<usize>>,
+        lines: &HashMap<&str, BTreeSet<usize>>,
+    ) -> Vec<&'b str> {
+        let view = self.case.view;
+        let document = self.case.document;
+        let is_at = |id: &str| at.contains_key(id);
+        // Each relationship with an end, or a reasoning, that is not drawn.
+        let partial: HashSet<&str> = (view.findings.iter())
+            .filter(|finding| finding.code == af_gsn::view::Code::EndNotPlaced)
+            .map(|finding| finding.element.as_str())
+            .chain(view.unplaced.iter().map(|each| each.id.as_str()))
+            .collect();
+        if partial.is_empty() {
+            return Vec::new();
+        }
+        let of_partial = (view.edges.iter())
+            .filter(|edge| {
+                edge.kind == EdgeKind::Challenge
+                    && edge.to_relationship
+                    && partial.contains(edge.to.as_str())
+            })
+            .map(|edge| edge.relationship.as_str());
+        let mut missing: BTreeSet<&str> = (partial.iter().copied())
+            .chain(of_partial)
+            .filter(|id| {
+                let Some(challenge) = document.get(id).filter(|each| each.is_counter()) else {
+                    return false;
+                };
+                challenge.target().is_some_and(|target| {
+                    let target = target.as_str();
+                    is_at(target)
+                        || lines.contains_key(target)
+                        || document.get(target).is_some_and(|line| {
+                            line.target().is_some_and(|end| is_at(end.as_str()))
+                                || line.reasoning().is_some_and(|end| is_at(end.as_str()))
+                                || line.sources().iter().any(|end| is_at(end.as_str()))
+                        })
+                })
+            })
+            .collect();
+        // Not one whose challengers are all drawn, and its line whole: what
+        // was not placed of it is another end.
+        if !missing.is_empty() {
+            let drawn: HashSet<(&str, &str)> = (view.edges.iter())
+                .filter(|edge| missing.contains(edge.relationship.as_str()))
+                .map(|edge| (edge.relationship.as_str(), edge.from.as_str()))
+                .collect();
+            missing.retain(|id| {
+                document.get(id).is_none_or(|challenge| {
+                    let sources = challenge.sources();
+                    let of = challenge.target();
+                    of.is_some_and(|target| partial.contains(target.as_str()))
+                        || sources.is_empty()
+                        || sources
+                            .iter()
+                            .any(|end| !drawn.contains(&(*id, end.as_str())))
+                })
+            });
+        }
+        missing.into_iter().collect()
+    }
+
+    /// The nodes the node's support reaches that are left without support
+    /// on purpose, nearest first and then in argument order, and how many
+    /// more there are than [`UNDEVELOPED_MAX`].
+    fn undeveloped_below(&self) -> (Vec<Value>, usize) {
+        let view = self.case.view;
+        // A contract supports a goal whether or not a reference to it is
+        // drawn, as `supported` counts it. EVIDENCE_PATH goes by references
+        // alone, as the evidence trace does (V16, V27).
+        let mut down = self.support().0.clone();
+        for (goal, top) in support_by_contracts(self.case.document, view) {
+            down.link(goal, top);
+        }
+        let Some(&start) = down.index.get(self.node.id.as_str()) else {
+            return (Vec::new(), 0);
+        };
+        let supported = supported(self.case.document, view);
+        // An away goal repeats the goal its support leads to, which is said.
+        let repeats = |i: usize| {
+            let away = view.nodes[i].away.as_ref();
+            away.is_some_and(|away| down.index.contains_key(away.cites.as_str()))
+        };
+        let open =
+            |i: usize| i != start && left_undeveloped(&view.nodes[i], &supported) && !repeats(i);
+        let mut found = down.walk(start, open, |_| false, |_| true).ordered();
+        found.retain(|&i| open(i));
+        let omitted = found.len().saturating_sub(UNDEVELOPED_MAX);
+        found.truncate(UNDEVELOPED_MAX);
+        let said = found
+            .into_iter()
+            .map(|i| self.identified(&view.nodes[i]))
+            .collect();
+        (said, omitted)
+    }
+
+    /// The node's open findings filed while it had another role, the
+    /// session's own among them (MF17): no other field says that they do not
+    /// stand for their guidelines.
+    fn findings_of_another_role(&self) -> Vec<Value> {
+        (self.sources.review.findings().iter())
+            .filter(|finding| {
+                finding.node == self.node.id
+                    && finding.filed_against.role != self.role.as_str()
+                    && finding.is_open_in(self.case.view)
+            })
+            .map(|finding| {
+                let mut said = json!({ "finding_id": finding.id });
+                // A report of another catalogue version may hold any word.
+                let role = finding.filed_against.role.as_str();
+                if crate::report::ROLES
+                    .iter()
+                    .any(|each| each.as_str() == role)
+                {
+                    said["element_role"] = json!(role);
+                }
+                said
+            })
+            .collect()
     }
 
     /// The assurance claim points that show the node, in the view's order
@@ -660,7 +1080,7 @@ impl<'a> Builder<'a> {
     /// An element as a list of a package gives it. An away element (R19,
     /// R25) is typed as the element it repeats, whose text it shows, and
     /// marked `away` with that element and the module it names: SCCG's
-    /// element has no field for it (`selectable_elements` names no away
+    /// element has no field for it (`element_types` names no away
     /// element; SCCG issue #29), and a field under another name is not
     /// read by the review, so it is sent beside the three published ones.
     /// Both it and a module or contract reference carry `cites` (SCCG
@@ -670,15 +1090,20 @@ impl<'a> Builder<'a> {
     /// A defeated node, or an away element of one, is marked `defeated`
     /// the same way (DF3, DF7, DF10): the diagram draws GSN's cross on it.
     fn element(&self, node: &Node) -> Value {
+        let typed = match &node.away {
+            Some(away) => self.node(&away.cites).unwrap_or(node),
+            None => node,
+        };
+        let (element_type, source_type) = gsn_type(self.case, typed);
         let mut element = match &node.away {
             None => json!({
                 "element_id": node.id,
-                "element_type": self.type_of(node),
+                "element_type": element_type,
                 "text": text(node),
             }),
             Some(away) => json!({
                 "element_id": node.id,
-                "element_type": self.type_of(self.node(&away.cites).unwrap_or(node)),
+                "element_type": element_type,
                 "text": text(node),
                 "cites": away.cites,
                 "away": {
@@ -688,6 +1113,11 @@ impl<'a> Builder<'a> {
                 },
             }),
         };
+        if let Some(source_type) = source_type
+            && let Some(map) = element.as_object_mut()
+        {
+            map.insert("source_type".to_owned(), json!(source_type));
+        }
         if let Some(reference) = &node.reference
             && let Some(map) = element.as_object_mut()
         {
@@ -722,10 +1152,6 @@ impl<'a> Builder<'a> {
             return CONFIDENCE_ARGUMENT.to_owned();
         }
         element_type(self.case, self.role).unwrap_or_default()
-    }
-
-    fn type_of(&self, node: &Node) -> Value {
-        Value::String(gsn_type(self.case, node))
     }
 
     fn selected(&self, definition: Option<&DataPackage>) -> Built {
@@ -824,12 +1250,26 @@ impl<'a> Builder<'a> {
     /// term context, and a node whose kind is not known, among them),
     /// assumptions, justifications.
     fn context_of(&self, of: &str) -> (Vec<Value>, Vec<Value>, Vec<Value>) {
-        self.context_in(
-            self.case.view.edges.iter().filter(|edge| {
+        let view = self.case.view;
+        let mut lines: Vec<_> = view
+            .edges
+            .iter()
+            .filter(|edge| {
                 edge.kind == EdgeKind::InContextOf && edge.from == of && !edge.to_relationship
-            }),
-            |id| self.node(id),
-        )
+            })
+            .collect();
+        // Keep each line with its target (including defeat), in argument
+        // order before the package's per-field limits are applied. Of two
+        // lines to one target, one not defeated is kept: the target is
+        // context while any line that puts it there stands.
+        lines.sort_by_cached_key(|edge| {
+            (
+                view.nodes.iter().position(|node| node.id == edge.to),
+                edge.defeated,
+            )
+        });
+        lines.dedup_by(|a, b| a.to == b.to);
+        self.context_in(lines.into_iter(), |id| self.node(id))
     }
 
     /// The nodes `lines` reach, by kind, as [`Self::context_of`] gives them.
@@ -1117,272 +1557,333 @@ impl<'a> Builder<'a> {
         Built::Fields(map)
     }
 
-    /// The nodes on the support paths from the node down to Solutions, and
-    /// the Solutions reached (V16, V27), each list nearest first by the
-    /// fewest links down, then in argument order (SCCG 0.12.0), so a cut at
-    /// `max_items` keeps the nearest. At an away goal the path goes on from the goal it cites, in
-    /// its own module, as EV.1's trace does (V16): the away goal, then the
-    /// goal cited and what is below it. At a module reference it goes on
-    /// from the goals it stands for (`referenced_goals`; decided by the user
-    /// on 6 December 2026), and at a contract reference from its contract
-    /// module's top goals, the away goals no node of it supports, on
-    /// through the goals their away goals cite (decided by the user on 6
-    /// December 2026, with the contracts plan's K2).
+    /// Follow support backwards, through strategies and incoming citations
+    /// of the selected report. A claim ends its own branch only.
+    fn supported_claims(&self) -> Built {
+        let view = self.case.view;
+        let mut up = Routes::new(view);
+        for edge in &view.edges {
+            if edge.kind == EdgeKind::SupportedBy && !edge.defeated && !edge.to_relationship {
+                up.link(&edge.to, &edge.from);
+            }
+        }
+        for node in &view.nodes {
+            if node.kind == NodeKind::Solution
+                && let Some(away) = &node.away
+            {
+                up.link(&away.cites, &node.id);
+            }
+        }
+        let roles = af_sccg::roles(view);
+        // An away goal has no role here, as it is reviewed where it belongs
+        // (V14), and is a claim the evidence supports all the same.
+        let ends = |i: usize| {
+            let node = &view.nodes[i];
+            (node.kind == NodeKind::Goal && node.away.is_some())
+                || matches!(
+                    roles.get(node.id.as_str()),
+                    Some(Role::Claim | Role::Challenge | Role::Justification)
+                )
+        };
+        let mut claims = vec![];
+        let mut intermediates = vec![];
+        if let Some(&start) = up.index.get(self.node.id.as_str()) {
+            let walk = up.walk(start, ends, ends, |i| {
+                ends(i)
+                    || view.nodes[i].kind == NodeKind::Strategy
+                    || (view.nodes[i].kind == NodeKind::Solution && view.nodes[i].away.is_some())
+            });
+            for i in walk.ordered() {
+                if i == start {
+                    continue;
+                }
+                let mut item = self.element(&view.nodes[i]);
+                item["via"] = json!(
+                    walk.via[i]
+                        .iter()
+                        .map(|&j| &view.nodes[j].id)
+                        .collect::<Vec<_>>()
+                );
+                if ends(i) {
+                    if let Some(others) = self.other_evidence(&view.nodes[i], |id| {
+                        walk.via[i].iter().any(|&j| view.nodes[j].id == id)
+                    }) {
+                        item[OTHER_EVIDENCE] = json!(others);
+                    }
+                    claims.push(item);
+                } else {
+                    intermediates.push(item);
+                }
+            }
+        }
+        let unresolved = self.unavailable(self.node).map(|cites| {
+            let mut item = self.element(self.node);
+            item["cites"] = json!(cites);
+            item["citation_unavailable"] = json!(true);
+            item
+        });
+        fields([
+            ("supported_claims", Value::Array(claims)),
+            ("intermediates", Value::Array(intermediates)),
+            (
+                "unresolved_references",
+                Value::Array(unresolved.into_iter().collect()),
+            ),
+        ])
+    }
+
+    /// The evidence directly under `claim` but for what `on_route` says
+    /// leads to the selected evidence, whole and in argument order. None
+    /// when `claim` stands for an element developed elsewhere, or a node of
+    /// no known kind, which may be evidence, is under it: what supports it
+    /// is not known here, which is not the same as none.
+    fn other_evidence(&self, claim: &Node, on_route: impl Fn(&str) -> bool) -> Option<Vec<&str>> {
+        if claim.away.is_some() || claim.reference.is_some() || self.unavailable(claim).is_some() {
+            return None;
+        }
+        let view = self.case.view;
+        let under: HashSet<&str> = view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::SupportedBy
+                    && !edge.defeated
+                    && !edge.to_relationship
+                    && edge.from == claim.id
+                    && !on_route(&edge.to)
+            })
+            .map(|edge| edge.to.as_str())
+            .collect();
+        let known = |id: &&str| {
+            self.node(id)
+                .is_some_and(|node| node.kind != NodeKind::Neutral)
+        };
+        if !under.iter().all(known) {
+            return None;
+        }
+        Some(
+            view.nodes
+                .iter()
+                .filter(|node| {
+                    node.kind == NodeKind::Solution
+                        && node.id != self.node.id
+                        && under.contains(node.id.as_str())
+                })
+                .map(|node| node.id.as_str())
+                .collect(),
+        )
+    }
+
+    /// Each supported claim's other evidence cut at the catalogue's most for
+    /// it, with the number left out beside it; the sum of those numbers.
+    fn cut_other_evidence(&self, fields: &mut Map<String, Value>) -> usize {
+        let most = self
+            .case
+            .catalogue
+            .item_type("support_node")
+            .and_then(|item| item.fields.get(OTHER_EVIDENCE))
+            .and_then(|field| field.max_items);
+        let (Some(most), Some(Value::Array(claims))) = (most, fields.get_mut("supported_claims"))
+        else {
+            return 0;
+        };
+        let most = most as usize;
+        let mut cut = 0;
+        for claim in claims {
+            if let Some(Value::Array(ids)) = claim.get_mut(OTHER_EVIDENCE)
+                && ids.len() > most
+            {
+                let left = ids.len() - most;
+                ids.truncate(most);
+                claim["other_evidence_omitted"] = json!(left);
+                cut += left;
+            }
+        }
+        cut
+    }
+
+    /// The other claims under each strategy the selected claim supports, by
+    /// strategy and then claim in argument order. A defeated line supports
+    /// nothing, so it makes no sibling (DF10).
+    fn sibling_claims(&self) -> Built {
+        let view = self.case.view;
+        let lines: HashSet<(&str, &str)> = view
+            .edges
+            .iter()
+            .filter(|edge| {
+                edge.kind == EdgeKind::SupportedBy && !edge.defeated && !edge.to_relationship
+            })
+            .map(|edge| (edge.from.as_str(), edge.to.as_str()))
+            .collect();
+        let roles = af_sccg::roles(view);
+        let mut siblings = Vec::new();
+        for strategy in view.nodes.iter().filter(|node| {
+            node.kind == NodeKind::Strategy
+                && lines.contains(&(node.id.as_str(), self.node.id.as_str()))
+        }) {
+            for claim in view.nodes.iter().filter(|node| {
+                node.id != self.node.id
+                    && lines.contains(&(strategy.id.as_str(), node.id.as_str()))
+                    && (roles.get(node.id.as_str()) == Some(&Role::Claim)
+                        || (node.kind == NodeKind::Goal && node.away.is_some()))
+            }) {
+                let mut sibling = json!({
+                    "strategy_id": strategy.id,
+                    "element_id": claim.id,
+                    "text": text(claim),
+                });
+                // As an element of a list says it (V34): a defeated claim
+                // covers no case.
+                if claim.defeated {
+                    sibling["defeated"] = json!(true);
+                }
+                siblings.push(sibling);
+            }
+        }
+        fields([("siblings", Value::Array(siblings))])
+    }
+
+    /// A citation into an unloaded file can be drawn neutral. Preserve the
+    /// target without assigning an inferred GSN kind to that node.
+    fn unavailable(&self, node: &Node) -> Option<String> {
+        use sacm::model::ReferenceEnd;
+        if let Some(away) = &node.away {
+            return self.node(&away.cites).is_none().then(|| away.cites.clone());
+        }
+        if let Some(reference) = &node.reference {
+            return (!reference.opens).then(|| reference.names.clone());
+        }
+        let element = self.case.document.get(&node.id)?;
+        if let Some(href) = element.hrefs(ReferenceEnd::CitedElement).first() {
+            return Some(href.fragment().to_owned());
+        }
+        if let Some(id) = element.cited_element()
+            && self.case.document.get(id.as_str()).is_none()
+        {
+            return Some(id.as_str().to_owned());
+        }
+        // Of several artifacts, one that is here is what the node cites.
+        let artifacts = element.references(ReferenceEnd::ReferencedArtifactElement);
+        artifacts
+            .iter()
+            .all(|id| self.case.document.get(id.as_str()).is_none())
+            .then(|| artifacts.first().map(|id| id.as_str().to_owned()))
+            .flatten()
+    }
+
+    /// The support of the case, from what is supported to what supports it,
+    /// across modules, and what each node cites that is not here. A defeated
+    /// line supports nothing (DF10).
+    fn support(&self) -> &Support<'a> {
+        self.support.get_or_init(|| self.read_support())
+    }
+
+    fn read_support(&self) -> Support<'a> {
+        let view = self.case.view;
+        let mut down = Routes::new(view);
+        for edge in &view.edges {
+            if edge.kind == EdgeKind::SupportedBy && !edge.defeated && !edge.to_relationship {
+                down.link(&edge.from, &edge.to);
+            }
+        }
+        let mut unavailable = Vec::new();
+        for node in &view.nodes {
+            unavailable.push(self.unavailable(node));
+            if let Some(away) = &node.away
+                && node.kind == NodeKind::Goal
+            {
+                down.link(&node.id, &away.cites);
+            }
+            if let Some(reference) = &node.reference {
+                for goal in
+                    af_gsn::view::referenced_goals(self.case.document, view, &reference.names)
+                {
+                    down.link(&node.id, goal);
+                }
+            }
+        }
+        (down, unavailable)
+    }
+
+    /// Trace support separately per origin, then merge before applying limits.
     fn evidence_path(&self) -> Built {
         let view = self.case.view;
-        let document = self.case.document;
-        let mut path: Vec<&str> = Vec::new();
-        let mut evidence: Vec<&str> = Vec::new();
-        let mut visited: HashSet<&str> = HashSet::from([self.node.id.as_str()]);
-        let mut reaching: HashSet<&str> = HashSet::new();
-        // Whether a Solution is reached below `at`, recording the way. A node
-        // met again counts only once it is known to reach one: a node still
-        // being walked, on a cycle, is not known to.
-        fn walk<'v>(
-            document: &sacm::model::Document,
-            view: &'v View,
-            at: &'v str,
-            visited: &mut HashSet<&'v str>,
-            reaching: &mut HashSet<&'v str>,
-            path: &mut Vec<&'v str>,
-            evidence: &mut Vec<&'v str>,
-        ) -> bool {
-            let mut reached = false;
-            // A defeated line supports nothing (DF4): the path does not go
-            // through it, as EV.1's trace does not.
-            for edge in view.edges.iter().filter(|edge| {
-                edge.kind == EdgeKind::SupportedBy && edge.from == at && !edge.defeated
-            }) {
-                let Some(child) = view.nodes.iter().find(|node| node.id == edge.to) else {
-                    continue;
-                };
-                if child.kind == NodeKind::Solution {
-                    if !evidence.contains(&child.id.as_str()) {
-                        evidence.push(child.id.as_str());
-                    }
-                    reached = true;
-                    continue;
-                }
-                if !visited.insert(child.id.as_str()) {
-                    reached |= reaching.contains(child.id.as_str());
-                    continue;
-                }
-                let at_path = path.len();
-                path.push(child.id.as_str());
-                let below = match &child.away {
-                    Some(_) if child.kind == NodeKind::Goal => {
-                        cited_and_below(document, view, child, visited, reaching, path, evidence)
-                    }
-                    // On from each goal the module or contract reference
-                    // stands for, each once.
-                    None if child.kind.is_reference() => {
-                        let mut found = false;
-                        let names = child
-                            .reference
-                            .as_ref()
-                            .map(|reference| reference.names.as_str());
-                        for goal in names
-                            .map(|module| af_gsn::view::referenced_goals(document, view, module))
-                            .unwrap_or_default()
-                        {
-                            if !visited.insert(goal) {
-                                found |= reaching.contains(goal);
-                                continue;
-                            }
-                            let at_goal = path.len();
-                            path.push(goal);
-                            let below = match view.nodes.iter().find(|node| node.id == goal) {
-                                // A contract module's top away goal.
-                                Some(node) if node.away.is_some() => cited_and_below(
-                                    document, view, node, visited, reaching, path, evidence,
-                                ),
-                                _ => walk(document, view, goal, visited, reaching, path, evidence),
-                            };
-                            if below {
-                                reaching.insert(goal);
-                                found = true;
-                            } else {
-                                path.truncate(at_goal);
-                            }
-                        }
-                        found
-                    }
-                    _ => walk(
-                        document,
-                        view,
-                        child.id.as_str(),
-                        visited,
-                        reaching,
-                        path,
-                        evidence,
-                    ),
-                };
-                if below {
-                    reaching.insert(child.id.as_str());
-                    reached = true;
-                } else {
-                    path.truncate(at_path);
-                }
-            }
-            reached
+        let (down, unavailable) = self.support();
+        // A goal an assurance claim point names is a claim, and its evidence
+        // is its own: what it qualifies is not evidence for it.
+        let justification = self.role == Role::Justification;
+        let mut starts = BTreeSet::new();
+        if let Some(&i) = down.index.get(self.node.id.as_str()) {
+            starts.insert(i);
         }
-        // An away goal (V16): on from the goal it cites, each node once;
-        // and, in a contract module, where lines from it are drawn (W72),
-        // on through what supports it there too, as EV.1 counts both.
-        fn cited_and_below<'v>(
-            document: &sacm::model::Document,
-            view: &'v View,
-            away_goal: &'v Node,
-            visited: &mut HashSet<&'v str>,
-            reaching: &mut HashSet<&'v str>,
-            path: &mut Vec<&'v str>,
-            evidence: &mut Vec<&'v str>,
-        ) -> bool {
-            let mut found = false;
-            let cites = away_goal.away.as_ref().map(|away| away.cites.as_str());
-            match cites.and_then(|cites| view.nodes.iter().find(|node| node.id == cites)) {
-                Some(cited) if visited.insert(cited.id.as_str()) => {
-                    let at_cited = path.len();
-                    path.push(cited.id.as_str());
-                    if walk(
-                        document,
-                        view,
-                        cited.id.as_str(),
-                        visited,
-                        reaching,
-                        path,
-                        evidence,
-                    ) {
-                        reaching.insert(cited.id.as_str());
-                        found = true;
-                    } else {
-                        path.truncate(at_cited);
-                    }
-                }
-                Some(cited) => found |= reaching.contains(cited.id.as_str()),
-                None => {}
-            }
-            found |= walk(
-                document,
-                view,
-                away_goal.id.as_str(),
-                visited,
-                reaching,
-                path,
-                evidence,
-            );
-            found
-        }
-        walk(
-            document,
-            view,
-            self.node.id.as_str(),
-            &mut visited,
-            &mut reaching,
-            &mut path,
-            &mut evidence,
-        );
-        // On a cycle the walk meets a node still being walked, not yet
-        // known to reach evidence, and drops the way back to it. Every node
-        // walked that reaches evidence by any way down is on the path (SCCG
-        // 0.12.1, `scale-cycles-50`): the selected node does when anything
-        // was found, and so does each node one of whose steps down reaches
-        // a node that does.
-        if !evidence.is_empty() {
-            reaching.insert(self.node.id.as_str());
-        }
-        let mut above: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-        for edge in view.edges.iter().filter(|edge| {
-            edge.kind == EdgeKind::SupportedBy
+        for edge in &view.edges {
+            if justification
+                && edge.kind == EdgeKind::InContextOf
                 && !edge.defeated
-                && visited.contains(edge.from.as_str())
-        }) {
-            above
-                .entry(edge.to.as_str())
-                .or_default()
-                .push(edge.from.as_str());
-        }
-        for node in view
-            .nodes
-            .iter()
-            .filter(|node| visited.contains(node.id.as_str()))
-        {
-            match &node.away {
-                Some(away) if node.kind == NodeKind::Goal => {
-                    above
-                        .entry(away.cites.as_str())
-                        .or_default()
-                        .push(node.id.as_str());
-                }
-                None if node.kind.is_reference() => {
-                    let names = node
-                        .reference
-                        .as_ref()
-                        .map(|reference| reference.names.as_str());
-                    for goal in names
-                        .map(|module| af_gsn::view::referenced_goals(document, view, module))
-                        .unwrap_or_default()
-                    {
-                        above.entry(goal).or_default().push(node.id.as_str());
-                    }
-                }
-                _ => {}
+                && edge.to == self.node.id
+                && let Some(&i) = down.index.get(edge.from.as_str())
+            {
+                starts.insert(i);
             }
         }
-        let mut queue: Vec<&str> = reaching.iter().copied().collect();
-        while let Some(done) = queue.pop() {
-            for &at in above.get(done).into_iter().flatten() {
-                if reaching.insert(at) {
-                    queue.push(at);
+        if justification {
+            for from in self.acp_froms(&self.node.id) {
+                if let Some(&i) = down.index.get(from.as_str()) {
+                    starts.insert(i);
                 }
             }
         }
-        let had: HashSet<&str> = path.iter().copied().collect();
-        for id in visited.iter().copied() {
-            if id != self.node.id && reaching.contains(id) && !had.contains(id) {
-                path.push(id);
+        let solution = |i: usize| view.nodes[i].kind == NodeKind::Solution;
+        let mut origins = vec![Vec::new(); view.nodes.len()];
+        let mut distance = vec![usize::MAX; view.nodes.len()];
+        for start in starts {
+            // An unavailable citation is reported and does not end the way:
+            // in a contract module an away goal has support of its own.
+            let walk = down.walk(
+                start,
+                |i| solution(i) || unavailable[i].is_some(),
+                solution,
+                |_| true,
+            );
+            for i in walk.kept {
+                if i != start || solution(i) || unavailable[i].is_some() {
+                    origins[i].push(&view.nodes[start].id);
+                    distance[i] = distance[i].min(walk.depth[i]);
+                }
             }
         }
-        // Nearest first, then in argument order (SCCG 0.12.0): the walk
-        // finds them depth first.
-        let depth = depths_down(document, view, self.node.id.as_str());
-        let position: BTreeMap<&str, usize> = view
-            .nodes
-            .iter()
-            .enumerate()
-            .map(|(index, node)| (node.id.as_str(), index))
+        let mut ids: Vec<_> = (0..view.nodes.len())
+            .filter(|&i| !origins[i].is_empty())
             .collect();
-        let key = |id: &&str| {
-            (
-                depth.get(*id).copied().unwrap_or(usize::MAX),
-                position.get(*id).copied().unwrap_or(usize::MAX),
-            )
-        };
-        path.sort_by_key(key);
-        evidence.sort_by_key(key);
-        // Each a `path_element`: `cites` as every element has it, and the
-        // module it is in where the case has modules, as PARENT names it.
+        ids.sort_by_key(|&i| (distance[i], i));
         let modular = modular(view);
-        let elements = |ids: &[&str]| -> Value {
-            Value::Array(
-                ids.iter()
-                    .filter_map(|id| self.node(id))
-                    .map(|node| {
-                        let mut element = self.element(node);
-                        if modular
-                            && let Some(module) = &node.module
-                            && let Some(map) = element.as_object_mut()
-                        {
-                            map.insert("module".to_owned(), json!(module));
-                        }
-                        element
-                    })
-                    .collect(),
-            )
-        };
+        let mut path = Vec::new();
+        let mut evidence = Vec::new();
+        for i in ids {
+            let node = &view.nodes[i];
+            let mut item = self.element(node);
+            if modular && let Some(module) = &node.module {
+                item["module"] = json!(module);
+            }
+            if let Some(cites) = &unavailable[i] {
+                item["cites"] = json!(cites);
+                // Evidence is reached, whether or not what it cites is here.
+                if !solution(i) {
+                    item["citation_unavailable"] = json!(true);
+                }
+            }
+            if justification {
+                item["support_origins"] = json!(origins[i]);
+            }
+            if solution(i) {
+                evidence.push(item);
+            } else {
+                path.push(item);
+            }
+        }
         fields([
-            ("path_elements", elements(&path)),
-            ("evidence_items", elements(&evidence)),
+            ("path_elements", Value::Array(path)),
+            ("evidence_items", Value::Array(evidence)),
         ])
     }
 
@@ -1434,7 +1935,7 @@ impl<'a> Builder<'a> {
                     "finding_id": finding.id,
                     "element_id": finding.node,
                     "guideline_ids": finding.guidelines,
-                    "pass": finding.pass,
+                    "pass": review.pass_now(self.case, finding),
                     // A challenge recorded whose counter goal is gone is
                     // open again, as the user sees it (CR7).
                     "status": if finding.is_open_in(self.case.view) {
@@ -1458,13 +1959,8 @@ impl<'a> Builder<'a> {
                     {
                         // A refuted one recorded in the case (CR8) names
                         // its counter goal too, while both are there.
-                        let how = match outcome {
-                            crate::Outcome::Fixed => "fixed",
-                            crate::Outcome::Refuted { .. } => "refuted",
-                            crate::Outcome::Recorded { .. } => "recorded",
-                        };
                         let counter_goal = finding.counter_goal_in(self.case.view);
-                        fields.insert("outcome".to_owned(), json!(how));
+                        fields.insert("outcome".to_owned(), json!(outcome.word()));
                         if let Some(counter_goal) = counter_goal {
                             fields.insert("counter_goal".to_owned(), json!(counter_goal));
                         }
@@ -1616,58 +2112,89 @@ fn in_argument_order(
     found
 }
 
-/// The fewest links down from `from` to each node `EVIDENCE_PATH`'s walk
-/// reaches, by the walk's own steps: a support line that is not defeated,
-/// an away goal on to the goal it cites, and a module or contract
-/// reference on to the goals it stands for.
-fn depths_down<'v>(
-    document: &sacm::model::Document,
-    view: &'v View,
-    from: &'v str,
-) -> BTreeMap<&'v str, usize> {
-    let mut depth: BTreeMap<&'v str, usize> = BTreeMap::from([(from, 0)]);
-    let mut frontier: Vec<&'v str> = vec![from];
-    let mut level = 0;
-    while !frontier.is_empty() {
-        level += 1;
-        let mut following: Vec<&'v str> = Vec::new();
-        for at in frontier {
-            let mut below: Vec<&'v str> = view
-                .edges
+/// Node indices are argument order. Edges point in the traversal direction.
+#[derive(Clone)]
+struct Routes<'a> {
+    index: HashMap<&'a str, usize>,
+    links: Vec<Vec<usize>>,
+}
+
+struct Walk {
+    depth: Vec<usize>,
+    via: Vec<BTreeSet<usize>>,
+    kept: BTreeSet<usize>,
+}
+
+impl Walk {
+    fn ordered(&self) -> Vec<usize> {
+        let mut ids: Vec<_> = self.kept.iter().copied().collect();
+        ids.sort_by_key(|&i| (self.depth[i], i));
+        ids
+    }
+}
+
+impl<'a> Routes<'a> {
+    fn new(view: &'a View) -> Self {
+        Self {
+            index: view
+                .nodes
                 .iter()
-                .filter(|edge| {
-                    edge.kind == EdgeKind::SupportedBy && edge.from == at && !edge.defeated
-                })
-                .map(|edge| edge.to.as_str())
-                .collect();
-            if at != from
-                && let Some(node) = view.nodes.iter().find(|node| node.id == at)
-            {
-                if let Some(away) = &node.away
-                    && node.kind == NodeKind::Goal
-                {
-                    below.push(away.cites.as_str());
-                }
-                if node.kind.is_reference()
-                    && let Some(reference) = &node.reference
-                {
-                    below.extend(af_gsn::view::referenced_goals(
-                        document,
-                        view,
-                        &reference.names,
-                    ));
-                }
+                .enumerate()
+                .map(|(i, node)| (node.id.as_str(), i))
+                .collect(),
+            links: vec![vec![]; view.nodes.len()],
+        }
+    }
+
+    fn link(&mut self, from: &str, to: &str) {
+        if let (Some(&a), Some(&b)) = (self.index.get(from), self.index.get(to))
+            && a != b
+        {
+            self.links[a].push(b);
+        }
+    }
+
+    /// Breadth first for minimum distances, then back from every terminal
+    /// along all incoming links. Shared branches and cycles need no recursion.
+    /// What leads to a `terminal` is kept; nothing is followed past a `last`.
+    fn walk(
+        &self,
+        start: usize,
+        terminal: impl Fn(usize) -> bool,
+        last: impl Fn(usize) -> bool,
+        eligible: impl Fn(usize) -> bool,
+    ) -> Walk {
+        let mut depth = vec![usize::MAX; self.links.len()];
+        let mut via = vec![BTreeSet::new(); self.links.len()];
+        let mut queue = VecDeque::from([start]);
+        let mut ends = vec![];
+        depth[start] = 0;
+        while let Some(i) = queue.pop_front() {
+            if terminal(i) {
+                ends.push(i);
             }
-            for each in below {
-                if !depth.contains_key(each) {
-                    depth.insert(each, level);
-                    following.push(each);
+            if last(i) {
+                continue;
+            }
+            for &j in &self.links[i] {
+                if !eligible(j) {
+                    continue;
+                }
+                via[j].insert(i);
+                if depth[j] == usize::MAX {
+                    depth[j] = depth[i] + 1;
+                    queue.push_back(j);
                 }
             }
         }
-        frontier = following;
+        let mut kept = BTreeSet::new();
+        while let Some(i) = ends.pop() {
+            if kept.insert(i) {
+                ends.extend(via[i].iter().copied());
+            }
+        }
+        Walk { depth, via, kept }
     }
-    depth
 }
 
 /// Whether the view's nodes are in more than one module: a case with
@@ -1715,6 +2242,14 @@ fn text(node: &Node) -> String {
         .clone()
         .or_else(|| node.name.clone())
         .unwrap_or_default()
+}
+
+/// A node's name where [`text`] is not it: beside a statement, and saying
+/// more than its identifier.
+fn own_name(node: &Node) -> Option<&str> {
+    let name = node.name.as_deref()?;
+    node.statement.as_deref()?;
+    (!name.trim().is_empty() && name != node.identifier && name != text(node)).then_some(name)
 }
 
 fn fields<const N: usize>(pairs: [(&str, Value); N]) -> Built {

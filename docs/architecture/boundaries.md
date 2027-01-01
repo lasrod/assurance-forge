@@ -61,6 +61,8 @@ reads each import with them:
   them, `main.tsx` alone hands the list to `startApplication`, and `App.tsx` imports none. A
   new view is a line in `views.ts` and its folder in the rule's `centreViews`.
   What it adds to a menu is an entry in its `view.ts`, not a line of the menu bar.
+  What an agent reads of it beside the case (MF28) is in `agentsRead` there, which
+  the question whether the agent may read then names.
 - **The open document**: in `document/`, `useDocument.ts` holds what is on
   screen and sends each change; `reads.ts` reads what the core derives from the case; and a command
   goes in the group of what it changes, such as `useEvidenceCommands.ts`,

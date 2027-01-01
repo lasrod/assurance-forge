@@ -19,8 +19,10 @@ use sacm::edit::{
 };
 use sacm::model::{AbstractClass, Document, ElementId, ReferenceEnd, SacmElement};
 
+use super::declaration::note_line;
 use super::named::unnamed;
-use super::{AddError, Refusal, remove};
+use super::{AddError, DrawnEnds, HeldLine, Refusal, held_by, remove};
+use crate::across::gaining;
 use crate::view::{ACP_GOAL, ACP_KEY, Code, EdgeKind, NodeKind, View, tagged_value};
 
 /// What removing an ACP deletes, as the diagram draws it.
@@ -35,6 +37,9 @@ pub struct AcpRemoval {
     /// package the editor made for the ACP (A10). `None` for any other
     /// Claim in the line's package.
     pub argument: Option<ConfidenceArgument>,
+    /// The module references that would stand for the confidence goal too
+    /// once the ACP goes and the goal stays (V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// A confidence argument that may be deleted with its ACP: in a package of
@@ -53,6 +58,9 @@ pub struct ConfidenceArgument {
     /// Why it cannot be deleted with the ACP, or `None`. The ACP may still be
     /// removed alone.
     pub refusal: Option<Refusal>,
+    /// With [`Refusal::Entangled`], the line it is refused for, when that is
+    /// what the line holds ([`super::held_by`]).
+    pub held: Option<HeldLine>,
 }
 
 /// W35: what removing the ACP that `relationship` carries for the Claim
@@ -99,7 +107,39 @@ pub fn acp_removal(
     Ok(AcpRemoval {
         description,
         argument,
+        references: released(
+            document,
+            view,
+            &[(relationship.to_owned(), claim.to_owned())],
+        ),
     })
+}
+
+/// The module references of `view` that would stand for a goal more once the
+/// ACPs `going`, each as its relationship and its Claim, go and their Claims
+/// stay: a goal made for an ACP counts among its module's top goals when no
+/// ACP names it (V16, #1827).
+pub(super) fn released(
+    document: &Document,
+    view: &View,
+    going: &[(String, String)],
+) -> Vec<String> {
+    if going.is_empty() {
+        return Vec::new();
+    }
+    let going: HashSet<(&str, &str)> = going
+        .iter()
+        .map(|(relationship, claim)| (relationship.as_str(), claim.as_str()))
+        .collect();
+    let gained: HashSet<&str> = gaining(document, view, &going)
+        .into_values()
+        .flatten()
+        .collect();
+    view.nodes
+        .iter()
+        .filter(|node| gained.contains(node.id.as_str()))
+        .map(|node| node.id.clone())
+        .collect()
 }
 
 /// Removes the ACP that `relationship` carries for the Claim `claim`, as
@@ -123,6 +163,10 @@ pub fn remove_acp(
     let argument = match plan.argument {
         Some(argument) if with_argument => {
             if let Some(refusal) = argument.refusal {
+                // Named as the menu names it: `acp_removal` took the note.
+                if let Some(held) = argument.held {
+                    note_line(held);
+                }
                 return Err(AddError::Refused(refusal));
             }
             match argument.package {
@@ -170,10 +214,8 @@ pub fn remove_acp(
             )?;
             deleted.extend(made.deleted_ids().iter().map(|id| id.as_str().to_owned()));
         }
-        // Exactly what was shown is deleted.
-        let exact = roots.iter().all(|root| deleted.contains(root.as_str()))
-            && deleted.iter().all(|id| expected.contains(id));
-        if exact {
+        // Exactly what was shown is deleted, no less and no more.
+        if deleted == expected {
             Ok(())
         } else {
             Err(Failure::Unexpected)
@@ -236,18 +278,45 @@ fn confidence_argument(
     // What the dialog lists, the lines between them, and what the diagram
     // never shows on its own: the placeholders W20 adds (which a node's
     // removal takes unlisted too) and utility elements. A relationship the
-    // diagram does not draw would go unseen: refused.
-    let lines: HashSet<&str> = view
-        .edges
-        .iter()
-        .map(|edge| edge.relationship.as_str())
-        .collect();
+    // diagram does not draw would go unseen, as would an end none of its
+    // lines goes to: refused.
+    let lines = DrawnEnds::of(view);
     let shown = |element: SacmElement<'_>| {
         drawn.contains(element.id().as_str())
-            || lines.contains(element.id().as_str())
+            || (lines.draws(element.id().as_str()) && lines.whole(element))
             || element.kind().is_a(AbstractClass::UtilityElement)
     };
-    let contents = element.children().all(shown);
+    // Content libSACM keeps without reading it, and an element of another
+    // file, are not children: a deletion would take them unseen, as a
+    // module's removal says too (W59).
+    let unread = held.iter().any(|id| {
+        document
+            .get(id.as_str())
+            .is_some_and(|inner| !inner.proxies().is_empty() || inner.has_preserved_content())
+    });
+    // Nor a `metaClaim` the diagram draws no ACP for.
+    let acps: HashSet<(&str, &str)> = view
+        .acps
+        .iter()
+        .map(|acp| (acp.relationship.as_str(), acp.claim.as_str()))
+        .collect();
+    let named = |element: SacmElement<'_>| {
+        element
+            .meta_claims()
+            .iter()
+            .all(|named| acps.contains(&(element.id().as_str(), named.as_str())))
+    };
+    // Every child is looked at, the first last: a hidden reasoning is named
+    // wherever it is among what else refuses, and of several the first.
+    let children: Vec<SacmElement<'_>> = element.children().collect();
+    let (contents, held_line) = held_by(|| {
+        let mut contents = !unread;
+        for child in children.into_iter().rev() {
+            contents &= shown(child) && named(child);
+        }
+        contents.then_some(()).ok_or(Refusal::Entangled)
+    });
+    let contents = contents.is_ok();
     let incoming = held.iter().all(|id| {
         document.referrers(id.as_str()).iter().all(|referrer| {
             let holder = referrer.holder().id().as_str();
@@ -258,17 +327,20 @@ fn confidence_argument(
         })
     });
     // A line from the confidence argument to a node outside it is drawn
-    // there too; a citation of one only names it.
+    // there too, and what it names in another file, an end of a line or the
+    // artifact a Solution stands for, is not (#1830); a citation of either
+    // only names it.
     let outgoing = held.iter().all(|id| {
         document.get(id.as_str()).is_none_or(|inner| {
             ReferenceEnd::ALL
                 .iter()
                 .filter(|end| **end != ReferenceEnd::CitedElement)
                 .all(|end| {
-                    inner
-                        .references(*end)
-                        .iter()
-                        .all(|named| held.contains(named.as_str()))
+                    inner.hrefs(*end).is_empty()
+                        && inner
+                            .references(*end)
+                            .iter()
+                            .all(|named| held.contains(named.as_str()))
                 })
         })
     });
@@ -282,6 +354,7 @@ fn confidence_argument(
         } else {
             Some(Refusal::Entangled)
         },
+        held: held_line,
     })
 }
 
@@ -317,7 +390,8 @@ fn local_goal(
         return None;
     }
     let ours = (relationship.to_owned(), claim.to_owned());
-    Some(match remove::removal(document, view, claim) {
+    let (removal, held) = held_by(|| remove::removal(document, view, claim));
+    Some(match removal {
         Ok(removal) => {
             let alone = removal.acps == [ours]
                 && removal.publications.is_empty()
@@ -327,12 +401,14 @@ fn local_goal(
                 package: None,
                 nodes: removal.nodes,
                 refusal: (!alone).then_some(Refusal::Entangled),
+                held: None,
             }
         }
         Err(refusal) => ConfidenceArgument {
             package: None,
             nodes: vec![claim.to_owned()],
             refusal: Some(refusal),
+            held,
         },
     })
 }

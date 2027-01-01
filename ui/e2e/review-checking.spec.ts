@@ -10,6 +10,7 @@
 // notation, and show only while a request is open. The scripted agent's
 // calls go to the core itself, in its worker (`?agents=fake`), as af-mcp's do.
 
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -186,6 +187,23 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   await expect.poll(() => halves(page, 'Sn1', 2.5)).toEqual({ left: false, right: false });
 });
 
+test('a 57-node request shows pickup before the case is read, and a separate session can report reading', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await page.goto('/?lang=en&agents=fake');
+  const sample = readFileSync('../testdata/sacm/prechecks.sacm.xmi', 'utf8');
+  const claims = Array.from({ length: 45 }, (_, i) => `<argumentElement xmi:type="sacm:Claim" xmi:id="G${i + 10}"><name content="G${i + 10}" /></argumentElement>`).join('');
+  const buffer = Buffer.from(sample.replace('</argumentPackage>', claims + '</argumentPackage>'));
+  await page.getByTestId('open-file').setInputFiles({ name: 'large.sacm.xmi', mimeType: 'application/xml', buffer });
+  await askWholeCase(page);
+  expect((await call(page, 'lead', 'review_request')).code).toBeNull();
+  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: started · 0 of 57 checked');
+  await expect(reviewStatus(page)).toHaveAttribute('title', /Last call at/);
+  await packetOf(page, 'pass', 'G3');
+  await expect(reviewStatus(page)).toContainText('Checking G3');
+  expect((await call(page, 'pass', 'review_request', { request: 'R1', reading: 'Sn1' })).code).toBeNull();
+  await expect(reviewStatus(page)).toHaveAccessibleName('Review R1: Agent reports reading file for Sn1 · 0 of 57 checked');
+});
+
 test('quiet is measured from what agents did on the request, not from any call', async ({ page }) => {
   await page.clock.install();
   await opened(page);
@@ -207,6 +225,10 @@ test('quiet is measured from what agents did on the request, not from any call',
 test('in Japanese, the strip says the node being checked and the legend names the three marks', async ({ page }) => {
   await opened(page, 'ja');
   await askWholeCase(page);
+  expect((await call(page, 'lead', 'review_request')).code).toBeNull();
+  await expect(reviewStatus(page)).toContainText('開始');
+  expect((await call(page, 'pass-1', 'review_request', { request: 'R1', reading: 'Sn1' })).code).toBeNull();
+  await expect(reviewStatus(page)).toContainText('エージェントの報告：Sn1 のファイルを確認中');
   await packetOf(page, 'pass-1', 'G5');
   await expect(strip(page).getByTestId('review-request-checking')).toHaveText('G5 を確認中');
   await expect(strip(page).getByTestId('review-request-legend')).toHaveText(/未確認.*確認中.*確認済み/);

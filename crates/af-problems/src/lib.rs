@@ -129,11 +129,13 @@ pub fn gsn_metamodel_problems(
     view: &View,
 ) -> Vec<Problem> {
     let mut list = found(read, document, view);
-    let drawn_foreign: Vec<&str> =
+    let drawn: std::collections::HashSet<&str> =
+        view.nodes.iter().map(|node| node.id.as_str()).collect();
+    let drawn_foreign: std::collections::HashSet<&str> =
         af_gsn::metamodel::kept(document, af_terms::text::DEFAULT_LANGUAGE)
             .into_iter()
             .map(|kept| kept.id)
-            .filter(|id| view.nodes.iter().any(|node| node.id == *id))
+            .filter(|id| drawn.contains(id))
             .collect();
     for problem in &mut list {
         if problem.severity != Severity::Info
@@ -152,7 +154,7 @@ fn format_note(
     problem: &Problem,
     document: &Document,
     view: &View,
-    drawn_foreign: &[&str],
+    drawn_foreign: &std::collections::HashSet<&str>,
 ) -> bool {
     let element = || {
         problem
@@ -194,7 +196,7 @@ fn format_note(
             let id = line.id().as_str();
             af_gsn::metamodel::is_gsn_line(line)
                 && matches!(text("end"), Some("source" | "target"))
-                && drawn_foreign.contains(&target)
+                && drawn_foreign.contains(target)
                 && view.edges.iter().any(|edge| {
                     edge.relationship == id
                         && !edge.to_relationship
@@ -237,25 +239,22 @@ fn found(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> 
     // Each pattern package of a case is checked on its own (TP8, TP13,
     // TP14): its identifiers apart from the case's, its pattern notation in
     // place.
-    let copies: Vec<Problem> = af_terms::scope::pattern_packages(document)
-        .iter()
-        .filter_map(|package| {
-            af_gsn::view::pattern_view(
-                document,
-                package.id().as_str(),
-                af_terms::text::DEFAULT_LANGUAGE,
-            )
-        })
-        .flat_map(|shown| {
-            wellformed::check_pattern(document, &shown)
-                .into_iter()
-                .map(|finding| gsn(document, &shown, finding))
-                .collect::<Vec<_>>()
-        })
-        .collect();
+    let shared = wellformed::Shared::of(document);
+    let copies: Vec<Problem> =
+        af_gsn::view::pattern_views(document, af_terms::text::DEFAULT_LANGUAGE)
+            .into_iter()
+            .flat_map(|shown| {
+                let lookup = wellformed::Lookup::new(document, &shown);
+                wellformed::check_pattern(document, &shown, &shared)
+                    .into_iter()
+                    .map(|finding| gsn(document, &lookup, finding))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+    let lookup = wellformed::Lookup::new(document, view);
     wellformed::check(document, view)
         .into_iter()
-        .map(|finding| gsn(document, view, finding))
+        .map(|finding| gsn(document, &lookup, finding))
         .chain(copies)
         .chain(
             af_gsn::parameters::check(document, view)
@@ -285,16 +284,22 @@ fn found(read: &[Diagnostic], document: &Document, view: &View) -> Vec<Problem> 
 /// argument `differs`, which of its texts differ, by
 /// [`wellformed::OwnText::as_str`], separated by spaces; for an away element
 /// its module does not publish (AF-GSN-016), `module`, that module's
-/// identifier (MX5); for a goal cited at the top of a contract that is
+/// identifier (MX5), and for one of a linked file `file`, that file's name as
+/// the case cites it, since a module of this case may have the same
+/// identifier (SF4); for a goal cited at the top of a contract that is
 /// supported in its own module (AF-GSN-026), `contract`, the contract
 /// module's identifier (R28); for a defeated line no challenge targets
 /// (AF-GSN-034), `line`.
-fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Problem {
+fn gsn(
+    document: &Document,
+    lookup: &wellformed::Lookup<'_>,
+    finding: wellformed::Finding,
+) -> Problem {
     let arguments = if finding.rule == wellformed::Rule::AwayTextDiffers {
         let differs: Vec<&str> = finding
             .nodes
             .first()
-            .and_then(|id| view.nodes.iter().find(|node| node.id == *id))
+            .and_then(|id| lookup.node(id))
             .map(|node| wellformed::differing_texts(document, node))
             .unwrap_or_default()
             .into_iter()
@@ -302,12 +307,23 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
             .collect();
         vec![("differs".to_owned(), Value::Text(differs.join(" ")))]
     } else if finding.rule == wellformed::Rule::AwayNotPublished {
-        wellformed::unpublished_module(document, view, &finding)
-            .map(|module| vec![("module".to_owned(), Value::Text(module))])
+        lookup
+            .unpublished_module(&finding)
+            .map(|module| {
+                let file = finding
+                    .nodes
+                    .first()
+                    .and_then(|id| lookup.node(id))
+                    .and_then(|node| node.away.as_ref()?.file.clone());
+                std::iter::once(("module".to_owned(), Value::Text(module)))
+                    .chain(file.map(|file| ("file".to_owned(), Value::Text(file))))
+                    .collect()
+            })
             .unwrap_or_default()
     } else if finding.rule == wellformed::Rule::ContractTopSupported {
-        wellformed::contract_of_finding(view, &finding)
-            .and_then(|contract| af_gsn::view::module_identifier(document, &contract))
+        lookup
+            .contract_of_finding(&finding)
+            .and_then(|contract| lookup.module_identifier(&contract))
             .map(|contract| vec![("contract".to_owned(), Value::Text(contract))])
             .unwrap_or_default()
     } else if finding.rule == wellformed::Rule::DefeatUnchallenged && finding.relationship.is_some()
@@ -325,7 +341,7 @@ fn gsn(document: &Document, view: &View, finding: wellformed::Finding) -> Proble
             wellformed::Severity::Info => Severity::Info,
         },
         code: finding.rule.code().to_owned(),
-        requirement: Some(finding.requirement(view).to_owned()),
+        requirement: Some(lookup.requirement(&finding).to_owned()),
         template: None,
         arguments,
         elements: finding.nodes,

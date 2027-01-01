@@ -5,7 +5,7 @@ use crate::layout::balls::{BALL_RUN, BallPlaces};
 use crate::layout::labels::{acp_label_reach, acp_slot};
 use crate::layout::lines::{along, straight_end};
 use crate::layout::measures::ARROW_LENGTH;
-use crate::layout::near::{Around, Nearby, SquareLines, Taken};
+use crate::layout::near::{Around, Near, Nearby, SquareLines, Taken};
 use crate::layout::size::role_style;
 use crate::layout::tree::Link;
 use crate::model::{
@@ -379,27 +379,66 @@ const CROSS_STEPS: usize = 16;
 /// every node, ACP's square and label, ball and its label, cross placed
 /// before it and another relationship's line. Kept off the node the line
 /// leaves and off the arrowhead and ball at its end. Where no place is
-/// clear, at the middle.
+/// clear, at the middle; and there too once `work` is spent.
 pub(crate) fn place_crosses(
     view: &View,
     links: &[Link],
     nodes: &[DiagramNode],
     edges: &mut [DiagramEdge],
+    around: &OnceCell<Around>,
+    work: &Work<'_>,
 ) {
     if !view.edges.iter().any(|edge| edge.defeated) {
         return;
     }
-    let lines: Vec<Vec<Point>> = edges.iter().map(crate::check::line).collect();
+    // Everything by where it is: a case may have as many crosses as lines.
+    let around = around.get_or_init(|| Around::new(nodes, edges));
+    let mut marks = Marks::default();
+    for edge in &*edges {
+        for acp in &edge.acps {
+            marks.placed(acp.square);
+            marks.placed(acp.label.rough_box());
+        }
+        if let Some(ball) = &edge.multiplicity {
+            marks.placed(Rect {
+                x: ball.centre.x - ball.radius,
+                y: ball.centre.y - ball.radius,
+                width: 2.0 * ball.radius,
+                height: 2.0 * ball.radius,
+            });
+            if let Some(label) = &ball.label {
+                marks.placed(label.rough_box());
+            }
+        }
+        if let Some(cross) = edge.cross {
+            marks.placed(cross.bounds());
+        }
+    }
     let mut seen: HashSet<&str> = HashSet::new();
     for (index, link) in links.iter().enumerate() {
         let edge = &view.edges[link.edge];
         if !edge.defeated || !seen.insert(edge.relationship.as_str()) {
             continue;
         }
-        let cross = cross_place(nodes, edges, &lines, index);
+        let cross = cross_place(nodes, edges, around, &marks, work, index);
+        marks.placed(cross.bounds());
         let edge = &mut edges[index];
         edge.bounds = edge.bounds.union(&cross.bounds());
         edge.cross = Some(cross);
+    }
+}
+
+/// The boxes of the marks placed, by where they are.
+#[derive(Default)]
+struct Marks {
+    near: Near,
+    boxes: Vec<Rect>,
+}
+
+impl Marks {
+    fn placed(&mut self, mark: Rect) {
+        self.near.push(crate::route::corners(mark));
+        self.boxes.push(mark);
     }
 }
 
@@ -407,7 +446,9 @@ pub(crate) fn place_crosses(
 fn cross_place(
     nodes: &[DiagramNode],
     edges: &[DiagramEdge],
-    lines: &[Vec<Point>],
+    around: &Around,
+    marks: &Marks,
+    work: &Work<'_>,
     own: usize,
 ) -> Cross {
     let points = &edges[own].points;
@@ -418,45 +459,28 @@ fn cross_place(
     let back = length / 2.0 - CROSS_ARM - ACP_GAP;
     let on = length / 2.0 - BALL_RUN - CROSS_ARM;
     let relationship = &edges[own].relationship;
-    let clear =
-        |cross: &Cross| {
-            let drawn = cross.bounds();
-            let area = Rect {
-                x: drawn.x - CROSS_CLEAR,
-                y: drawn.y - CROSS_CLEAR,
-                width: drawn.width + 2.0 * CROSS_CLEAR,
-                height: drawn.height + 2.0 * CROSS_CLEAR,
-            };
-            !nodes.iter().any(|node| node.covered_by(&area))
-                && !edges.iter().any(|edge| {
-                    edge.acps.iter().any(|acp| {
-                        area.overlaps(&acp.square) || area.overlaps(&acp.label.rough_box())
-                    }) || edge.multiplicity.as_ref().is_some_and(|ball| {
-                        area.overlaps(&Rect {
-                            x: ball.centre.x - ball.radius,
-                            y: ball.centre.y - ball.radius,
-                            width: 2.0 * ball.radius,
-                            height: 2.0 * ball.radius,
-                        }) || ball
-                            .label
-                            .as_ref()
-                            .is_some_and(|label| area.overlaps(&label.rough_box()))
-                    }) || edge
-                        .cross
-                        .is_some_and(|other| area.overlaps(&other.bounds()))
-                })
-                && !edges.iter().zip(lines).any(|(edge, line)| {
-                    edge.relationship != *relationship
-                        && edge.bounds.overlaps(&area)
-                        && crate::check::crosses(line, &area)
-                })
+    let clear = |cross: &Cross| {
+        let drawn = cross.bounds();
+        let area = Rect {
+            x: drawn.x - CROSS_CLEAR,
+            y: drawn.y - CROSS_CLEAR,
+            width: drawn.width + 2.0 * CROSS_CLEAR,
+            height: drawn.height + 2.0 * CROSS_CLEAR,
         };
+        !around.nodes.any(&area, |at| nodes[at].covered_by(&area))
+            && !marks.near.any(&area, |at| area.overlaps(&marks.boxes[at]))
+            && !around.runs.any(&area, |at| {
+                edges[at].relationship != *relationship
+                    && crate::check::crosses(&around.lines[at], &area)
+            })
+    };
     std::iter::once(0.0)
         .chain((1..=CROSS_STEPS).flat_map(|step| {
             let by = step as f32 * CROSS_ARM;
             [by, -by]
         }))
         .filter(|at| *at <= on && *at >= -back)
+        .take_while(|_| work.spend(1 + around.read() + marks.near.read()))
         .map(|at| cross_at(points, at))
         .find(clear)
         .unwrap_or_else(|| cross_at(points, 0.0))

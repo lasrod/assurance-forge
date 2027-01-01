@@ -233,18 +233,21 @@ pub fn contract_module() -> Document {
         kind: ElementKind::Goal,
         cites: g1,
         as_context: false,
+        module: None,
     });
     maker.run(Command::AddAway {
         parent: top.clone(),
         kind: ElementKind::Goal,
         cites: bg1,
         as_context: false,
+        module: None,
     });
     maker.run(Command::AddAway {
         parent: top,
         kind: ElementKind::Context,
         cites: bc1,
         as_context: false,
+        module: None,
     });
     maker.saved()
 }

@@ -20,6 +20,30 @@ verdict, the third ([below](#the-score-and-the-verdict)), the judging, the
 fourth ([below](#the-judging)), and the cheaper deciding run the maintainer
 decided on 19 December 2026 ([below](#the-deciding-run)).
 
+## SCCG contract 5 comparison (#1788)
+
+Open [North Quay platform 2](https://github.com/lasrod/assurance-forge/blob/main/testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi)
+in Assurance Forge to read the whole argument. After an independent review,
+use the [walkthrough and defect guide](platform-gates.md) to compare findings.
+This is a qualitative comparison. The ten frozen, scored cases stay unchanged.
+
+Run from the candidate branch. Both builds read the same case from this
+checkout, even though the baseline predates the case. Choose a fresh output
+folder outside any project for each experiment.
+
+```bash
+node scripts/eval/review-eval.mjs all ../review-1788-live \
+  --baseline "$(git rev-parse 347e33e3)" --candidate "$(git rev-parse HEAD)" \
+  --expect-sccg 0.12.2,0.15.0 --model claude-sonnet-5-5 \
+  --cases testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi --runs 5 --concurrency 2 --seed 1788
+```
+
+For a rehearsal use `--dry-run --runs 1` in place of `--runs 5` and a
+different output folder. Check both plans for evidence, justification and
+challenge reviews and for CL.3, EV.1, EV.4, EV.7, EV.8, RD.3, SU.6 and SU.11.
+Compare the findings and blocked judgments for these guidelines before
+deciding on the upgrade. A rehearsal checks the plumbing only.
+
 ## Running it
 
 ```bash
@@ -45,7 +69,8 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
 - **`--dry-run`** runs every stage without a model. A scripted MCP client
   stands in for each session: it opens the case, reads the packet, files one
   scripted finding under the pass's first guideline in about half the
-  passes (the same ones for one seed, differing between runs) and marks the
+  passes (the same ones for one seed, differing between runs). With
+  `assess` it records `no_finding` for the remaining guidelines. It marks the
   others as having found nothing, and saves. `judge-findings.mjs --dry-run`
   then stands a scripted judge in for each session, so the judging, the
   score and stage 2 run too. A dry run's judging is refused for a real run,
@@ -93,6 +118,9 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     finished pass is kept as recorded, and an unfinished one is set aside.
     A unit the harness fails part way through keeps the passes it
     finished, and the others are recorded as `error`.
+  - From SCCG 0.14.0 (contract 5), every completed pass of a node in
+    one review must record the same packet digest. The runner checks this
+    as it goes and when it reads saved results.
   - A pass's session is run again when it did not start, was stopped
     before its first event (both `not-started`), or ended in an error of
     claude's own (`no-result`, `error`: the plan's limit, the network).
@@ -109,12 +137,27 @@ node scripts/eval/review-eval.mjs report <out> --baseline <sha> --candidate <sha
     never read as having found nothing (#1428).
   - A build whose pass reviewer has `assess` (#1397, L6c) records each
     guideline it could not judge: the pass is `completed` when each is
-    assessed, and its `cannotJudge` lists those that could not be. Its
-    answer is not read for them. What follows is for a build before that.
+    assessed, and its `cannotJudge` lists those that could not be. An open
+    finding covers only the guidelines it cites, in the passes that name
+    them in this build. A nothing-found mark covers the rest of its pass.
+    A judge can start while units are missing. A damaged record or one
+    belonging to another unit stops judging until the run stage repairs
+    it. Even in the right folder, the record must name the pinned commit,
+    SCCG version, dry or live run and SACM element. An interrupted record
+    can still lack passes. A repeated or unplanned pass is damage.
+    A pass recorded before #1872 as completed with a guideline open is
+    checked again by the run stage, with no new session while its
+    transcript and saved review are there. Until then it is neither scored
+    nor reused as a baseline, and the report is not comparable.
+    The reviewer’s final answer does not supply assessments. The reader rejects repeated assessments
+    of a guideline on one node, even across passes. Each `cannot_judge`
+    needs a package and, for the SCCG release it was filed under, a state
+    before 0.14.0 or a reason from 0.14.0 onwards.
+    What follows is for a build before `assess`.
   - A pass left that way whose reviewer's final answer gives a guideline
     of the pass as its id followed by the code, on a line that names a
-    package the pass's packet sent partial, or required and not
-    implemented
+    package the pass's packet sent partial, or required and either
+    withheld or not implemented
     (`CL.5: cannot_judge, DIRECT_CONTEXT partial`, or a table row; the
     code anywhere else is not read, and the packet is read again to check
     the package) is recorded `cannot-judge`: a result, not a slip. Under SCCG 0.12 the pass reviewer leaves a pass
@@ -511,15 +554,57 @@ are read; the scorer reads them through it.
   another prompt, system prompt or model, one off the plan, one that gave
   no judgement, or one whose answer is not in the form asked.
 
+**Estimating the clean nodes first (#1614).** For each output folder,
+count the findings on nodes its pinned keys explicitly mark clean:
+
+```bash
+node scripts/eval/judge-findings.mjs <out> --model claude-opus-5-5 --clean-only --estimate
+```
+
+This starts no judging sessions. Use the same model and mode already
+pinned for that folder. Add `--cases name,...` to narrow the sample.
+A finding without a shortlisted defect can also be on an unclassified
+node, so counting all such findings would overstate this sample.
+
+At the [measured per-finding rate](#the-estimate) of 0.052 USD, 38
+findings would cost about 2 USD notional, and two runs of 45 each about
+4.70 USD together, before deducting previous judgements. Check the
+remaining session counts and ask for approval before dropping
+`--estimate`. A later full run without `--clean-only` reuses compatible
+judgements. The sample alone cannot give a complete score.
+
+**Reading just the clean sample.** After judging all clean findings of
+a one-stage run, repeat the original `report` command with `clean-report`
+in place of `report`. Keep the original arguments, including the review
+model. This starts no model sessions. It checks every planned review
+record and the pins, then requires both judges on every clean finding
+and the third wherever they split. Judging just selected cases of a
+larger run can leave the sample incomplete.
+
+Open `judging/clean-only/spot-check.html` first to check the rulings
+blind. Its index is beside it. With no findings there is no spot check.
+The separate `summary.json` in that folder gives the counts and the
+share refuted among findings with a ruling for each side. No rulings
+means an unknown share (`null`). The 90% interval printed with the
+difference is for **refuted findings per clean node**, candidate minus
+baseline, using M3's paired bootstrap. It includes clean nodes with no
+findings. It does not measure uncertainty in either share.
+
+This sample gives no verdict. It leaves the full report, score and spot
+check alone. Use the ordinary `report` after completing the judging.
+
 **The spot check.** The report writes `judging/spot-check.html`, a page
 for the maintainer with 12 rulings: up to 4 the third judge broke a tie on,
 settled or unresolved, drawn at random; for each defect the new version
 stopped finding, a finding of the old one that the judges say states it;
 up to 3 rulings a judge was unsure of; then rulings drawn at random from
-each side in turn, with the manifest's seed. Each item shows the node's
+each side in turn, with the manifest's seed. They are shown in a shuffled
+order, which tells no side. Each item shows the node's
 neighbourhood in the case as a tree, the finding, the defects the judges
 were asked about and each judge's answer and reason. The page names no
-side; `spot-check.json` does. If the maintainer overturns more than 2 of
+side, and gives a finding of a defect no longer found and one drawn at
+random the same reason, as the first is always the old version's;
+`spot-check.json` tells both. If the maintainer overturns more than 2 of
 them, the judged measures are marked unreliable.
 
 **The verdict section of `report.md`:**

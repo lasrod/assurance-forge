@@ -8,6 +8,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArgumentNavigator } from './ArgumentNavigator';
+import { nest } from './outline';
 import type { TreeNode } from '../design';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -67,6 +68,13 @@ afterEach(() => {
 });
 
 describe('the Argument Navigator', () => {
+  it('shows a chain of 20,000 goals under each other, which left the page blank (#1681)', () => {
+    const rows = Array.from({ length: 20_000 }, (_, at) => ({ id: `G${at + 1}`, level: at + 1 }));
+    const { nodes, branches } = nest(rows, (each) => ({ label: each.id }));
+    show('G1', new Set(branches), nodes);
+    expect(row('G1')).not.toBeNull();
+  });
+
   it('brings the selected row into view when first shown with a selection, no further than it must be', () => {
     show('G3', ALL);
     expect(scrolled).toEqual([{ value: 'G3', options: { block: 'nearest' } }]);

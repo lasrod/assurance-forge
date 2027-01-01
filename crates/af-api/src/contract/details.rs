@@ -3,7 +3,7 @@
 use crate::contract::choices::RemovalCiter;
 use crate::contract::diagram::{EdgeKind, MultiplicityKind};
 use crate::contract::languages::LangText;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 #[cfg(feature = "typescript")]
 use ts_rs::TS;
 
@@ -220,6 +220,9 @@ pub struct PublicModule {
     /// The identifier of each module that shares everything again when the
     /// node is no longer public here, as `publicWidening`.
     pub widening: Vec<String>,
+    /// The away elements that cite what is not public once the node is no
+    /// longer public here, and did not before (AF-GSN-016).
+    pub unpublished: Vec<RemovalCiter>,
     /// The identifiers of the goal's context promoted, or no longer
     /// promoted, with it.
     pub with: Vec<String>,
@@ -256,6 +259,9 @@ pub struct PublicNarrowing {
     /// The away elements in other modules that then cite what it does not
     /// publish, in the order the diagram draws them.
     pub affected: Vec<RemovalCiter>,
+    /// The module references whose goals this changes (V16), to it, to a
+    /// module in it or to one around it, in the order the diagram draws them.
+    pub references: Vec<RemovalCiter>,
 }
 
 /// What an away element repeats (R19, MX4, MX5).
@@ -295,6 +301,9 @@ pub struct ElementReference {
     /// contract module the view draws; false for a binding R15 keeps out
     /// (`AF-VIEW-022`).
     pub opens: bool,
+    /// The SACM ids of the goals it stands for (V16), in the diagram's
+    /// order: those the module's interface publishes, else its top goals.
+    pub goals: Vec<String>,
 }
 
 /// A node's SCCG element role, such as `claim`, and the id of the one
@@ -478,6 +487,24 @@ pub enum LineHolding {
     /// It holds a description, written for its conclusion: moved whole to
     /// another, it would be carried there unseen.
     Described,
+    /// It names a reasoning the diagram does not show at it, which would go
+    /// with it unseen: `HeldLine.hidden`.
+    Reasoning,
+}
+
+/// An element a line refers to that the diagram does not show there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub struct HiddenElement {
+    /// Its SACM id.
+    pub id: String,
+    /// What the diagram shows for it where it draws it: its identifier, or
+    /// its SACM id. For one it draws nowhere, its identifier; with none, its
+    /// name, and with neither, its SACM id.
+    pub identifier: String,
+    /// What it is; null for what is no GSN element.
+    pub kind: Option<NodeKind>,
 }
 
 /// The line a change is refused for (`AF-EDIT-015`), and what it holds
@@ -491,11 +518,15 @@ pub struct HeldLine {
     pub relationship: String,
     pub holding: LineHolding,
     /// The identifier of the node its lines leave: its Strategy, or the
-    /// node it supports or is context of.
+    /// node it supports or is context of. For a challenge refused for its
+    /// reasoning, the counter goal or counter evidence.
     pub from: String,
     /// The identifiers of the nodes its lines go to, its premises or
-    /// context, in its order.
+    /// context, in its order; for such a challenge, what it challenges: a
+    /// node, or a line by its ends, as `(G1 – G2)`.
     pub to: Vec<String>,
+    /// With `reasoning`, the element it names; null otherwise.
+    pub hidden: Option<HiddenElement>,
 }
 
 /// One end of a relationship.
@@ -524,7 +555,7 @@ pub struct ViewCode {
     pub end: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
 pub enum NodeKind {

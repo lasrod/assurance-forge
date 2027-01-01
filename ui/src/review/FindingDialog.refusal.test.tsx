@@ -4,8 +4,8 @@
 // text at the Problem field, as its error and description, the field marked
 // invalid; any other below the form, the field not marked invalid by it.
 // The browser check of the first, against the core, is in
-// e2e/finding-refusal.spec.ts; the core refuses nothing else that the
-// dialog lets a person send, so the second is checked here alone.
+// e2e/finding-refusal.spec.ts, and of a finding changed since its edit
+// began in e2e/amended-finding.spec.ts (#1800).
 
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';

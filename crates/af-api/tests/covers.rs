@@ -97,7 +97,7 @@ fn all_proposed(commands: Vec<serde_json::Value>, state: String) -> Request {
             .into_iter()
             .map(|command| ProposedCommand(command.as_object().cloned().unwrap_or_default()))
             .collect(),
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,

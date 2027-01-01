@@ -1,4 +1,4 @@
-//! The built-in catalogue (SG1, SG2): SCCG 0.12.2, read and checked; each
+//! The built-in catalogue (SG1, SG2): SCCG 0.17.0, read and checked; each
 //! check refusing an altered copy; and the role and profile of each kind of
 //! node (SG3).
 
@@ -23,12 +23,12 @@ fn sg1_the_built_in_catalogue_is_the_pinned_release() {
             catalogue.sccg_version.as_str(),
             catalogue.schema_version.as_str()
         ),
-        ("0.12.2", "4.0.0")
+        ("0.17.0", "6.0.0")
     );
     assert_eq!(catalogue.guidelines.len(), 46);
     assert_eq!(catalogue.categories.len(), 6);
     assert_eq!(catalogue.review_profiles.len(), 7);
-    assert_eq!(catalogue.prechecks.len(), 6);
+    assert_eq!(catalogue.prechecks.len(), 8);
     let retired: Vec<&str> = catalogue
         .retired_guidelines
         .iter()
@@ -95,15 +95,56 @@ fn sg2_each_check_refuses_what_it_is_for() {
     assert!(read(BUILT_IN).is_ok());
     // Another contract major, or a version that is not x.y.z.
     assert_eq!(
-        read(&altered(|value| value["schema_version"] = json!("5.0.0"))),
-        Err(CatalogueError::Contract("5.0.0".to_owned()))
+        read(&altered(|value| value["schema_version"] = json!("4.0.0"))),
+        Err(CatalogueError::Contract("4.0.0".to_owned()))
     );
     assert_eq!(
-        read(&altered(|value| value["schema_version"] = json!("3.1.0"))),
-        Err(CatalogueError::Contract("3.1.0".to_owned()))
+        read(&altered(|value| value["schema_version"] = json!("5.1.0"))),
+        Err(CatalogueError::Contract("5.1.0".to_owned()))
     );
-    // A later minor or patch of major 4 is read.
-    assert!(read(&altered(|value| value["schema_version"] = json!("4.2.7"))).is_ok());
+    // A later minor or patch of major 6 is read.
+    assert!(read(&altered(|value| value["schema_version"] = json!("6.2.7"))).is_ok());
+    for malformed in ["6", "6.0", "6.x.y", "6.0.0-rc1", "6.0.0.1"] {
+        assert_eq!(
+            read(&altered(|value| value["schema_version"] = json!(malformed))),
+            Err(CatalogueError::Contract(malformed.to_owned()))
+        );
+    }
+    // A type a packet names is missing, given a role, or there twice; a role
+    // has no GSN type.
+    let types = |change: fn(&mut Vec<Value>)| {
+        read(&altered(|value| {
+            change(value["element_types"].as_array_mut().expect("setup"));
+        }))
+    };
+    let unknown = Err(CatalogueError::ElementType("Unknown".to_owned()));
+    assert_eq!(
+        types(|all| all.retain(|each| each["element"] != "Unknown")),
+        unknown
+    );
+    assert_eq!(
+        types(|all| {
+            for each in all.iter_mut().filter(|each| each["element"] == "Unknown") {
+                each["element_role"] = json!("claim");
+            }
+        }),
+        unknown
+    );
+    assert_eq!(
+        types(|all| {
+            for each in all.iter_mut().filter(|each| each["element"] == "GSN Goal") {
+                each["element_role"] = Value::Null;
+            }
+        }),
+        Err(CatalogueError::ElementType("claim".to_owned()))
+    );
+    assert_eq!(
+        types(|all| all.push(all[0].clone())),
+        Err(CatalogueError::Duplicate {
+            kind: "element type",
+            id: "GSN Goal".to_owned()
+        })
+    );
     assert!(matches!(
         read(&altered(|value| value["schema_version"] = json!("3"))),
         Err(CatalogueError::Contract(_))
@@ -342,7 +383,7 @@ fn sg2_the_c_plus_plus_loaders_other_refusals() {
     ));
     assert!(matches!(
         read(&altered(
-            |value| value["schema_version"] = json!("4.0.0-rc1")
+            |value| value["schema_version"] = json!("5.0.0-rc1")
         )),
         Err(CatalogueError::Contract(_))
     ));
@@ -545,12 +586,12 @@ fn pk2_the_packages_are_read_whole_and_checked() {
 }
 
 #[test]
-fn g1_contract_4_keys_are_read() {
+fn g1_contract_5_keys_are_read() {
     let catalogue = catalogue();
     assert!(
         catalogue
             .when_partial
-            .contains("pre-checks run on the whole case")
+            .contains("Pre-checks still run on the whole case")
     );
     assert!(catalogue.value_types.contains("positive integer"));
     let parent = catalogue
@@ -593,7 +634,7 @@ fn g1_contract_4_keys_are_read() {
 }
 
 #[test]
-fn g1_contract_4_checks_refuse_what_they_are_for() {
+fn g1_contract_5_checks_refuse_what_they_are_for() {
     // A `max_items` for a field that is not a list, or not the package's.
     assert_eq!(
         read(&altered(|value| {

@@ -8,12 +8,14 @@
 // would run as a formula is written as text (OWASP, CSV injection).
 
 import type { ReviewFinding } from '../core/Core';
+import { storedDate } from '../shared/storedDate';
 import { codeList } from '../shared/codeList';
+import { markdownText } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
 import { agentName } from '../agents/agentNames';
 import { findingSummary } from '../shared/findingSummary';
 import { findingOpen } from './challenges';
-import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
+import { confirmedNoLonger, confirmedTag, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -54,16 +56,26 @@ interface Row {
   outcome: string;
   note: string;
   filedBy: string;
-  filedAt: number;
+  filedAt: string;
   earlier: { when: string; problem: string; repair: string | null; guidelines: string[] | null }[];
 }
 
-function row(finding: ReviewFinding, input: FindingsInput): Row {
+/** Why a finding confirmed as no longer applying was said not to apply: the agent's or reviewer's words, named as theirs. */
+function confirmedNote(said: NonNullable<ReviewFinding['noLongerApplies']>, { t, time }: FindingsInput): string {
+  const values = { reviewer: said.by ?? '', client: agentName(said.client ?? '', t), time: storedDate(said.at) ? time(said.at) : t('dateUnavailable') };
+  const who = said.client
+    ? t(said.by ? 'mdNoLongerAppliesByAgentFor' : 'mdNoLongerAppliesByAgent', values)
+    : t(said.by ? 'mdNoLongerAppliesBy' : 'mdNoLongerAppliesAnonymous', values);
+  return `${who}: ${said.reason}${said.standing === 'current' ? '' : ` (${t(said.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`}`;
+}
+
+function row(finding: ReviewFinding, input: FindingsInput, format: 'md' | 'csv'): Row {
+  const date = storedDate(finding.filedAt);
   const { t } = input;
   const gone = finding.state.state === 'orphaned';
-  const statement = gone
-    ? (finding.filedAgainst.statement[0]?.text ?? '')
-    : (input.nodeText(finding.node.id) ?? finding.filedAgainst.statement[0]?.text ?? '');
+  // Of an element gone, or with no statement now, what it said when filed, said to be so.
+  const filed = finding.filedAgainst.statement[0]?.text;
+  const statement = (gone ? null : input.nodeText(finding.node.id)) ?? (filed ? t('findingsStatementFiled', { statement: filed }) : '');
   const status = finding.status;
   let outcome: string;
   if (finding.recordedGone) outcome = t('challengeOpenAgainTag');
@@ -79,15 +91,18 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
       counterGoal !== null && counteredBy !== null
         ? t('findingsRefutedRecorded', { counterGoal, counteredBy })
         : t('findingsRefutedRecordedGone');
-  } else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
+  } else if (status.status === 'resolved' && status.outcome === 'noLongerApplies') outcome = confirmedTag(finding, t);
+  else if (status.status === 'resolved' && status.outcome) outcome = t(status.outcome === 'fixed' ? 'challengeFixedTag' : 'challengeRefutedTag');
   else outcome = t('mdResolved');
   // Tagged as the Review tab's list tags it (findingTag).
   const tags = [
+    // A challenge confirmed so is fixed, on the agent's word (#1929).
+    confirmedNoLonger(finding) && finding.doubt ? confirmedTag(finding, t) : null,
     gone ? t('reviewOrphanedTag') : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
-    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    staleTagged(finding) ? t('reviewStaleFiledTag') : null,
     stillAppliesShown(finding) ? t('reviewStillAppliesTag') : null,
-    noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
+    noLongerAppliesShown(finding) ? t(noteOutOfDate(finding) ? 'reviewNoteOutOfDateTag' : 'reviewNoLongerAppliesTag') : null,
   ].filter((tag): tag is string => tag !== null);
   outcome = [outcome, ...tags].join(t('listSeparator'));
   const client = finding.client === null ? null : agentName(finding.client, t);
@@ -102,22 +117,18 @@ function row(finding: ReviewFinding, input: FindingsInput): Row {
     problem: finding.problem,
     repair: finding.repair ?? '',
     outcome,
-    note: status.status === 'resolved' ? (status.note ?? '') : '',
+    // Confirmed as no longer applying (#1929): the agent's reason, said as the agent's.
+    note: status.status !== 'resolved' ? '' : confirmedNoLonger(finding) && finding.noLongerApplies ? confirmedNote(finding.noLongerApplies, input) : (status.note ?? ''),
     filedBy,
-    filedAt: finding.filedAt,
+    filedAt: !date ? t('dateUnavailable') : format === 'csv' ? date.toISOString() : input.time(finding.filedAt),
     earlier: finding.amended.map((was) => ({
-      when: t('mdEarlier', { client: agentName(was.client ?? '', t), time: input.time(was.at) }),
+      when: t('mdEarlier', { client: agentName(was.client ?? '', t), time: storedDate(was.at) ? input.time(was.at) : t('dateUnavailable') }),
       problem: was.problem,
       repair: was.repair,
       // Given where they were others than now.
       guidelines: was.guidelines.join(',') === finding.guidelines.join(',') ? null : was.guidelines,
     })),
   };
-}
-
-/** Text from a reviewer, kept from starting Markdown of its own, on one line. */
-export function markdownText(text: string): string {
-  return text.replace(/([\\`*_[\]#<>|~!&])/g, '\\$1').replace(/\r\n|\r|\n/g, ' ');
 }
 
 /**
@@ -156,13 +167,13 @@ const columns = (t: T, format: 'md' | 'csv'): string[] => [
 /** The findings as Markdown: the table, then each in full. */
 export function findingsMarkdown(input: FindingsInput): string {
   const { t } = input;
-  const rows = input.findings.map((each) => row(each, input));
+  const rows = input.findings.map((each) => row(each, input, 'md'));
   const lines = [`# ${t('findingsTitle', { name: markdownText(input.caseName) })}`, ''];
   lines.push(input.shown.map(markdownText).join(' · '), '');
   const heads = columns(t, 'md');
   lines.push(`| ${heads.join(' | ')} |`, `|${heads.map(() => ' --- |').join('')}`);
   for (const each of rows) {
-    const cells = [each.id, each.element, each.statement, each.doubt, codeList(each.guidelines), each.summary, each.repair, each.outcome, each.note, each.filedBy, input.time(each.filedAt)];
+    const cells = [each.id, each.element, each.statement, each.doubt, codeList(each.guidelines), each.summary, each.repair, each.outcome, each.note, each.filedBy, each.filedAt];
     lines.push(`| ${cells.map(markdownText).join(' | ')} |`);
   }
   lines.push('');
@@ -185,7 +196,7 @@ export function findingsMarkdown(input: FindingsInput): string {
     field('findingsColOutcome', each.outcome);
     field('findingsColNote', each.note);
     field('findingsColFiledBy', each.filedBy);
-    field('findingsColFiledAt', input.time(each.filedAt));
+    field('findingsColFiledAt', each.filedAt);
     // What it said before each amendment by its agent (#997).
     for (const was of each.earlier) {
       lines.push(`- **${markdownText(was.when)}**: ${markdownText(was.problem)}`);
@@ -206,7 +217,7 @@ export function findingsCsv(input: FindingsInput): string {
   const { t } = input;
   const lines = [columns(t, 'csv').map(csvCell).join(',')];
   for (const finding of input.findings) {
-    const each = row(finding, input);
+    const each = row(finding, input, 'csv');
     const earlier = each.earlier
       .map((was) =>
         [
@@ -229,7 +240,7 @@ export function findingsCsv(input: FindingsInput): string {
       each.outcome,
       note,
       each.filedBy,
-      new Date(each.filedAt).toISOString(),
+      each.filedAt,
     ];
     lines.push(cells.map(csvCell).join(','));
   }

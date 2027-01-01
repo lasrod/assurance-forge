@@ -20,14 +20,18 @@ interface ZoomBarProps {
 
 export function ZoomBar({ t, scale, onZoomBy, onFit, step, legend }: ZoomBarProps) {
   const none = scale === null;
+  const waiting = none ? t('zoomWaiting') : undefined;
+  const outReason = !none && scale <= MIN_SCALE ? t('zoomMinimum') : waiting;
+  const inReason = !none && scale >= MAX_SCALE ? t('zoomMaximum') : waiting;
   return (
     <div className="af-zoom-bar">
       <span className="af-zoom-bar-group">
         <Tooltip text={t('zoomOutTip')}>
-          <Button variant="ghost" iconOnly icon={<Minus />} aria-label={t('zoomOut')} onClick={() => onZoomBy(1 / step)} unavailable={none} />
+          <Button variant="ghost" iconOnly icon={<Minus />} aria-label={t('zoomOut')} onClick={() => onZoomBy(1 / step)} unavailable={outReason !== undefined} reason={outReason} />
         </Tooltip>
         <QuantityField
           label={t('zoomField')}
+          disabled={none}
           hideLabel
           def={ZOOM}
           value={none ? null : Math.round(scale * 100)}
@@ -36,10 +40,10 @@ export function ZoomBar({ t, scale, onZoomBy, onFit, step, legend }: ZoomBarProp
           }}
         />
         <Tooltip text={t('zoomInTip')}>
-          <Button variant="ghost" iconOnly icon={<Plus />} aria-label={t('zoomIn')} onClick={() => onZoomBy(step)} unavailable={none} />
+          <Button variant="ghost" iconOnly icon={<Plus />} aria-label={t('zoomIn')} onClick={() => onZoomBy(step)} unavailable={inReason !== undefined} reason={inReason} />
         </Tooltip>
         <Tooltip text={t('fitTip')}>
-          <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} />
+          <Button variant="ghost" iconOnly icon={<Maximize />} aria-label={t('fit')} onClick={onFit} unavailable={none} reason={waiting} />
         </Tooltip>
       </span>
       {legend && (

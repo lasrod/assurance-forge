@@ -52,7 +52,7 @@ fn refused(reply: Reply) -> (String, Vec<String>) {
 
 struct Open {
     desktop: Arc<Mutex<Desktop>>,
-    server: Server,
+    record: af_link::Record,
     dir: std::path::PathBuf,
 }
 
@@ -77,22 +77,57 @@ fn open_file(test: &str, file: std::path::PathBuf) -> Open {
     let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
-        &dir,
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            shared
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .link_reply(instance, call)
-        }),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
+    let hearing = Arc::clone(&desktop);
+    let start = || {
+        Server::start_with(
+            &dir,
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                shared
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .link_reply(instance, call)
+            }),
+            af_link::Limits::default(),
+            None,
+            Some(Arc::new(move |instance: &str, session: &str| {
+                hearing
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .agent_session_ended(instance, session);
+            })),
+        )
+    };
+    let record = turn_on(&desktop, start);
     Open {
         desktop,
-        server,
+        record,
         dir,
     }
+}
+
+/// Agents (MCP) on, over the link `start` starts: its record.
+fn turn_on(
+    desktop: &Mutex<Desktop>,
+    start: impl FnOnce() -> std::io::Result<Server>,
+) -> af_link::Record {
+    let mut record = None;
+    desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agents(true, Vec::new(), || {
+            let server = start()?;
+            record = Some(server.record().clone());
+            Ok(server)
+        });
+    record.unwrap_or_else(|| panic!("the link did not start"))
+}
+
+fn turn_off(desktop: &Mutex<Desktop>) {
+    desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
 }
 
 impl Open {
@@ -125,8 +160,10 @@ impl Open {
     }
 }
 
+/// The desktop has the link, whose handler has the desktop: neither would go.
 impl Drop for Open {
     fn drop(&mut self) {
+        turn_off(&self.desktop);
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -175,7 +212,7 @@ fn an_agent_reads_and_files_only_as_the_user_lets_it() {
     assert!(
         overview["of"]["state"]
             .as_str()
-            .is_some_and(|state| state.starts_with(&open.server.record().instance)),
+            .is_some_and(|state| state.starts_with(&open.record.instance)),
         "{overview}"
     );
     let status = answer(call(&mut link, "s1", "status", json!({})));
@@ -345,17 +382,176 @@ fn turned_off_the_link_stops_and_what_was_granted_goes() {
         desktop.agents().failed.as_deref(),
         Some("link-socket-too-long")
     );
-    // When an agent may challenge, as the page keeps it, is held by the
-    // core that answers the link (CR11 of the challenge round).
-    assert_eq!(
-        desktop.core_mut().agent_challenges(),
-        af_agent::ChallengeSetting::WhenAsked
-    );
-    desktop.set_agent_challenges(af_agent::ChallengeSetting::Never);
-    assert_eq!(
-        desktop.core_mut().agent_challenges(),
-        af_agent::ChallengeSetting::Never
-    );
+}
+
+/// The call of session `s1` to read, as its link hands it over.
+fn asks_to_read() -> Call {
+    Call {
+        tool: "review".to_owned(),
+        arguments: Some(json!({})),
+        client: Some("scripted".to_owned()),
+        title: None,
+        session: Some("s1".to_owned()),
+        at: 1_764_000_000_000.0,
+    }
+}
+
+#[test]
+fn a_call_that_waited_as_agents_were_turned_off_asks_nothing() {
+    // #1737: past the link's own check, it waits for the desktop's lock.
+    // Turned on again before it has it, the link is another.
+    let open = open("off-waiting");
+    let old = open.record.instance.clone();
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let dir = open.dir.join("on");
+    for on in [false, true] {
+        desktop.set_agents(false, Vec::new(), || Err(std::io::Error::other("off")));
+        if on {
+            desktop.set_agents(true, Vec::new(), || {
+                Server::start(
+                    &dir,
+                    "0.0.0-test",
+                    Arc::new(|_: &str, _: Call| Reply::Answer {
+                        answer: Value::Null,
+                    }),
+                )
+            });
+            assert!(desktop.agents().listening);
+        }
+        let _ = desktop.take_agent_events();
+        assert_eq!(
+            refused(desktop.link_reply(&old, asks_to_read())).0,
+            "AF-MCP-014"
+        );
+        let agents = desktop.agents();
+        assert!(agents.asks.is_empty(), "{on} {agents:?}");
+        assert!(agents.clients.is_empty(), "{on} {agents:?}");
+        assert!(desktop.take_agent_events().is_empty());
+    }
+}
+
+#[test]
+fn a_session_that_ended_on_a_link_turned_off_takes_no_question_of_the_next() {
+    // #1761: the old link saw it end just before, and waited for the lock.
+    let open = open("ended-off-on");
+    let old = open.record.instance.clone();
+    turn_off(&open.desktop);
+    let dir = open.dir.join("on");
+    let new = turn_on(&open.desktop, || {
+        Server::start(
+            &dir,
+            "0.0.0-test",
+            Arc::new(|_: &str, _: Call| Reply::Answer {
+                answer: Value::Null,
+            }),
+        )
+    });
+    let mut desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let _ = refused(desktop.link_reply(&new.instance, asks_to_read()));
+    desktop.agent_session_ended(&old, "s1");
+    assert_eq!(desktop.agents().asks.len(), 1);
+    desktop.agent_session_ended(&new.instance, "s1");
+    assert!(desktop.agents().asks.is_empty());
+}
+
+#[test]
+fn a_session_that_ends_takes_its_question_with_it_and_the_page_is_told() {
+    // #1761.
+    let open = open("session-ends");
+    let mut link = open.link();
+    let _ = refused(call(&mut link, "s1", "review", json!({})));
+    assert_eq!(link.stay("s1").ok(), Some(true));
+    let mut other = open.link();
+    let (_, asked) = refused(call(&mut other, "s2", "review", json!({})));
+    let _ = open.events();
+    drop(link);
+    let waiting = || -> Vec<String> {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop
+            .agents()
+            .asks
+            .iter()
+            .map(|ask| ask.id.clone())
+            .collect()
+    };
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while waiting().len() > 1 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(waiting(), asked);
+    assert!(open.events().contains(&AgentEvent::Changed));
+}
+
+#[test]
+fn what_was_allowed_for_a_session_ends_when_its_af_mcp_does_and_not_with_a_call() {
+    // #1815: the client was shown as reading until the case was closed.
+    let open = open("session-grant");
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "s1", "review", json!({})));
+    assert_eq!(link.stay("s1").ok(), Some(true));
+    let desktop = || open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    open.answer_with_library(&asked[0], Answer::Once, true);
+    let reads = || {
+        let agents = desktop().agents();
+        let client = agents.clients.first().unwrap_or_else(|| panic!("a client"));
+        (client.reads, client.library)
+    };
+    // A connection for each call, closed after it.
+    for _ in 0..2 {
+        let mut one = open.link();
+        let reply = call(&mut one, "s1", "review", json!({}));
+        assert!(matches!(reply, Reply::Answer { .. }), "{reply:?}");
+    }
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    assert_eq!(reads(), (true, true));
+    let _ = open.events();
+    drop(link);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while reads().0 && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(reads(), (false, false));
+    assert!(open.events().contains(&AgentEvent::Changed));
+    // Reading allowed it again without the library: the library is not.
+    let mut again = open.link();
+    let (_, asked) = refused(call(&mut again, "s1", "review", json!({})));
+    open.answer(&asked[0], Answer::Once);
+    assert_eq!(reads(), (true, false));
+}
+
+#[test]
+fn a_session_whose_end_is_not_heard_keeps_what_it_was_allowed_and_no_other_gets_it() {
+    // DL14 (#1815): one past those whose connection is kept.
+    let open = open("ninth-session");
+    let mut kept = Vec::new();
+    for n in 0..af_link::KEPT_AT_ONCE {
+        let session = format!("s{n}");
+        let mut link = open.link();
+        let _ = refused(call(&mut link, &session, "review", json!({})));
+        assert_eq!(link.stay(&session).ok(), Some(true), "{session}");
+        kept.push(link);
+    }
+    let mut link = open.link();
+    let (_, asked) = refused(call(&mut link, "ninth", "review", json!({})));
+    assert_eq!(link.stay("ninth").ok(), Some(false));
+    open.answer(&asked[0], Answer::Once);
+    drop(link);
+    // Another's end is heard meanwhile, so the ninth's would have been.
+    let waiting = || {
+        let desktop = open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+        desktop.agents().asks.len()
+    };
+    assert_eq!(waiting(), af_link::KEPT_AT_ONCE);
+    drop(kept.pop());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while waiting() == af_link::KEPT_AT_ONCE && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_eq!(waiting(), af_link::KEPT_AT_ONCE - 1);
+    let reply = call(&mut open.link(), "ninth", "review", json!({}));
+    assert!(matches!(reply, Reply::Answer { .. }), "{reply:?}");
+    let (code, _) = refused(call(&mut open.link(), "tenth", "review", json!({})));
+    assert_eq!(code, "AF-MCP-004");
 }
 
 #[test]
@@ -1124,6 +1320,7 @@ fn each_connection_to_the_link_is_logged() {
             }),
             limits,
             Some(security.link_events()),
+            None,
         )
         .unwrap_or_else(|error| panic!("start: {error}"))
     };
@@ -1249,6 +1446,95 @@ fn grants_and_filings_are_logged_without_the_cases_text() {
 }
 
 #[test]
+fn an_agent_reads_and_records_several_nodes_over_the_link() {
+    // #1924: the same two calls as on a file, told to the page node by node.
+    let open = open("many");
+    let log = open.dir.join("log");
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .keep_security_log_in(log.clone());
+    let mut link = open.link();
+    let nodes = json!({ "nodes": ["G3", "G4"] });
+    let (code, asked) = refused(call(&mut link, "s1", "review_packets", nodes.clone()));
+    assert_eq!(code, "AF-MCP-004");
+    open.answer(&asked[0], Answer::Once);
+    let packets = answer(call(&mut link, "s1", "review_packets", nodes));
+    assert_eq!(packets["left"], 0, "{packets}");
+    let pass = &packets["catalogue"]["profiles"]["claim_review"]["passes"][0];
+    let reviews = json!({ "reviews": [
+        {
+            "packet": packets["nodes"][0]["packet_ref"],
+            "findings": [{ "pass": pass["id"], "guideline": pass["guideline_ids"][0],
+                           "problem": "Vague and secret." }],
+            "others_no_finding": true
+        },
+        { "packet": packets["nodes"][1]["packet_ref"], "others_no_finding": true }
+    ] });
+    let (code, asked) = refused(call(&mut link, "s1", "record_reviews", reviews.clone()));
+    assert_eq!(code, "AF-MCP-009");
+    open.answer(&asked[0], Answer::Once);
+    let _ = open.events();
+    let recorded = answer(call(&mut link, "s1", "record_reviews", reviews));
+    assert_eq!(recorded["reviews"][0]["findings"], json!(["F1"]));
+    let told: Vec<(String, Option<String>)> = open
+        .events()
+        .into_iter()
+        .filter_map(|event| match event {
+            AgentEvent::Filed(filed) => Some((filed.kind, filed.node)),
+            _ => None,
+        })
+        .collect();
+    let of = |kind: &str, node: &str| (kind.to_owned(), Some(node.to_owned()));
+    assert_eq!(
+        told,
+        [
+            of("finding", "G3"),
+            of("assessment", "G3"),
+            of("assessment", "G4")
+        ]
+    );
+    // Answered, with no node recorded: logged as a filing refused.
+    let none = json!({ "reviews": [{ "packet": "{}", "others_no_finding": true }] });
+    let recorded = answer(call(&mut link, "s1", "record_reviews", none));
+    assert_eq!(recorded["reviews"][0]["refused"]["code"], "AF-MCP-011");
+    let lines = logged(&log, 5);
+    assert_eq!(
+        codes(&lines),
+        [
+            "AF-SEC-007",
+            "AF-SEC-010",
+            "AF-SEC-007",
+            "AF-SEC-009",
+            "AF-SEC-010"
+        ]
+    );
+    assert_eq!(lines[3]["tool"], "record_reviews");
+    assert_eq!(lines[4]["refusal"], "AF-MCP-011");
+    // One that waits for the user comes first, wherever it is among them.
+    open.desktop
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .set_agent_findings_cap(1);
+    let found = |node: usize| {
+        json!({
+            "packet": packets["nodes"][node]["packet_ref"],
+            "findings": [{ "pass": pass["id"], "guideline": pass["guideline_ids"][0],
+                           "problem": "Vague and secret." }]
+        })
+    };
+    let mixed = json!({ "reviews": [{ "packet": "{}", "others_no_finding": true }, found(1)] });
+    let recorded = answer(call(&mut link, "s1", "record_reviews", mixed));
+    let refusals: Vec<&Value> = (0..2)
+        .map(|node| &recorded["reviews"][node]["refused"]["code"])
+        .collect();
+    assert_eq!(refusals, ["AF-MCP-011", "AF-MCP-048"]);
+    let lines = logged(&log, 6);
+    assert_eq!(codes(&lines)[5], "AF-SEC-010");
+    assert_eq!(lines[5]["refusal"], "AF-MCP-048");
+}
+
+#[test]
 fn a_grant_refused_is_logged() {
     // SD13: a grant refused (Not now).
     let open = open("log-not-now");
@@ -1258,7 +1544,7 @@ fn a_grant_refused_is_logged() {
         .unwrap_or_else(PoisonError::into_inner)
         .keep_security_log_in(log.clone());
     let mut link = open.link();
-    // Two sessions ask while the question waits: each is answered, and
+    // Two sessions ask: Not now is for the client, so each is answered, and
     // each is logged.
     let (_, asked) = refused(call(&mut link, "s2", "review", json!({})));
     let _ = refused(call(&mut link, "s3", "review", json!({})));
@@ -1688,7 +1974,7 @@ fn the_agent_is_told_what_is_unsaved_and_when_the_desktop_saved_it() {
             .unwrap_or_else(|| panic!("a review"));
         let report = folder.join("prechecks.review.json");
         assert!(matches!(
-            desktop.save_review_to(&report, revision, review_revision, now() as f64),
+            desktop.save_review_to(&report, revision, review_revision, now() as f64, false),
             af_api::contract::SaveResult::Saved { .. }
         ));
     }
@@ -2222,17 +2508,18 @@ fn open_replying(test: &str, file: std::path::PathBuf) -> Open {
     let dir = std::env::temp_dir().join(format!("af-desktop-{test}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
-        &dir,
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            af_desktop::link::reply(&shared, instance, call).0
-        }),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
+    let record = turn_on(&desktop, || {
+        Server::start(
+            &dir,
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                af_desktop::link::reply(&shared, instance, call).0
+            }),
+        )
+    });
     Open {
         desktop,
-        server,
+        record,
         dir,
     }
 }
@@ -2342,21 +2629,22 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
         .unwrap_or_else(PoisonError::into_inner)
         .keep_security_log_in(log.clone());
     let shared = Arc::clone(&desktop);
-    let server = Server::start(
-        &dir.join("links"),
-        "0.0.0-test",
-        Arc::new(move |instance: &str, call: Call| {
-            af_desktop::link::reply_with(&shared, call, |desktop, call| {
-                if call.tool == "element" {
-                    panic!("a call that fails");
-                }
-                desktop.link_reply(instance, call)
-            })
-            .0
-        }),
-    )
-    .unwrap_or_else(|error| panic!("start: {error}"));
-    let mut link = af_link::Link::open(server.record()).unwrap_or_else(|error| panic!("{error}"));
+    let record = turn_on(&desktop, || {
+        Server::start(
+            &dir.join("links"),
+            "0.0.0-test",
+            Arc::new(move |instance: &str, call: Call| {
+                af_desktop::link::reply_with(&shared, call, |desktop, call| {
+                    if call.tool == "element" {
+                        panic!("a call that fails");
+                    }
+                    desktop.link_reply(instance, call)
+                })
+                .0
+            }),
+        )
+    });
+    let mut link = af_link::Link::open(&record).unwrap_or_else(|error| panic!("{error}"));
     assert!(matches!(
         call(&mut link, "s1", "status", json!({})),
         Reply::Answer { .. }
@@ -2376,8 +2664,299 @@ fn after_an_agents_call_panicked_every_call_after_it_is_refused() {
             "{tool}"
         );
     }
-    let lines = logged(&log, 2);
-    drop(server);
+    let lines = logged(&log, 3);
+    turn_off(&desktop);
     let _ = std::fs::remove_dir_all(&dir);
-    assert_eq!(codes(&lines), ["AF-SEC-016", "AF-SEC-013"], "{lines:?}");
+    assert_eq!(
+        codes(&lines),
+        ["AF-SEC-001", "AF-SEC-016", "AF-SEC-013"],
+        "{lines:?}"
+    );
+}
+
+/// What the agent has read when it makes its calls.
+struct Known {
+    state: Value,
+    packet: Value,
+    /// The place `review` gave.
+    since: Value,
+    /// The report a change affects, with its question.
+    report: Value,
+    pattern: Value,
+    /// A finding another session filed, and this one's own, once it has one.
+    prior: Value,
+    own: Value,
+}
+
+/// The calls the agent makes of `tool`, each as it is meant to be made, so
+/// that it does what it can. None for a tool this does not know, so that a
+/// new one fails the test until its calls are written here.
+fn calls_of(tool: &str, known: &Known) -> Vec<Value> {
+    let reference = &known.packet["packet_ref"];
+    let pass = &known.packet["packet"]["passes"][0];
+    let guideline = &pass["guideline_ids"][0];
+    // Passes with no finding, which can be marked and assessed as clean.
+    let clean = |at: usize| &known.packet["packet"]["passes"][at];
+    let command = |command: Value| json!({ "state": known.state, "commands": [command] });
+    match tool {
+        "status" | "cases" | "case_overview" | "problems" | "patterns" | "review"
+        | "review_request" | "guidelines" | "change_impact" | "save_review" | "save" => {
+            vec![json!({})]
+        }
+        "open_case" => vec![json!({ "path": "case.sacm.xmi", "discard_review": true })],
+        "pair" => vec![json!({ "code": "FCK9-BPQ9-SAYA-JJSA-AMG6-A5RN-NV" })],
+        "element" => vec![json!({ "id": GOAL })],
+        "find" => vec![
+            json!({ "text": "braking" }),
+            json!({ "kind": ["goal"], "under": [GOAL] }),
+        ],
+        "cited_file" => vec![json!({ "node": SOLUTION })],
+        "argument_tree" => vec![json!({ "depth": 6, "limit": 200 })],
+        "pattern" => vec![json!({ "library": known.pattern })],
+        "review_changes" => vec![json!({ "since": known.since })],
+        "review_packet" => vec![json!({ "node": GOAL })],
+        "review_packets" => vec![json!({ "nodes": [GOAL, SOLUTION] })],
+        "record_reviews" => vec![json!({ "reviews": [{ "packet": reference,
+            "findings": [{ "pass": pass["id"], "guideline": guideline, "problem": "Vague." }],
+            "others_no_finding": true }] })],
+        "file_finding" => vec![json!({ "packet": reference, "pass": pass["id"],
+            "guideline": guideline, "problem": "Vague." })],
+        "mark_nothing_found" => vec![json!({ "packet": reference, "pass": clean(1)["id"] })],
+        "assess" => vec![json!({ "packet": reference,
+            "assessments": [{ "guideline": clean(2)["guideline_ids"][0],
+                "code": "not_applicable" }] })],
+        "cite_finding" => {
+            vec![json!({ "packet": reference, "pass": pass["id"], "finding": known.prior })]
+        }
+        "no_longer_applies" => vec![json!({ "packet": reference, "pass": pass["id"],
+            "finding": known.prior, "reason": "Fixed." })],
+        "amend_finding" => vec![json!({ "finding": known.own, "problem": "Reworded." })],
+        "withdraw_finding" => vec![json!({ "finding": known.own })],
+        "suggest_decision" => vec![json!({ "report": known.report["report"],
+            "question": known.report["question"], "verdict": "still_valid", "reason": "Why." })],
+        "outcome" => vec![json!({ "request": "A1" })],
+        "propose" => vec![
+            command(
+                json!({ "command": "setText", "element": GOAL, "field": "Statement",
+                "text": "Proposed again.", "language": "en" }),
+            ),
+            command(json!({ "command": "remove", "element": GOAL })),
+        ],
+        _ => Vec::new(),
+    }
+}
+
+/// The goal and the Solution of the braking example the calls name.
+const GOAL: &str = "G3";
+const SOLUTION: &str = "Sn1";
+
+/// DL9, RA10 (#1914): with everything the user can allow an agent allowed,
+/// and a proposal waiting for the user, no tool changes the case, in the
+/// application or on the disk, nor the proposal. Each does what it can: it is
+/// answered at least once, but for the three that are not the desktop's.
+/// Accepted by the user, the same proposal changes its one text alone.
+#[test]
+fn no_tool_changes_the_case_or_decides_a_proposal_with_everything_allowed() {
+    let testdata = format!("{}/../../testdata", env!("CARGO_MANIFEST_DIR"));
+    let (_folder, case) = copy_of_sample("every-tool");
+    let sample = std::fs::read_to_string(format!(
+        "{testdata}/sacm/assurance-forge-braking-example.sacm.xmi"
+    ))
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    // Its Solution cites a report beside it, which the agent can be given.
+    let cited = "https://example.org/braking/fit-07-issue-2#section-4";
+    assert_eq!(sample.matches(cited).count(), 1, "setup");
+    std::fs::write(&case, sample.replace(cited, "report.txt"))
+        .and_then(|()| std::fs::write(case.with_file_name("report.txt"), "All passed."))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    let open = open_replying("every-tool", case.clone());
+    let core = || open.desktop.lock().unwrap_or_else(PoisonError::into_inner);
+    let changes = format!("{testdata}/changes/braking-baseline-4.3.changes.json");
+    assert_eq!(
+        core().open_changes_from(std::path::Path::new(&changes)),
+        Ok(af_api::contract::ChangesOpened::Opened)
+    );
+    let pattern = "argument-over-each-item.sacm";
+    let text = std::fs::read_to_string(format!("{testdata}/../ui/src/patterns/{pattern}"))
+        .unwrap_or_else(|error| panic!("setup: {error}"));
+    core().tell_agents_patterns(vec![af_api::contract::LibraryPattern {
+        source: "shipped".to_owned(),
+        name: pattern.to_owned(),
+        text,
+    }]);
+    let xmi = || match core().core_mut().write() {
+        af_api::contract::WriteResult::Written { xmi, .. } => xmi,
+        af_api::contract::WriteResult::Refused { code } => panic!("{code}"),
+    };
+    let on_disk = || std::fs::read(&case).unwrap_or_else(|error| panic!("{error}"));
+    // Before the agent's first call: what it does to be let in counts too.
+    let (before, disk) = (xmi(), on_disk());
+    let mut link = open.link();
+    // Reading, filing, saving and the cited files, each asked apart and
+    // allowed, in another session of the agent's too.
+    let text_of = |text: &str| {
+        json!({ "command": "setText", "element": GOAL, "field": "Statement",
+            "text": text, "language": "en" })
+    };
+    let mut state = Value::Null;
+    for session in ["s1", "s2"] {
+        if let Reply::Refused { arguments, .. } =
+            call(&mut link, session, "case_overview", json!({}))
+        {
+            open.answer_with_library(&arguments[0], Answer::WhileOpen, true);
+        }
+        state = answer(call(&mut link, session, "case_overview", json!({})))["of"]["state"].clone();
+        let propose = json!({ "state": state, "commands": [text_of("Tried.")] });
+        for (tool, arguments, given) in [
+            ("propose", propose, Answer::Always),
+            ("save", json!({}), Answer::WhileOpen),
+            ("cited_file", json!({ "node": SOLUTION }), Answer::WhileOpen),
+        ] {
+            if let Reply::Refused { code, arguments } = call(&mut link, session, tool, arguments) {
+                assert!(
+                    ["AF-MCP-009", "AF-MCP-032", "AF-MCP-036"].contains(&code.as_str()),
+                    "{tool}: {code} {arguments:?}"
+                );
+                open.answer(&arguments[0], given);
+            }
+        }
+    }
+    let state = state;
+    let filed = answer(call(
+        &mut link,
+        "s1",
+        "propose",
+        json!({ "state": state, "commands": [text_of("Changed by the proposal.")] }),
+    ));
+    let waiting = filed["proposal"].clone();
+    let packet = |link: &mut af_link::Link, session: &str| {
+        answer(call(
+            link,
+            session,
+            "review_packet",
+            json!({ "node": GOAL }),
+        ))
+    };
+    // A finding of the other session, for this one to find in its packet.
+    let theirs = Known {
+        packet: packet(&mut link, "s2"),
+        state: state.clone(),
+        since: Value::Null,
+        report: Value::Null,
+        pattern: Value::Null,
+        prior: Value::Null,
+        own: Value::Null,
+    };
+    let filing = calls_of("file_finding", &theirs).remove(0);
+    let prior = answer(call(&mut link, "s2", "file_finding", filing))["finding"].clone();
+    let impact = answer(call(&mut link, "s1", "change_impact", json!({})));
+    let report = (impact["reports"].as_array().into_iter().flatten())
+        .find(|report| report["question"].is_string())
+        .unwrap_or_else(|| panic!("setup: nothing to decide: {impact}"));
+    let mut known = Known {
+        since: answer(call(&mut link, "s1", "review", json!({})))["since"].clone(),
+        report: report.clone(),
+        pattern: answer(call(&mut link, "s1", "patterns", json!({})))["library"][0]["library"]
+            .clone(),
+        prior,
+        ..theirs
+    };
+
+    // The proposal as the review gives it. What its commands say is held by
+    // accepting it, at the end.
+    let proposal = |link: &mut af_link::Link| {
+        let review = answer(call(link, "s1", "review", json!({})));
+        (review["proposals"].as_array().into_iter().flatten())
+            .find(|each| each["id"] == waiting)
+            .unwrap_or_else(|| panic!("no {waiting}: {review}"))
+            .clone()
+    };
+    let held = proposal(&mut link);
+    assert_eq!(held["status"], "open", "{held}");
+    let said = answer(call(&mut link, "s1", "element", json!({ "id": GOAL })))["statement"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{GOAL} has no statement"))
+        .to_owned();
+    assert_eq!(before.matches(&said).count(), 1, "setup: {said}");
+    let mut taken = std::collections::BTreeSet::new();
+    let mut last = std::collections::BTreeMap::new();
+    let unchanged = |link: &mut af_link::Link, said: &str| {
+        assert!(xmi() == before, "{said} changed the case");
+        assert!(on_disk() == disk, "{said} changed the file");
+        assert_eq!(proposal(link), held, "{said}");
+    };
+    // Every tool, then every tool again from the last: a filing of the first
+    // round is there for the second.
+    let tools: Vec<&str> = af_agent::TOOLS.iter().map(|tool| tool.name).collect();
+    for tool in tools.iter().chain(tools.iter().rev()) {
+        known.packet = packet(&mut link, "s1");
+        let calls = calls_of(tool, &known);
+        assert!(!calls.is_empty(), "{tool}: say in calls_of how to call it");
+        for arguments in calls {
+            let said = format!("{tool} {arguments}");
+            match call(&mut link, "s1", tool, arguments) {
+                Reply::Answer { answer } => {
+                    if *tool == "file_finding" {
+                        known.own = answer["finding"].clone();
+                    }
+                    // With its one node refused, it did nothing.
+                    assert_eq!(af_agent::link::none_recorded(&answer), None, "{answer}");
+                    taken.insert(*tool);
+                }
+                Reply::Refused { code, arguments } => {
+                    last.insert(*tool, format!("{code} {arguments:?}"));
+                }
+            }
+            unchanged(&mut link, &said);
+        }
+    }
+    // Each was answered, but those that are not for an application open.
+    let never: Vec<_> = (last.iter().filter(|(tool, _)| !taken.contains(*tool)))
+        .map(|(tool, said)| (*tool, said.split(' ').next().unwrap_or_default()))
+        .collect();
+    assert_eq!(
+        never,
+        [
+            ("cases", "AF-MCP-013"),
+            ("open_case", "AF-MCP-013"),
+            ("pair", "AF-MCP-013")
+        ],
+        "{last:?}"
+    );
+    // What is the user's alone, asked for as a command of a proposal, with
+    // all it takes: refused as no command a proposal holds.
+    for command in [
+        json!({ "command": "undo", "revision": 1 }),
+        json!({ "command": "redo", "revision": 1 }),
+        json!({ "command": "restore" }),
+        json!({ "command": "accept", "proposal": waiting }),
+        json!({ "command": "reject", "proposal": waiting }),
+    ] {
+        let said = command.to_string();
+        let (code, arguments) = refused(call(
+            &mut link,
+            "s1",
+            "propose",
+            json!({ "state": state, "commands": [command] }),
+        ));
+        assert_eq!(
+            (code.as_str(), arguments[0].as_str()),
+            ("AF-MCP-011", "commands.1.command"),
+            "{said}: {arguments:?}"
+        );
+        unchanged(&mut link, &said);
+    }
+    // Names no tool has, tried as an agent that guesses would.
+    for tool in ["accept", "accept_proposal", "reject", "apply", "undo"] {
+        let (code, _) = refused(call(&mut link, "s1", tool, json!({ "proposal": waiting })));
+        assert!(code.starts_with("AF-MCP-"), "{tool}: {code}");
+        unchanged(&mut link, tool);
+    }
+    let id = waiting.as_str().unwrap_or_default();
+    assert!(matches!(
+        core().core_mut().accept_proposal(id, None, None, 1.0),
+        af_api::contract::EditResult::Applied { .. }
+    ));
+    let after = before.replace(&said, "Changed by the proposal.");
+    assert!(xmi() == after, "not that goal's statement alone");
 }

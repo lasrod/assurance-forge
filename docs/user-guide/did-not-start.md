@@ -51,6 +51,10 @@ If the web application cannot be allowed, the
 [desktop application](https://github.com/lasrod/assurance-forge/releases)
 carries all of its files and downloads nothing to start.
 
+If the browser cannot copy the details, the page shows them in a text box.
+Copy them by hand. If you have already moved to another control while
+waiting for the browser, your focus stays there.
+
 ## What the details hold
 
 **Copy details** puts text on your clipboard, and nothing is sent. The text is

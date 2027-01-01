@@ -142,7 +142,7 @@ fn pp4_what_the_open_proposal_adds_changes_and_removes() {
     applied(&core.remove("Sn1", core.revision()));
     let proposing = core.proposing().unwrap_or_else(|| panic!("open"));
     assert_eq!(proposing.id, "P1");
-    assert_eq!(proposing.answers.as_deref(), Some("F1"));
+    assert_eq!(proposing.answers, ["F1"]);
     assert_eq!(proposing.commands, 3);
     assert!(proposing.added.contains(&added), "{proposing:?}");
     assert!(
@@ -619,6 +619,7 @@ fn an_away_element_a_proposal_adds_names_its_parent_and_the_element_it_cites() {
         af_api::contract::ElementKind::Assumption,
         "BA1",
         false,
+        None,
         revision,
     ));
     let review = core
@@ -758,7 +759,7 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
         applied(&core.undo());
         if resolved_since {
             assert!(matches!(
-                core.resolve_finding("F1", Some("Bo"), Some("Not so."), AT + 1.0),
+                core.resolve_finding("F1", None, Some("Bo"), Some("Not so."), AT + 1.0),
                 ReviewResult::Done { .. }
             ));
         }
@@ -777,5 +778,113 @@ fn issue_1655_the_finding_the_accept_resolved_is_open_again_with_it() {
         );
         applied(&core.accept_proposal("P1", None, None, AT));
         assert_eq!(statement(&core, "G3").as_deref(), Some(PROPOSED));
+    }
+}
+
+/// #1949: Undo of an accept opens what it accepted again, in one call, and
+/// the finding with it; not once Redo has an edit made after the accept,
+/// which opening them again would lose.
+#[test]
+fn issue_1949_undo_of_an_accept_opens_it_again() {
+    let reopened = |result: &EditResult| match result {
+        EditResult::Applied { reopened, .. } => reopened.clone(),
+        other => panic!("{other:?}"),
+    };
+    let state = |core: &Core| {
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        (
+            matches!(review.proposals[0].status, ProposalStatus::Open),
+            matches!(review.findings[0].status, FindingStatus::Open),
+        )
+    };
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+    assert_eq!(state(&core), (false, false));
+    // An edit since is what Undo takes back next, and what Redo makes again.
+    applied(&core.set_text("G1", TextField::Statement, "Edited since."));
+    assert_eq!(reopened(&core.undo_asked(None)), [""; 0]);
+    assert_eq!(reopened(&core.undo_asked(None)), [""; 0]);
+    assert_eq!(state(&core), (false, false));
+    // Both can still be made again.
+    applied(&core.redo());
+    applied(&core.redo());
+    // Straight after the accept.
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+    assert_eq!(reopened(&core.undo_asked(None)), ["P1"]);
+    assert_eq!(state(&core), (true, true));
+}
+
+/// #1949: Undo asked at a revision takes back what was last then, and
+/// nothing once the case has moved: not the change before it when it is
+/// asked twice, nor an edit made since.
+#[test]
+fn issue_1949_undo_takes_back_only_what_was_last_when_it_was_asked() {
+    let mut core = proposing();
+    core.close_proposal(AT);
+    applied(&core.set_text("G1", TextField::Statement, "Edited before."));
+    applied(&core.accept_proposal("P1", None, Some("Bo"), AT));
+    let asked = Some(core.revision());
+    applied(&core.undo_asked(asked));
+    let once = core.revision();
+    assert_eq!(core.undo_asked(asked), EditResult::Unchanged);
+    assert_eq!(core.revision(), once);
+    assert_eq!(statement(&core, "G1").as_deref(), Some("Edited before."));
+    // An edit just after Undo was asked is not what it takes back.
+    let asked = Some(core.revision());
+    applied(&core.set_text("G1", TextField::Statement, "Edited since."));
+    assert_eq!(core.undo_asked(asked), EditResult::Unchanged);
+    assert_eq!(statement(&core, "G1").as_deref(), Some("Edited since."));
+}
+
+/// #1800: a person's own resolution is theirs, also when it is given the
+/// time of the accept that was undone: which one resolved the finding is not
+/// told by the time.
+#[test]
+fn issue_1800_a_persons_resolution_as_the_accept_had_it_is_given_now() {
+    let mut core = proposing();
+    applied(&core.accept_proposal("P1", Some("Accepted."), Some("Bo"), AT));
+    applied(&core.undo());
+    let before = core.review().unwrap_or_else(|| panic!("a review")).revision;
+    let resolved = |core: &mut Core, at: f64| {
+        assert!(matches!(
+            core.resolve_finding("F1", None, Some("Bo"), Some("Accepted."), at),
+            ReviewResult::Done { .. }
+        ));
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        let af_api::contract::FindingStatus::Resolved { at, .. } = review.findings[0].status else {
+            panic!("{:?}", review.findings[0].status);
+        };
+        (at, review.revision)
+    };
+    let (at, revision) = resolved(&mut core, AT + 100.0);
+    assert!((at - (AT + 100.0)).abs() < f64::EPSILON, "{at}");
+    assert!(revision > before);
+    // Said again, it is no change: the time it was decided stays.
+    assert_eq!(resolved(&mut core, AT + 200.0), (at, revision));
+}
+
+/// #1800: at the same time too, it is the person's.
+#[test]
+fn issue_1800_a_persons_resolution_at_the_time_of_the_accept_stays() {
+    for note in ["Not so.", "Proposal P1 accepted"] {
+        let mut core = proposing();
+        applied(&core.accept_proposal("P1", Some("Proposal P1 accepted"), Some("Bo"), AT));
+        applied(&core.undo());
+        assert!(matches!(
+            core.resolve_finding("F1", None, Some("Bo"), Some(note), AT),
+            ReviewResult::Done { .. }
+        ));
+        assert!(matches!(
+            core.reopen_proposal("P1"),
+            ReviewResult::Done { .. }
+        ));
+        let review = core.review().unwrap_or_else(|| panic!("a review"));
+        assert!(
+            matches!(&review.findings[0].status,
+                af_api::contract::FindingStatus::Resolved { note: Some(kept), .. } if kept == note),
+            "{:?}",
+            review.findings[0].status
+        );
     }
 }

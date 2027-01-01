@@ -41,6 +41,7 @@ const HOLDINGS: Record<LineHolding, MessageKey> = {
   abstract: 'heldAbstract',
   cited: 'heldCited',
   described: 'heldDescribed',
+  reasoning: 'heldReasoning',
 };
 
 /** What a line holds, in the few words an unavailable menu item gives. */
@@ -52,6 +53,7 @@ const HELD_REASONS: Record<LineHolding, MessageKey> = {
   abstract: 'menuReasonHeldAbstract',
   cited: 'menuReasonHeldCited',
   described: 'menuReasonHeldDescribed',
+  reasoning: 'menuReasonHeldReasoning',
 };
 
 /** `items` as a list in words: "G5 and G6", "G5, G6 and G7". */
@@ -65,6 +67,17 @@ export function heldLineName(held: Pick<HeldLine, 'from' | 'to'>, t: T): string 
   return t('heldLine', { from: held.from, to: listed(held.to, t) });
 }
 
+/** The element a line refers to unseen, as its refusal names it: "Strategy S1". */
+function hiddenValues(held: HeldLine, t: T): { hidden: string; kind: string } {
+  const hidden = held.hidden;
+  return { hidden: hidden?.identifier ?? '', kind: t(hidden?.kind ? KINDS[hidden.kind] : 'heldHiddenElement') };
+}
+
+/** Why an item is unavailable for the line `held`, in a few words. */
+export function heldReason(held: HeldLine, t: T): string {
+  return t(HELD_REASONS[held.holding], { line: heldLineName(held, t), ...hiddenValues(held, t) });
+}
+
 /**
  * Why `change` is refused for the line `held` (AF-EDIT-015, #940): the line,
  * what it holds and what the change would do to it; for a declaration that
@@ -75,7 +88,7 @@ export function heldText(held: HeldLine, change: HeldChange, t: T): string {
     'identifier' in change
       ? t(change.kind === 'remove' ? 'heldChangeRemove' : change.kind === 'move' ? 'heldChangeMove' : 'heldChangeConnect', { identifier: change.identifier })
       : t(change.kind === 'add' ? 'heldChangeAdd' : 'heldChangeRemoveLine');
-  const said = t(HOLDINGS[held.holding], { line: heldLineName(held, t), change: changed, from: held.from });
+  const said = t(HOLDINGS[held.holding], { line: heldLineName(held, t), change: changed, from: held.from, ...hiddenValues(held, t) });
   const clearable = held.holding === 'assumed' || held.holding === 'axiomatic' || held.holding === 'needsSupport';
   return clearable ? `${said}${t('sentenceJoin')}${t('heldClear')}` : said;
 }
@@ -241,7 +254,7 @@ export function awayItems(choices: readonly AwayChoice[], t: T): AddItem[] {
 export function heldAddItems(choices: readonly AddChoice[], t: T): (AddItem & { reason: string })[] {
   return choices.flatMap((choice) =>
     choice.refusal !== null && choice.held
-      ? [{ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }), reason: t(HELD_REASONS[choice.held.holding]) }]
+      ? [{ kind: choice.kind, label: t('addKind', { kind: t(KINDS[choice.kind]) }), reason: heldReason(choice.held, t) }]
       : [],
   );
 }

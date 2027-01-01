@@ -3,6 +3,7 @@
 // what they are cited for, and what is not known, which is never said to be
 // unaffected. Everything is read from the core.
 
+import { composing } from '../shared/composing';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import type { ChangeMark } from '../canvas/draw';
 import type { ChangeDecision, ChangeImpact, ChangeReport, ChangeSuggestion, KeptSuggestion, OutlineRow } from '../core/Core';
@@ -12,6 +13,7 @@ import { caseText } from '../shared/caseText';
 import type { CentreViewReview } from '../shared/centreView';
 import { before, citedFor, openOf, reportsOf, settled, thingsOf, unknownOf, unsure, type Thing } from './change';
 import type { T } from './words';
+import { NOT_NAMED } from '../review/useReviewer';
 
 const FIRST = 5;
 
@@ -290,7 +292,7 @@ function OtherSuggestion({ kept, client, dismiss, t }: { kept: KeptSuggestion; c
     <li>
       <button type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="af-change-said">
-          <span id={name}>{kept.name ?? t('changesNoName')}</span>
+          <span id={name}>{kept.name || kept.report}</span>
           <span className="af-change-for">{kept.change}</span>
         </span>
         <ChevronDown aria-hidden size={14} />
@@ -346,6 +348,9 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
   const row = useRef<HTMLButtonElement>(null);
   const nameId = useId();
   const mark = unsure(report) ? 'unknown' : settled(report) ? 'rest' : report.state === 'lookAgain' ? 'again' : report.state === 'notKnown' ? 'unknown' : 'none';
+  // Unnamed reports can otherwise have identical row and decision labels.
+  // Show the stable artifact id and the identifiers used on the diagram.
+  const citing = report.name ? [] : report.evidence.flatMap((id) => rows.get(id)?.identifier ?? []);
   const claims = citedFor(report).flatMap((id) => rows.get(id)?.identifier ?? []);
   const rowSays = report.decision !== null ? t(VERDICTS[report.decision.verdict]) : report.suggestion !== null ? t('changesSuggested', { decision: t(VERDICTS[report.suggestion.verdict]) }) : null;
   const cited = t('changesFor', { names: claims.join(t('overviewListComma')) });
@@ -355,7 +360,10 @@ function Report({ report, asUnknown, rows, open, deciding, t, onOpen, onShow }: 
       <button ref={row} type="button" className="af-overview-item af-change-report" aria-expanded={open} onClick={onOpen}>
         <ChangeKey mark={mark} />
         <span className="af-change-said">
-          <span id={nameId}>{report.name ? caseText(report.name, report.nameLanguage, report.name) : t('changesNoName')}</span>
+          <span id={nameId}>
+            {report.name ? caseText(report.name, report.nameLanguage, report.name) : <span className="datum-mono">{report.artifact}</span>}
+            {citing.length > 0 && ` · ${t('changesCitedBy')} ${citing.join(t('overviewListComma'))}`}
+          </span>
           {rowSays !== null ? <span className="af-change-verdict" data-suggested={report.decision === null || undefined}>{rowSays}</span> : claims.length > 0 && <span className="af-change-for">{cited}</span>}
         </span>
         <ChevronDown aria-hidden size={14} />
@@ -415,7 +423,8 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
     const why = await change();
     if (why !== null) {
       setAsked(null);
-      setRefused({ why, suggested: typed === 'aside' });
+      // With no name given nothing was recorded, and there is nothing to say (#1925).
+      if (why !== NOT_NAMED) setRefused({ why, suggested: typed === 'aside' });
       return;
     }
     deciding.onDraft(question, typed === 'back' ? (deciding.drafts.get(aside) ?? null) : null);
@@ -479,7 +488,7 @@ function Decision({ report, nameId, deciding, t, onDone }: { report: ChangeRepor
         role="group"
         aria-labelledby={`${label} ${nameId}`}
         onKeyDown={(event) => {
-          if (event.key !== 'Escape' || event.nativeEvent.isComposing || !form || decision === null || busy) return;
+          if (event.key !== 'Escape' || composing(event.nativeEvent) || !form || decision === null || busy) return;
           event.stopPropagation();
           cancel();
         }}

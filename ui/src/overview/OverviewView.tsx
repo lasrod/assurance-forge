@@ -9,7 +9,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from 'react';
 import type { ChangeImpact, Core, KeptSuggestion, Overview, OverviewCounts, OutlineDescription, OutlineRow, Package } from '../core/Core';
-import { Button, ChevronDown, HelpTip } from '../design';
+import { AgentIcon, Button, ChevronDown, HelpTip } from '../design';
 import { caseText } from '../shared/caseText';
 import { Case, firstOf, NOT_FINISHED, NOT_JUDGED, NO_COUNTS, PICTURE_MOST, TO_RESOLVE, toResolve, type Claim, type Concern, type Item, type Named } from './overview';
 import { changeCounts, marksOfChange, toLookAt } from './change';
@@ -452,7 +452,7 @@ export function OverviewView({ core, overview, outline, descriptions, packages, 
             </>
           )}
           {onAsk && next && (
-            <Button variant="primary" onClick={() => onAsk(next.row.id)}>
+            <Button variant="primary" icon={<AgentIcon aria-hidden="true" />} onClick={() => onAsk(next.row.id)}>
               {t('askReview')}
             </Button>
           )}

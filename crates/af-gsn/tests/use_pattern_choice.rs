@@ -1055,3 +1055,196 @@ fn issue_962_a_confidence_package_that_holds_more_is_not_built() {
         );
     }
 }
+
+/// #1770: a choice is not built, so an uninstantiated one says nothing of a
+/// token of a list left in the line it is on: refused, the case as it was.
+#[test]
+fn issue_1770_a_token_left_on_a_choices_line_is_refused() {
+    let pattern = variant("pattern-choice.sacm.xmi", |text| {
+        let mut text = text.to_owned();
+        for (from, to) in [
+            (
+                r#"  <argumentPackage xmi:id="argpkg_choice">"#,
+                r#"  <terminologyPackage xmi:id="tp"><name content="Parameters" /><terminologyElement xmi:type="sacm:Term" xmi:id="term_hazard" value="{hazard}" isAbstract="true"><name content="{hazard}" /></terminologyElement></terminologyPackage>
+  <argumentPackage xmi:id="argpkg_choice">"#,
+            ),
+            (r#"xmi:id="Ch1">"#, r#"xmi:id="Ch1" isAbstract="true">"#),
+            (r#"xmi:id="G5">"#, r#"xmi:id="G5" isAbstract="true">"#),
+            ("Bench tests pass.", "Bench tests show {hazard} is handled."),
+            (
+                r#"<name content="I1" />"#,
+                r#"<name content="I1" /><description xmi:id="d_I1"><content><value lang="en" content="Coverage of {hazard}." /></content></description>"#,
+            ),
+        ] {
+            assert_eq!(text.matches(from).count(), 1, "setup: {from}");
+            text = text.replace(from, to);
+        }
+        let end = text.find("Bench tests show").expect("setup");
+        let close =
+            end + text[end..].find("</description>").expect("setup") + "</description>".len();
+        text.insert_str(close, r#"<taggedValue xmi:id="tv_G5_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="many" /></content></taggedValue>"#);
+        text
+    });
+    assert_eq!(
+        pattern_form(&pattern, "en").map(|_| ()),
+        Err(Refusal::PatternLine)
+    );
+    let (mut document, goal) = case();
+    let before = document.clone();
+    let row = |hazard: &str| vec![("{hazard}".to_owned(), hazard.to_owned())];
+    let balls = [BallAnswer::Many {
+        element: "G5".to_owned(),
+        within: Vec::new(),
+        instances: vec![row("fire"), row("flood")],
+    }];
+    let choices = [choose("Ch1", &[], &["G2"])];
+    assert_eq!(
+        refusal(used(&mut document, &pattern, &goal, &[], &balls, &choices)),
+        "AF-EDIT-145"
+    );
+    assert_eq!(document, before);
+}
+
+/// #1770, item 3: an alternative chosen and then left out by the ball on its
+/// own line is not built, so it does not count towards "m of n".
+#[test]
+fn issue_1770_an_alternative_left_out_does_not_count() {
+    let ball = |kind: &str, bound: &str| {
+        variant("pattern-choice.sacm.xmi", |text| {
+            text.replace(
+                r#"<description xmi:id="d_G2">"#,
+                &format!(
+                    r#"<taggedValue xmi:id="tv_G2_multiplicity"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="{kind}" /></content></taggedValue>
+      <description xmi:id="d_G2">"#
+                ),
+            )
+            .replace(r#"content="1 of 3""#, &format!(r#"content="{bound} of 3""#))
+            .replace(
+                r#"<key><value content="upperBound" /></key><content><value content="1" />"#,
+                &format!(
+                    r#"<key><value content="upperBound" /></key><content><value content="{bound}" />"#
+                ),
+            )
+        })
+    };
+    let hollow = |included: bool| BallAnswer::Optional {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        included,
+    };
+    let (document, goal) = case();
+    let attempt = |pattern: &Document, balls: &[BallAnswer], chosen: &[&str]| {
+        let mut document = document.clone();
+        used(
+            &mut document,
+            pattern,
+            &goal,
+            &[],
+            balls,
+            &[choose("Ch1", &[], chosen)],
+        )
+        .map(|_| {
+            let shown = view(&document, "en");
+            let mut built: Vec<String> = below(&shown, &goal)
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+            built.sort();
+            built
+        })
+    };
+    let [testing, analysis, field] = [
+        "Testing shows the system is acceptably safe.",
+        "Analysis shows the system is acceptably safe.",
+        "Field experience shows the system is acceptably safe.",
+    ];
+    let one = ball("optional", "1");
+    let two = ball("optional", "2");
+    // Short of the count because of it.
+    assert_eq!(
+        refusal(attempt(&one, &[hollow(false)], &["G2"])),
+        "AF-EDIT-115"
+    );
+    assert_eq!(
+        refusal(attempt(&two, &[hollow(false)], &["G2", "G3"])),
+        "AF-EDIT-115"
+    );
+    assert_eq!(
+        attempt(&two, &[hollow(true)], &["G2", "G3"]).expect("built"),
+        [analysis, testing]
+    );
+    // As many as the count without it.
+    assert_eq!(
+        attempt(&two, &[hollow(false)], &["G2", "G3", "G4"]).expect("built"),
+        [analysis, field]
+    );
+    // A list with no instance builds none either; one with two is one
+    // alternative.
+    let many = ball("many", "1");
+    let rows = |rows: usize| BallAnswer::Many {
+        element: "G2".to_owned(),
+        within: Vec::new(),
+        instances: vec![Vec::new(); rows],
+    };
+    assert_eq!(refusal(attempt(&many, &[rows(0)], &["G2"])), "AF-EDIT-115");
+    assert_eq!(
+        attempt(&many, &[rows(2)], &["G2"]).expect("built"),
+        [testing, testing]
+    );
+}
+
+/// #1770, item 3, for a choice asked once per instance of a solid ball: each
+/// instance's own answer says which of its alternatives are left out.
+#[test]
+fn issue_1770_an_alternative_left_out_is_counted_per_instance() {
+    let pattern = variant("pattern-choice-nested.sacm.xmi", |text| {
+        let from = r#"<description xmi:id="d_G3">"#;
+        assert_eq!(text.matches(from).count(), 1, "setup");
+        text.replace(
+            from,
+            &format!(
+                r#"<taggedValue xmi:id="tv_G3_ball"><key><value content="assuranceForge.gsn.multiplicity" /></key><content><value content="optional" /></content></taggedValue>{from}"#
+            ),
+        )
+    });
+    let (document, goal) = case();
+    let attempt = |first: bool, second: bool| {
+        let hollow = |row: usize, included: bool| BallAnswer::Optional {
+            element: "G3".to_owned(),
+            within: vec![row],
+            included,
+        };
+        let mut document = document.clone();
+        used(
+            &mut document,
+            &pattern,
+            &goal,
+            &system(),
+            &[
+                hazards(&["overheating", "lock-up"]),
+                hollow(0, first),
+                hollow(1, second),
+            ],
+            &[
+                choose("Ch1", &[0], &["G3", "G4"]),
+                choose("Ch2", &[0], &["G5"]),
+                choose("Ch1", &[1], &["G3"]),
+            ],
+        )
+        .map(|_| document)
+    };
+    let built = attempt(false, true).expect("one of two for each");
+    let shown = view(&built, "en");
+    let of = |hazard: &str| {
+        let goal = node(&shown, &format!("{hazard} is acceptably managed."));
+        below(&shown, &goal.id)
+    };
+    assert_eq!(
+        of("overheating"),
+        ["overheating is mitigated by a safety function."]
+    );
+    assert_eq!(of("lock-up"), ["lock-up is eliminated by design."]);
+    for (first, second) in [(true, true), (false, false), (true, false)] {
+        assert_eq!(refusal(attempt(first, second)), "AF-EDIT-115");
+    }
+}

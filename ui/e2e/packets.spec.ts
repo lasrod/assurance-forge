@@ -8,7 +8,7 @@
 
 import { expect, test, type Page } from '@playwright/test';
 import { toggletipSaid } from './patterns';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 
 const SAMPLE = 'review-packets.sacm.xmi';
 
@@ -49,7 +49,7 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   await opened(page);
   await packetOf(page, /\bG1( ?[,、]|$)/, 'G1');
   await expect(page.getByRole('dialog')).toContainText('Review packet of Goal G1');
-  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.12.2');
+  await expect(dialog(page).getByTestId('packet-profile')).toContainText('Claim review · GSN Goal · SCCG 0.17.0');
   await expect(dialog(page).getByTestId('packet-pass')).toHaveCount(4);
   await expect(packetPass(page, 'wording')).toContainText('Not reviewed');
   // The selected claim, as the case has it.
@@ -66,9 +66,9 @@ test('the top claim’s packet: its profile, passes, packages and pre-checks', a
   // No carrier in SACM for these.
   await expect(pkg(page, 'EVIDENCE_BASIS')).toHaveAttribute('data-state', 'not_implemented');
   await expect(pkg(page, 'EVIDENCE_BASIS').getByTestId('packet-package-reason')).toHaveText('The case has no place for this in SACM, so it is not sent.');
-  // The pre-checks, both clear.
-  await expect(dialog(page).getByTestId('packet-precheck')).toHaveCount(2);
-  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="clear"]')).toHaveCount(2);
+  // The pre-checks, all clear.
+  await expect(dialog(page).getByTestId('packet-precheck')).toHaveCount(3);
+  await expect(dialog(page).locator('[data-testid="packet-precheck"][data-result="clear"]')).toHaveCount(3);
   await close(page);
 });
 
@@ -247,7 +247,7 @@ test('the closing question and the recovery copy count marks', async ({ page, co
   await asking.getByRole('button', { name: 'Cancel' }).click();
   // A crash instead: the copy offers the mark back.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
   const again = await context.newPage();
   await opened(again);
   await expect(again.getByTestId('recovery-also')).toHaveText('Also 1 check.');

@@ -1,0 +1,36 @@
+en G1 Goal G1 Some("G1") Some("The system is acceptably safe to operate.") in Some("argpkg_choice") []
+en Ch1 Choice Ch1 Some("Ch1") Some("1 of 3") in Some("argpkg_choice") []
+en G2 Goal G2 Some("G2") Some("Testing shows the system is acceptably safe.") in Some("argpkg_choice") []
+en G3 Goal G3 Some("G3") Some("Analysis shows the system is acceptably safe.") in Some("argpkg_choice") []
+en G4 Goal G4 Some("G4") Some("Field experience shows the system is acceptably safe.") in Some("argpkg_choice") []
+en G5 Goal G5 Some("G5") Some("Bench tests pass.") in Some("argpkg_choice") []
+en G6 Goal G6 Some("G6") Some("Vehicle tests pass.") in Some("argpkg_choice") []
+en G7 Goal G7 Some("G7") Some("Simulation tests pass.") in Some("argpkg_choice") []
+en Sn1 Solution Sn1 Some("Sn1") Some("Fault tree analysis.") in Some("argpkg_choice") []
+en claim_1 Goal G8 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("argpkg_choice") []
+en G1 -> Ch1 SupportedBy by I1 None
+en Ch1 -> G2 SupportedBy by I1 None
+en Ch1 -> G3 SupportedBy by I1 None
+en Ch1 -> G4 SupportedBy by I1 None
+en G2 -> G5 SupportedBy by I5 None
+en G2 -> G6 SupportedBy by I6 None
+en G2 -> G7 SupportedBy by I7 None
+en G3 -> Sn1 SupportedBy by E1 None
+ja G1 Goal G1 Some("G1") Some("システムは運用するのに十分に安全である。") in Some("argpkg_choice") []
+ja Ch1 Choice Ch1 Some("Ch1") Some("1 of 3") in Some("argpkg_choice") []
+ja G2 Goal G2 Some("G2") Some("試験がシステムの十分な安全性を示す。") in Some("argpkg_choice") []
+ja G3 Goal G3 Some("G3") Some("解析がシステムの十分な安全性を示す。") in Some("argpkg_choice") []
+ja G4 Goal G4 Some("G4") Some("運用実績がシステムの十分な安全性を示す。") in Some("argpkg_choice") []
+ja G5 Goal G5 Some("G5") Some("台上試験に合格する。") in Some("argpkg_choice") []
+ja G6 Goal G6 Some("G6") Some("車両試験に合格する。") in Some("argpkg_choice") []
+ja G7 Goal G7 Some("G7") Some("シミュレーション試験に合格する。") in Some("argpkg_choice") []
+ja Sn1 Solution Sn1 Some("Sn1") Some("故障の木解析。") in Some("argpkg_choice") []
+ja claim_1 Goal G8 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("argpkg_choice") []
+ja G1 -> Ch1 SupportedBy by I1 None
+ja Ch1 -> G2 SupportedBy by I1 None
+ja Ch1 -> G3 SupportedBy by I1 None
+ja Ch1 -> G4 SupportedBy by I1 None
+ja G2 -> G5 SupportedBy by I5 None
+ja G2 -> G6 SupportedBy by I6 None
+ja G2 -> G7 SupportedBy by I7 None
+ja G3 -> Sn1 SupportedBy by E1 None

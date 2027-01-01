@@ -82,15 +82,16 @@ pub fn set_statement_language(
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
-    let values = match af_terms::text::retagged(document, &before, from, to, when_held) {
-        Retagged::Values(values) => values,
+    let (values, dropped) = match af_terms::text::retagged(document, &before, from, to, when_held) {
+        Retagged::Values(values) => (values, None),
+        Retagged::Replaced(values, dropped) => (values, Some(dropped)),
         Retagged::Unchanged => return Ok(TextSet::Unchanged),
         Retagged::NotHeld => return Err(refused(Refusal::TextNotHeld)),
         Retagged::TargetHeld => return Err(refused(Refusal::LanguageHeld)),
         Retagged::Expression => return Err(refused(Refusal::TextIsExpression)),
     };
     let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
-    let operation = statement_written(element, description, &before, values)?;
+    let operation = statement_written(element, description, &before, values, dropped)?;
     // A value or the description named by metadata or by a part is refused, not dropped (#802).
     super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)
@@ -118,10 +119,10 @@ pub fn remove_statement_text(
         .content()
         .map(|content| content.values().to_vec())
         .unwrap_or_default();
-    let values =
+    let (values, dropped) =
         af_terms::text::removed(document, &before, from).ok_or(refused(Refusal::TextNotHeld))?;
     let element = document.get(id).ok_or(refused(Refusal::NotANode))?;
-    let operation = statement_written(element, description, &before, values)?;
+    let operation = statement_written(element, description, &before, values, Some(dropped))?;
     // A value or the description named by metadata or by a part is refused, not dropped (#802).
     super::named::unfreed(document, [&operation]).map_err(refused)?;
     applied(document, operation)

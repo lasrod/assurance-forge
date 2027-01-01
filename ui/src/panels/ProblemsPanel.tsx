@@ -16,7 +16,7 @@ import {
   MenuSeparator,
   Toolbar,
   ToolbarGroup,
-  TriangleAlert,
+  TriangleExclamationPoint,
   useContextMenu,
 } from '../design';
 import { DEFAULT_FILTERS, SEVERITY_FILTERS, type ProblemFilters, type SeverityFilter } from '../shell/layout';
@@ -140,7 +140,7 @@ const TERM_PROBLEMS = new Set(['AF-GLOS-001', 'AF-GLOS-002', 'AF-GSN-028']);
 
 const MARKS: Record<ProblemSeverity, { icon: typeof CircleX; name: MessageKey }> = {
   error: { icon: CircleX, name: 'severityError' },
-  warning: { icon: TriangleAlert, name: 'severityWarning' },
+  warning: { icon: TriangleExclamationPoint, name: 'severityWarning' },
   info: { icon: Info, name: 'severityInfo' },
 };
 
@@ -165,6 +165,7 @@ export function ProblemsPanel({
   onFilters,
   reveal = null,
   onRevealed,
+  onChosen,
   prechecks = null,
   onOpenFinding,
   freshness = 'current',
@@ -191,6 +192,8 @@ export function ProblemsPanel({
   /** A problem to choose, by its place in the list of `revision`: a mark clicked on the diagram (PL5). */
   reveal?: { revision: number; row: number } | null;
   onRevealed?: () => void;
+  /** The problem chosen, by its place in the list, or null. */
+  onChosen?: (row: number | null) => void;
   /**
    * SCCG's pre-checks: each one's interpretation, which goes with its
    * candidates (SG6), and the way to open a guideline in its tab.
@@ -231,9 +234,8 @@ export function ProblemsPanel({
   const chosenShown = useRef<string | null>(null);
   const rowMenu = useContextMenu({
     onOpen: (request) => {
-      // The row under the pointer, or the one with the focus, or the
-      // chosen row's, from its ⋯; none elsewhere, where the browser's own
-      // menu stays. The ⋯ under the pointer alone is no row's here.
+      // The row under the pointer, or the chosen row's, from its ⋯; none
+      // elsewhere, where the browser's own menu stays. The ⋯ under the pointer alone is no row's here.
       const option = request.target.closest<HTMLElement>('[role="option"]');
       const onMore = request.target.closest('.datum-list-row-action:not([data-hover])') !== null;
       const row = option ? shownRows.current[Number(option.dataset.index)] : onMore ? (chosenShown.current ?? undefined) : undefined;
@@ -263,7 +265,10 @@ export function ProblemsPanel({
     });
     return () => cancelAnimationFrame(frame);
   }, [regain]);
+  const chosenNow = chosen !== null && chosen.revision === problems?.revision ? Number.parseInt(chosen.row, 10) : null;
+  useEffect(() => onChosen?.(chosenNow), [onChosen, chosenNow]);
   // A problem asked for from the diagram: chosen, and brought into view.
+  const [asked, setAsked] = useState<{ revision: number; row: string } | null>(null);
   const [revealing, setRevealing] = useState<{ revision: number; row: string } | null>(null);
   // The revision a repair was asked at: when the list of the next comes,
   // the focus the repair's button took with it goes to the list (#860),
@@ -281,9 +286,10 @@ export function ProblemsPanel({
   }, [problems, refocus]);
   useEffect(() => {
     if (!reveal) return;
-    const asked = { revision: reveal.revision, row: String(reveal.row) };
-    setChosen(asked);
-    setRevealing(asked);
+    const row = { revision: reveal.revision, row: String(reveal.row) };
+    setAsked(row);
+    setChosen(row);
+    setRevealing(row);
   }, [reveal]);
   // Once the row is drawn chosen, after the render that chose it: brought
   // into view, and only then is the request done. Not on the next frame:
@@ -336,10 +342,12 @@ export function ProblemsPanel({
   }
   const all = problems.problems;
   const chosenRow = chosen?.revision === problems.revision ? chosen.row : null;
+  // One asked for from elsewhere is shown while it is chosen, whatever the filters hide.
+  const isAskedFor = (index: number) => asked?.revision === problems.revision && asked.row === chosenRow && Number(asked.row) === index;
   // Each row's value is its place in the whole list and its code
   // (`rowValue`): a row whose problem changes under a menu open on it is
   // another row, so the menu goes with it rather than act on another kind.
-  const rows = all.map((problem, index) => ({ problem, value: rowValue(index, problem) })).filter(({ problem }) => shown(problem, filters));
+  const rows = all.map((problem, index) => ({ problem, value: rowValue(index, problem) })).filter(({ problem }, index) => shown(problem, filters) || isAskedFor(index));
   shownRows.current = rows.map((row) => row.value);
   shownRevision.current = problems.revision;
   const menuRow = menuAt?.revision === problems.revision && shownRows.current.includes(menuAt.row) ? menuAt.row : null;
@@ -607,8 +615,9 @@ export function ProblemsPanel({
           {t('problemsNoneShown')}
         </p>
       ) : (
-        // The row's menu from a right-click, Shift+F10 or the Menu key (PF2);
-        // the chosen row's ⋯ holds the same, for touch and the Tab key.
+        // The row's menu from a right-click (PF2). The row's ⋯ holds the same,
+        // for touch and the Tab key, and is what Shift+F10 and the Menu key
+        // open on a row (DATUM 0.6.6).
         <div className="af-problems-rows" {...rowMenu.triggerProps}>
           <ListBox
             label={t('problems')}

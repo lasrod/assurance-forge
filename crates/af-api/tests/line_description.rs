@@ -67,7 +67,7 @@ fn propose_all(
                 af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
             })
             .collect(),
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,
@@ -194,4 +194,37 @@ fn w109_a_line_of_a_file_open_read_only_is_not_written() {
         &core.set_text_in(line, TextField::Statement, "Text.", "en"),
         "AF-EDIT-126",
     );
+}
+
+/// The text a proposal says it replaces is the one the edit takes, the one
+/// shown, though an empty value of the language stands before it (#1772).
+#[test]
+fn issue_1772_what_a_proposal_replaces_is_the_text_shown() {
+    let had = "Hardware and software faults together are all the faults.";
+    let text = String::from_utf8(DESCRIBED.to_vec()).expect("setup");
+    let at = text.find(had).expect("setup: the description");
+    let start = text[..at].rfind("<value").expect("setup: its value");
+    let end = at + text[at..].find("/>").expect("setup: its end") + 2;
+    let text = format!(
+        r#"{}<value lang="en" content=""/><value lang="en-GB" content="{had}"/>{}"#,
+        &text[..start],
+        &text[end..]
+    );
+    for said in ["Every fault is one of the two.", ""] {
+        let mut core = opened(text.as_bytes());
+        let command = serde_json::json!({
+            "command": "setText", "element": "I1", "field": "Statement",
+            "text": said, "language": "en"
+        });
+        propose(&mut core, &command).expect("filed");
+        let filed = proposal(&core);
+        assert_eq!(filed.changes[0].replaced.as_deref(), Some(had), "{said:?}");
+        assert_eq!(
+            filed.changes[0].text_languages,
+            [Some("en-GB".to_owned())],
+            "{said:?}"
+        );
+        applied(&core.accept_proposal(&filed.id, None, None, 2.0));
+        assert!(!written(&mut core).contains(had), "{said:?}");
+    }
 }

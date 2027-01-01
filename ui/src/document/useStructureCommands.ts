@@ -74,6 +74,7 @@ export function useStructureCommands({ coreRef, shown, latest, outlineRef, setSt
           // The lines that lost it as a premise and keep their description
           // (W18, #929), by the node each supports.
           described: shownRemoval.described,
+          references: shownRemoval.references,
         },
       );
     },
@@ -114,12 +115,27 @@ export function useStructureCommands({ coreRef, shown, latest, outlineRef, setSt
    * revision. The view keeps `anchor`, the line's upper end, in place.
    */
   const removeAcp = useCallback(
-    (relationship: string, claim: string, shownRemoval: AcpRemoval, withArgument: boolean, anchor: string, onShown: EditShown) =>
-      void edit((on) => on.removeAcp(relationship, claim, withArgument, shownRemoval.revision), 'remove', anchor, null, onShown, {
-        kind: 'acpRemoved',
-        label: shownRemoval.label,
-        withArgument: withArgument && shownRemoval.argument !== null,
-      }),
+    (relationship: string, claim: string, shownRemoval: AcpRemoval, withArgument: boolean, anchor: string, onShown: EditShown, onMade?: (revision: number) => void) => {
+      const gone = withArgument && shownRemoval.argument !== null;
+      void edit(
+        async (on) => {
+          const result = await on.removeAcp(relationship, claim, withArgument, shownRemoval.revision);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'remove',
+        anchor,
+        null,
+        onShown,
+        {
+          kind: 'acpRemoved',
+          label: shownRemoval.label,
+          withArgument: gone,
+          // Its goal gone too, none stands for it (V16, #1827).
+          references: gone ? [] : shownRemoval.references,
+        },
+      );
+    },
     [edit],
   );
   /**
@@ -176,6 +192,7 @@ export function useStructureCommands({ coreRef, shown, latest, outlineRef, setSt
           to: named.to,
           acps: shownRemoval.acps,
           ball: shownRemoval.ball,
+          references: shownRemoval.references,
         },
       ),
     [edit],

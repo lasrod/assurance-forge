@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use af_gsn::commands::TextField;
 use af_gsn::view::{View, view};
+use af_review::packet::Beside;
 use af_review::{
     Availability, Case, Change, Content, Packet, PacketPackage, PrecheckOutcome, Refusal, Review,
     Sources, State, check_from_packet, packet,
@@ -279,10 +280,8 @@ fn g5_every_packet_carries_the_review_result_instruction_and_the_four_assessment
     assert!(
         published
             .instruction
-            .starts_with("Return one assessment for every guideline in this request")
-            && published
-                .instruction
-                .contains("A finding cites one guideline"),
+            .starts_with("Return one assessment per requested guideline")
+            && published.instruction.contains("Cite the guideline ID"),
         "{}",
         published.instruction
     );
@@ -668,14 +667,17 @@ fn pk4_the_prechecks_of_the_node_with_their_interpretation() {
         results("G7"),
         [
             o("check-explicit-strategy", Candidate),
-            o("check-evidence-trace", Candidate)
+            o("check-evidence-trace", Candidate),
+            // SCCG 0.16.0's CL.1 pre-check.
+            o("check-claim-requirement-phrasing", Clear)
         ]
     );
     assert_eq!(
         results("G1"),
         [
             o("check-explicit-strategy", Clear),
-            o("check-evidence-trace", Clear)
+            o("check-evidence-trace", Clear),
+            o("check-claim-requirement-phrasing", Clear)
         ]
     );
     // Evidence gets the evidence checks: a whole report with nothing
@@ -1034,6 +1036,7 @@ fn issue_832_a_prior_finding_said_no_longer_to_apply_carries_the_word_while_open
     assert!(prior(&review).get("no_longer_applies").is_none());
     review
         .no_longer_applies_by(
+            held.case(),
             "F1",
             "G2",
             Some("wording"),
@@ -1451,7 +1454,7 @@ fn pk7_any_finding_open_in_a_marked_pass_takes_the_mark_away() {
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert!(marked(&review, "wording"));
     review
-        .reopen("F1")
+        .reopen_in(held.case(), "F1")
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     assert!(!marked(&review, "wording"), "reopened");
     // Edited into another pass: AR.1 is of the structure pass.
@@ -1656,10 +1659,10 @@ fn pk2_an_away_element_is_typed_as_what_it_repeats_and_marked_away_with_its_modu
         json!({ "cites": "BG2", "module": "api_braking", "module_name": "BrakingInterface" })
     );
     // A node that is no away element, whose kind the file does not say
-    // (R7): no mark, and the type `selectable_elements` names for it, none,
-    // as a string (contract 4.0.0; #1397, L2b).
+    // (R7): no mark, and the type `Unknown` (contract 6.0.0, V40).
     let neutral = item(children, "declared_otherwise");
-    assert_eq!(neutral["element_type"], "");
+    assert_eq!(neutral["element_type"], "Unknown");
+    assert!(neutral.get("source_type").is_none(), "{neutral}");
     assert!(neutral.get("away").is_none(), "{neutral}");
     // An away solution among a claim's evidence, an away context and
     // assumption among its context; each typed as what it repeats.
@@ -1821,6 +1824,59 @@ fn pk2_the_evidence_path_follows_each_away_goal_of_a_contract_module_both_ways()
         ["ref_contract", "away_required", "away_provided", "BG1"]
     );
     assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+}
+
+/// An away goal of a contract module whose cited goal is not here is
+/// reported as such, and what supports it in the contract is still on the
+/// path (V27, #1788).
+#[test]
+fn an_unavailable_citation_does_not_hide_the_support_an_away_goal_has_here() {
+    let mut held = Held::new(parse(CONTRACT), "en");
+    for node in &mut held.view.nodes {
+        if node.id == "away_required"
+            && let Some(away) = &mut node.away
+        {
+            away.cites = "not_here".to_owned();
+        }
+    }
+    let g2 = held.built("G2");
+    let path = field(&g2, "EVIDENCE_PATH", "path_elements");
+    assert_eq!(
+        ids(path),
+        ["ref_contract", "away_required", "away_provided", "BG1"]
+    );
+    assert_eq!(item(path, "away_required")["citation_unavailable"], true);
+    assert_eq!(ids(field(&g2, "EVIDENCE_PATH", "evidence_items")), ["BSn1"]);
+}
+
+/// Evidence directly under an away goal supports that claim, whose other
+/// evidence is not known here (V27a, #1788).
+#[test]
+fn an_away_goal_is_a_claim_the_evidence_under_it_supports() {
+    let with = CONTRACT.replace(
+        r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn1"><name content="CSn1" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract_test" source="CSn1" target="away_required"><name content="ev_contract_test" /></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_required""#,
+    );
+    assert_ne!(with, CONTRACT, "setup");
+    let held = Held::new(parse(&with), "en");
+    let packet = held.built("CSn1");
+    let claims = field(&packet, "SUPPORTED_CLAIMS", "supported_claims");
+    assert_eq!(ids(claims), ["away_required"]);
+    let away = item(claims, "away_required");
+    assert_eq!(away["away"]["cites"], "G2");
+    assert!(away.get("other_evidence_ids").is_none(), "{away}");
+}
+
+#[test]
+fn an_away_solution_without_its_target_reports_the_unresolved_citation() {
+    let mut held = Held::new(parse(MODULAR), "en");
+    held.view.nodes.retain(|n| n.id != "BSn1");
+    let packet = held.built("away_solution");
+    let unresolved = field(&packet, "SUPPORTED_CLAIMS", "unresolved_references");
+    assert_eq!(unresolved[0]["cites"], "BSn1");
+    assert_eq!(unresolved[0]["citation_unavailable"], true);
 }
 
 #[test]
@@ -2052,10 +2108,16 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // SU.1 was the application's in these before SCCG published it (#1024).
     assert_eq!(marked("A1", None, "0.11.0"), State::Current);
     assert_eq!(marked("C1", None, "0.11.0"), State::Current);
-    // Made against this catalogue, or 0.12.0, which differs from it in no
-    // pass: current; against one not known: stale.
-    assert_eq!(marked("G1", Some("structure"), "0.12.2"), State::Current);
-    assert_eq!(marked("G1", Some("structure"), "0.12.0"), State::Current);
+    // SCCG 0.16.0 added AR.2 to the claim's structure pass, and nothing to
+    // the others.
+    assert_eq!(marked("G1", Some("structure"), "0.12.2"), stale);
+    assert_eq!(marked("G1", Some("structure"), "0.15.0"), stale);
+    // 0.17.0 only asks less of AR.2: what found nothing before still holds.
+    assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
+    assert_eq!(marked("G1", Some("structure"), "0.17.0"), State::Current);
+    assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
+    assert_eq!(marked("G1", Some("wording"), "0.12.0"), State::Current);
+    // Against a version not known: stale.
     assert_eq!(marked("Sn1", None, "0.12.1"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.10.0"), stale);
     assert_eq!(marked("G1", Some("wording"), "0.13.0"), stale);
@@ -2226,7 +2288,7 @@ fn l1_a_proposal_in_the_history_has_its_summary() {
             .propose(
                 &held.document,
                 &draft,
-                None,
+                &[],
                 Some("Ada"),
                 None,
                 None,
@@ -2526,6 +2588,199 @@ fn small(elements: &str) -> Held {
         )),
         "en",
     )
+}
+
+/// As in SCCG's challenge-target-scope, the earlier context has the later
+/// link. Its place in the argument determines its place in the packet.
+#[test]
+fn direct_context_follows_argument_order_before_any_cut() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C1"><name content="C1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1"><name content="X1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X2" source="C2" target="G1"><name content="X2"/></argumentElement>"#,
+    );
+    let packet = held.built("G1");
+    assert_eq!(
+        ids(field(&packet, "DIRECT_CONTEXT", "context_elements")),
+        ["C2", "C1"]
+    );
+}
+
+/// Of two lines to one assumption, a defeated one says nothing of the other,
+/// whichever comes first (#1788).
+#[test]
+fn a_context_with_a_line_that_stands_is_not_shown_as_defeated() {
+    for (first, second) in [(true, false), (false, true), (true, true)] {
+        let line = |id: &str, defeated: bool| {
+            format!(
+                r#"    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="{id}" source="A1" target="G1"{}><name content="{id}"/></argumentElement>"#,
+                if defeated {
+                    r#" assertionDeclaration="defeated""#
+                } else {
+                    ""
+                }
+            )
+        };
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="A1" assertionDeclaration="assumed"><name content="A1"/></argumentElement>
+{}
+{}"#,
+            line("X1", first),
+            line("X2", second)
+        ));
+        let packet = held.built("G1");
+        let assumptions = field(&packet, "DIRECT_CONTEXT", "assumptions");
+        assert_eq!(ids(assumptions), ["A1"]);
+        assert_eq!(
+            item(assumptions, "A1").get("line_defeated") == Some(&json!(true)),
+            first && second,
+            "{first} {second}"
+        );
+    }
+}
+
+/// A node citing several artifacts, one of them here, cites what is here.
+#[test]
+fn evidence_with_one_of_its_artifacts_here_is_not_unavailable() {
+    for (cited, missing) in [("gone Sn2", false), ("gone lost", true)] {
+        let held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1" referencedArtifactElement="{cited}"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>"#
+        ));
+        let packet = held.built("G1");
+        let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+        assert_eq!(
+            item(evidence, "Sn1").get("cites").is_some(),
+            missing,
+            "{cited}"
+        );
+        // It is evidence reached all the same, not a path cut short.
+        let flag = item(evidence, "Sn1").get("citation_unavailable");
+        assert!(flag.is_none(), "{cited}");
+    }
+}
+
+/// A justification is not given the evidence of a goal it is on a defeated
+/// line to, unless another line to that goal stands (#1788).
+#[test]
+fn a_defeated_context_line_gives_a_justification_no_evidence() {
+    for (second, origins) in [("", None), ("X2", Some(json!(["G1"])))] {
+        let other = if second.is_empty() {
+            String::new()
+        } else {
+            format!(
+                r#"    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="{second}" source="J1" target="G1"><name content="{second}"/></argumentElement>"#
+            )
+        };
+        let mut held = small(&format!(
+            r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic"><name content="J1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="J1" target="G1" assertionDeclaration="defeated"><name content="X1"/></argumentElement>
+{other}
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>"#
+        ));
+        for node in &mut held.view.nodes {
+            if node.id == "J1" {
+                node.kind = af_gsn::view::NodeKind::Justification;
+            }
+        }
+        let packet = held.built("J1");
+        assert_eq!(packet.profile.id, "justification_review", "setup");
+        let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+        let found = evidence
+            .as_array()
+            .and_then(|items| items.first())
+            .map(|sn1| sn1["support_origins"].clone());
+        assert_eq!(found, origins, "{second}");
+    }
+}
+
+/// A goal an assurance claim point names has the evidence under it alone:
+/// what it qualifies is not evidence for it (#1788).
+#[test]
+fn a_confidence_goal_is_not_given_the_evidence_of_what_it_qualifies() {
+    let held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG"><name content="CG"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG2"><name content="CG2"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="CG2" target="CG"><name content="I1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="CG"><name content="E1"/></argumentElement>"#,
+    );
+    let packet = held.built("CG");
+    assert_eq!(packet.profile.id, "claim_review", "setup");
+    assert_eq!(state(&packet, "CONFIDENCE_OF"), Availability::Available);
+    assert_eq!(state(&packet, "EVIDENCE_PATH"), Availability::Empty);
+    // Its own evidence it has, and that alone.
+    let own = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="CG"><name content="CG"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn2"><name content="Sn2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sn2" target="CG"><name content="E2"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1" metaClaim="CG"><name content="E1"/></argumentElement>"#,
+    );
+    let packet = own.built("CG");
+    let evidence = field(&packet, "EVIDENCE_PATH", "evidence_items");
+    assert_eq!(ids(evidence), ["Sn2"]);
+    assert!(item(evidence, "Sn2").get("support_origins").is_none());
+}
+
+/// A node of no known kind under a claim may be evidence, so the claim's
+/// other evidence is not said to be none (#1788).
+#[test]
+fn other_evidence_is_left_out_when_a_node_beside_it_is_of_no_known_kind() {
+    let mut held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sn1"><name content="Sn1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Sx"><name content="Sx"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="Sn1" target="G1"><name content="E1"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E2" source="Sx" target="G1"><name content="E2"/></argumentElement>"#,
+    );
+    let others = |held: &Held| {
+        let packet = held.built("Sn1");
+        item(field(&packet, "SUPPORTED_CLAIMS", "supported_claims"), "G1")
+            .get("other_evidence_ids")
+            .cloned()
+    };
+    assert_eq!(others(&held), Some(json!(["Sx"])));
+    for node in &mut held.view.nodes {
+        if node.id == "Sx" {
+            node.kind = af_gsn::view::NodeKind::Neutral;
+        }
+    }
+    assert_eq!(others(&held), None);
+    // Nor when the line's other end is not in the view at all.
+    held.view.nodes.retain(|node| node.id != "Sx");
+    assert_eq!(others(&held), None);
+}
+
+/// A sibling that is defeated says so, as an element of any list does
+/// (V34): it covers no case (#1788).
+#[test]
+fn a_defeated_sibling_says_it_is_defeated() {
+    let mut held = small(
+        r#"    <argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="G1"/></argumentElement>
+    <argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="S1"><name content="S1"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G2"><name content="G2"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="G4"><name content="G4"/></argumentElement>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="I1" source="G2 G3 G4" target="G1" reasoning="S1"><name content="I1"/></argumentElement>"#,
+    );
+    for node in &mut held.view.nodes {
+        node.defeated = node.id == "G3";
+    }
+    let packet = held.built("G2");
+    let siblings = field(&packet, "SIBLING_CLAIMS", "siblings");
+    assert_eq!(ids(siblings), ["G3", "G4"]);
+    assert_eq!(item(siblings, "G3")["defeated"], true);
+    assert!(item(siblings, "G4").get("defeated").is_none());
 }
 
 /// An inherited item's `distance` and `through`, by its id.
@@ -2868,7 +3123,16 @@ fn d6_the_history_matches_sccgs_payload_schema() {
             .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     }
     review
-        .no_longer_applies_by("F1", "G2", Some("wording"), "Reworded.", None, None, 2.0)
+        .no_longer_applies_by(
+            held.case(),
+            "F1",
+            "G2",
+            Some("wording"),
+            "Reworded.",
+            None,
+            None,
+            2.0,
+        )
         .unwrap_or_else(|refusal| panic!("{refusal:?}"));
     review
         .resolve("F2", Some("Ada"), None, 3.0)
@@ -2883,7 +3147,7 @@ fn d6_the_history_matches_sccgs_payload_schema() {
             .propose(
                 &held.document,
                 &draft,
-                None,
+                &[],
                 Some("Ada"),
                 None,
                 None,
@@ -2931,5 +3195,695 @@ fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
     assert_eq!(a1.kind, af_gsn::view::NodeKind::Neutral, "setup");
     let g1 = held.built("G1");
     let children = field(&g1, "CHILDREN", "child_elements");
-    assert_eq!(item(children, "A1")["element_type"], "");
+    assert_eq!(item(children, "A1")["element_type"], "Unknown");
+}
+
+/// `terms.sacm.xmi`, with a term of its glossary more, `value` defined as
+/// such, and G1's statement said to be `statement` where one is given.
+fn with_term(value: Option<&str>, statement: Option<&str>) -> Held {
+    let mut text = include_str!("../../../testdata/sacm/terms.sacm.xmi").to_owned();
+    if let Some(value) = value {
+        let term = format!(
+            "<terminologyElement xmi:type=\"sacm:Term\" xmi:id=\"term_long\" value=\"{value}\"><name content=\"Long\"/><description xmi:id=\"d_long\"><content><value lang=\"en\" content=\"Defined.\"/></content></description></terminologyElement>\n    "
+        );
+        let at = text
+            .find("<terminologyElement")
+            .unwrap_or_else(|| panic!("setup: a term"));
+        text.insert_str(at, &term);
+    }
+    if let Some(statement) = statement {
+        let own = "This safety case shows the system is acceptably safe in its ODD, whatever the ODDS of failure.";
+        assert_eq!(text.matches(own).count(), 1, "setup: G1's statement");
+        text = text.replace(own, statement);
+    }
+    Held::new(parse(&text), "en")
+}
+
+/// The glossary's problems, but for those of the term added, which is new.
+fn glossary_problems(held: &Held) -> Vec<af_terms::problems::Finding> {
+    let nodes: Vec<af_terms::problems::Node<'_>> = held
+        .view
+        .nodes
+        .iter()
+        .map(|node| af_terms::problems::Node {
+            id: &node.id,
+            identifier: &node.identifier,
+            statement_of: None,
+        })
+        .collect();
+    af_terms::problems::problems(&held.document, &nodes)
+}
+
+/// Each node's packet, as an agent is sent it.
+fn sent(held: &Held) -> Vec<Value> {
+    let payloads = payload_schema::Payloads::published(catalogue());
+    held.view
+        .nodes
+        .iter()
+        .filter_map(|node| held.packet(&Review::new(), &node.id, None).ok())
+        .map(|packet| {
+            assert_eq!(payloads.problems(&packet), Vec::<String>::new());
+            serde_json::to_value(&packet).unwrap_or_default()
+        })
+        .collect()
+}
+
+/// A term of more than 1,000 characters is not looked for in texts, and the
+/// packet says so: its glossary is `partial`, not empty, with how many were
+/// not looked for. An acronym such a term contains is not reported as one
+/// the glossary does not define.
+#[test]
+fn l3_a_term_too_long_to_find_makes_the_glossary_partial() {
+    for (length, state_of, omitted) in [
+        (1000, Availability::Available, BTreeMap::new()),
+        (
+            1001,
+            Availability::Partial,
+            BTreeMap::from([("terms".to_owned(), 1)]),
+        ),
+    ] {
+        // Kana and an acronym: characters are counted, not bytes.
+        let value = format!("{} SOTIF", "あ".repeat(length - 6));
+        let held = with_term(Some(&value), Some(&format!("{value} holds.")));
+        let g1 = held.built("G1");
+        let glossary = package(&g1, "PROJECT_GLOSSARY");
+        assert_eq!(glossary.state, state_of, "{length}");
+        assert_eq!(glossary.omitted, omitted, "{length}");
+        assert!(glossary.when_absent.is_none());
+        let terms = field(&g1, "PROJECT_GLOSSARY", "terms");
+        assert_eq!(
+            terms
+                .as_array()
+                .is_some_and(|terms| terms.iter().any(|term| term["term"] == value.as_str())),
+            length == 1000
+        );
+        assert!(
+            glossary_problems(&held)
+                .iter()
+                .all(|finding| finding.text != "SOTIF"),
+            "{length}"
+        );
+        assert!(!sent(&held).is_empty());
+    }
+    // The setup reports it where no term has it.
+    let held = with_term(None, Some("SOTIF holds."));
+    assert!(
+        glossary_problems(&held)
+            .iter()
+            .any(|finding| finding.text == "SOTIF")
+    );
+}
+
+/// Contract 5 (#1788): a checked nonmatch never counts as an omission.
+/// Even with no matches, skipping a term leaves a partial glossary.
+#[test]
+fn glossary_without_matches_is_empty_only_after_a_complete_search() {
+    let held = small(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1"><name content="Braking"/></argumentElement>"#,
+    );
+    for (length, state, omitted) in [
+        (1000, Availability::Empty, json!({})),
+        (1001, Availability::Partial, json!({"terms":1})),
+    ] {
+        let source = with_term(Some(&"x".repeat(length)), None);
+        let terms = glossary(&source.document, source.language);
+        let built = packet(
+            held.case(),
+            Sources {
+                glossary: &terms,
+                review: &Review::new(),
+                current: &BTreeSet::new(),
+            },
+            "G1",
+            None,
+        )
+        .expect("packet of G1");
+        let sent = package(&built, "PROJECT_GLOSSARY");
+        assert_eq!(sent.state, state);
+        assert_eq!(json!(sent.omitted), omitted);
+        assert_eq!(json!(sent.data), json!({"terms":[]}));
+    }
+}
+
+/// A glossary with no term too long to be looked for gives the packets and
+/// problems it did: a term of 1,000 characters that no text uses changes
+/// nothing, and one longer only the glossary's state and `omitted`.
+#[test]
+fn l3_a_glossary_without_a_term_too_long_is_sent_as_before() {
+    let own = with_term(None, None);
+    let before = sent(&own);
+    let problems = glossary_problems(&own);
+    assert!(!before.is_empty() && !problems.is_empty(), "setup");
+    let most = with_term(Some(&"x".repeat(1000)), None);
+    assert_eq!(sent(&most), before);
+    assert_eq!(glossary_problems(&most), problems);
+    let over = with_term(Some(&"x".repeat(1001)), None);
+    assert_eq!(glossary_problems(&over), problems);
+    for (mut now, before) in sent(&over).into_iter().zip(&before) {
+        let packages = now["data_packages"].as_array_mut();
+        for (now, before) in packages
+            .into_iter()
+            .flatten()
+            .zip(before["data_packages"].as_array().into_iter().flatten())
+        {
+            if now["id"] == "PROJECT_GLOSSARY" {
+                assert_eq!(now["state"], "partial");
+                assert_eq!(now["omitted"], json!({ "terms": 1 }));
+                *now = before.clone();
+            }
+        }
+        assert_eq!(&now, before);
+    }
+}
+
+/// A packet's own part (PK11) as its JSON has it.
+fn beside(held: &Held, node: &str) -> Value {
+    serde_json::to_value(&held.built(node).element).unwrap_or_default()
+}
+
+#[test]
+fn issue_1931_a_packet_names_the_node_and_its_contexts() {
+    let held = Held::new(parse(DEFEAT), "en");
+    let c1 = beside(&held, "C1");
+    assert_eq!(c1["name"], "WinterConditions", "{c1}");
+    // A goal says what its contexts are called, its own (C1) and inherited.
+    let named = json!([{ "element_id": "C1", "name": "WinterConditions" }]);
+    assert_eq!(beside(&held, "G1")["context_names"], named);
+    // One without a statement has its name as its text.
+    let bare = DEFEAT.replace(
+        r#"<description xmi:id="d_C1">"#,
+        r#"<description xmi:id="d_C1x">"#,
+    );
+    let from = bare
+        .find(r#"<description xmi:id="d_C1x">"#)
+        .unwrap_or_default();
+    let to = from + bare[from..].find("</description>").unwrap_or_default() + 14;
+    let held = Held::new(parse(&format!("{}{}", &bare[..from], &bare[to..])), "en");
+    let c1 = held.built("C1");
+    assert_eq!(field(&c1, "SELECTED_CONTEXT", "text"), "WinterConditions");
+    assert!(beside(&held, "C1").get("name").is_none());
+    assert!(beside(&held, "G1").get("context_names").is_none());
+}
+
+/// [`DEFEAT`] with `more` in its first module.
+fn defeat_with(more: &str) -> String {
+    let at = "<!-- A defeated challenge: drawn";
+    assert_eq!(DEFEAT.matches(at).count(), 1, "setup");
+    DEFEAT.replace(at, &format!("{more}{at}"))
+}
+
+fn goal_of(id: &str, more: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="{id}"{more}><name content="{id}"/><description xmi:id="d_{id}"><content><value lang="en" content="What {id} says."/></content></description></argumentElement>"#
+    )
+}
+
+fn inference(id: &str, source: &str, target: &str, more: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="{id}" source="{source}" target="{target}"{more}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+/// A goal, and its challenge of `target`.
+fn challenge(id: &str, target: &str) -> String {
+    let line = inference(&format!("on_{id}"), id, target, r#" isCounter="true""#);
+    goal_of(id, "") + &line
+}
+
+const NEEDS_SUPPORT: &str = r#" assertionDeclaration="needsSupport""#;
+
+/// `text` with the one `from` replaced.
+fn with(text: &str, from: &str, to: &str) -> String {
+    assert_eq!(text.matches(from).count(), 1, "setup: {from}");
+    text.replace(from, to)
+}
+
+/// The challenges of `node` in `text`, without their words.
+fn challenges_of(text: &str, node: &str) -> Vec<Value> {
+    let element = beside(&Held::new(parse(text), "en"), node);
+    (element["challenges"].as_array().into_iter().flatten())
+        .map(|each| {
+            let mut each = each.clone();
+            let fields = each.as_object_mut().unwrap_or_else(|| panic!("an object"));
+            for name in ["element_id", "element_type", "text"] {
+                let said = fields.remove(name);
+                assert!(said.is_some_and(|said| said != ""), "{name}: {fields:?}");
+            }
+            each
+        })
+        .collect()
+}
+
+#[test]
+fn issue_1931_a_packet_says_the_challenges_on_the_node_and_on_a_line_at_it() {
+    let said = |node: &str| challenges_of(DEFEAT, node);
+    assert_eq!(
+        said("G2"),
+        [json!({ "identifier": "CG1", "challenge": "CH1", "standing": "stands" })]
+    );
+    let of_line = json!({
+        "identifier": "CG2", "challenge": "CH3", "standing": "stands",
+        "line": { "relationship": "E1", "joins": ["G6", "Sn1"] },
+    });
+    let defeated = json!({ "identifier": "CG3", "challenge": "CH4", "standing": "defeated" });
+    assert_eq!(said("G6"), [of_line.clone(), defeated]);
+    // The line's other end says the same.
+    assert_eq!(said("Sn1"), [of_line]);
+    assert_eq!(said("G4"), said("G1"));
+    assert_eq!(said("G4")[0]["line"]["relationship"], "I2");
+    assert!(said("J1").is_empty());
+    // Answered by a challenge of its own.
+    let answered = with(
+        DEFEAT,
+        r#"source="CG2" target="E1""#,
+        r#"source="CG2" target="CG1""#,
+    );
+    assert_eq!(challenges_of(&answered, "G2")[0]["standing"], "answered");
+}
+
+/// A relationship is challenged whole: every node it joins says so, and
+/// names them all, whatever premise is first.
+#[test]
+fn issue_1931_a_challenge_of_a_line_names_all_the_line_joins() {
+    for premises in ["G2 G3 G6", "G6 G3 G2"] {
+        let text = with(
+            &defeat_with(&challenge("Q1", "I1")),
+            r#"source="G2 G3 G6""#,
+            &format!(r#"source="{premises}""#),
+        );
+        let mut joins = vec!["G1", "S1"];
+        joins.extend(premises.split(' '));
+        let q1 = json!({
+            "identifier": "Q1", "challenge": "on_Q1", "standing": "stands",
+            "line": { "relationship": "I1", "joins": joins },
+        });
+        for node in &joins {
+            let said = challenges_of(&text, node);
+            assert!(said.contains(&q1), "{node}: {said:?}");
+        }
+    }
+}
+
+/// A challenge of a challenge's line is said of the challenger, though what
+/// that line is against is a line too.
+#[test]
+fn issue_1931_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
+    let text = defeat_with(&challenge("Q1", "CH3"));
+    let line = json!({ "relationship": "CH3", "joins": ["CG2", "E1"] });
+    assert_eq!(
+        challenges_of(&text, "CG2"),
+        [json!({
+            "identifier": "Q1", "challenge": "on_Q1", "standing": "stands", "line": line
+        })]
+    );
+    assert_eq!(challenges_of(&text, "Sn1")[0]["standing"], "answered");
+}
+
+/// An away element has no packet: what challenges it, or a line at it, is
+/// said of the element it repeats.
+#[test]
+fn issue_1931_a_challenge_of_an_away_element_is_said_of_what_it_repeats() {
+    let text = defeat_with(&(challenge("Q1", "AG2") + &challenge("Q2", "VI1")));
+    let of_line = |away: Option<&str>| {
+        let line = json!({ "relationship": "VI1", "joins": ["V1", "AG2", "AG3"] });
+        let mut said = json!({
+            "identifier": "Q2", "challenge": "on_Q2", "standing": "stands", "line": line
+        });
+        if let Some(away) = away {
+            said["on_away"] = json!([away]);
+        }
+        said
+    };
+    let q1 = json!({
+        "identifier": "Q1", "challenge": "on_Q1", "standing": "stands", "on_away": ["AG2"]
+    });
+    let g2 = challenges_of(&text, "G2");
+    assert!(g2.contains(&q1), "{g2:?}");
+    assert!(g2.contains(&of_line(Some("AG2"))), "{g2:?}");
+    assert_eq!(challenges_of(&text, "G3"), [of_line(Some("AG3"))]);
+    assert_eq!(challenges_of(&text, "V1"), [of_line(None)]);
+}
+
+/// A line that joins several away goals of one goal names each of them, in
+/// the argument's order whatever the line's, and the goal itself where it
+/// is a premise of its own as well.
+#[test]
+fn issue_1931_a_challenged_line_names_every_away_element_of_the_node() {
+    let both = with(DEFEAT, r#"citedElement="G3""#, r#"citedElement="G2""#);
+    for (premises, away) in [
+        ("AG2 AG3", json!(["AG2", "AG3"])),
+        ("AG3 AG2", json!(["AG2", "AG3"])),
+        ("G2 AG3 AG2", json!(["AG2", "AG3"])),
+        ("AG3 G2", json!(["AG3"])),
+        ("G2", Value::Null),
+    ] {
+        let text = with(
+            &both.replace(
+                "<!-- A defeated challenge: drawn",
+                &format!("{}<!-- A defeated challenge: drawn", challenge("Q1", "VI1")),
+            ),
+            r#"source="AG2 AG3""#,
+            &format!(r#"source="{premises}""#),
+        );
+        let said = challenges_of(&text, "G2");
+        let of_line: Vec<_> = said
+            .iter()
+            .filter(|each| each["line"].is_object())
+            .collect();
+        assert_eq!(of_line.len(), 1, "{premises}: {said:?}");
+        assert_eq!(of_line[0]["on_away"], away, "{premises}");
+        let mut joins = vec!["V1"];
+        joins.extend(premises.split(' '));
+        assert_eq!(of_line[0]["line"]["joins"], json!(joins), "{premises}");
+    }
+}
+
+/// A challenge drawn in part is matched to its warning by its relationship,
+/// beside a whole one of the same goal.
+#[test]
+fn issue_1931_a_challenge_drawn_in_part_is_told_from_a_whole_one() {
+    let counter = r#" isCounter="true""#;
+    let text = defeat_with(
+        &(goal_of("QA", "")
+            + &goal_of("QB", "")
+            + &inference("Q1", "QA X2", "G6", counter)
+            + &inference("Q2", "QB", "G6", counter)),
+    );
+    let element = beside(&Held::new(parse(&text), "en"), "G6");
+    let said: Vec<(&str, &str)> = (element["challenges"].as_array().into_iter().flatten())
+        .filter_map(|each| Some((each["identifier"].as_str()?, each["challenge"].as_str()?)))
+        .collect();
+    assert_eq!(
+        said,
+        [("CG2", "CH3"), ("QA", "Q1"), ("QB", "Q2"), ("CG3", "CH4")]
+    );
+    assert_eq!(element["challenges_unplaced"], json!(["Q1"]));
+}
+
+/// A challenge of a relationship drawn in part: what it joins is not all
+/// said, so every node at it says that, a Strategy too.
+#[test]
+fn issue_1931_a_challenge_of_a_line_drawn_in_part_is_said() {
+    let unplaced = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        element.get("challenges_unplaced").cloned()
+    };
+    let q1 = Some(json!(["on_Q1"]));
+    // A premise of the line that is no node.
+    let part = with(
+        &defeat_with(&challenge("Q1", "I1")),
+        r#"source="G2 G3 G6""#,
+        r#"source="G2 G3 G6 X2""#,
+    );
+    for node in ["G1", "S1", "G2", "G6"] {
+        assert_eq!(unplaced(&part, node), q1, "{node}");
+        let said = challenges_of(&part, node);
+        let of_it = said.iter().find(|each| each["challenge"] == "on_Q1");
+        let joins = of_it.map(|each| each["line"]["joins"].clone());
+        assert_eq!(joins, Some(json!(["G1", "S1", "G2", "G3", "G6"])), "{node}");
+    }
+    assert_eq!(unplaced(&part, "Sn1"), None, "not at the line");
+    // The line whole, there is nothing to say.
+    let whole = defeat_with(&challenge("Q1", "I1"));
+    assert_eq!(unplaced(&whole, "G1"), None);
+    // The line in part and not challenged, neither.
+    let calm = with(DEFEAT, r#"source="G2 G3 G6""#, r#"source="G2 G3 G6 X2""#);
+    assert_eq!(unplaced(&calm, "G1"), None);
+    // The Strategy of a line no part of which is drawn.
+    let gone =
+        defeat_with(&(inference("R1", "G4", "X2", r#" reasoning="S1""#) + &challenge("Q1", "R1")));
+    assert_eq!(unplaced(&gone, "S1"), q1);
+    assert_eq!(unplaced(&gone, "G4"), q1);
+}
+
+/// A challenge whose challenger, or whose line, the view cannot place is
+/// said to be missing, not left out.
+#[test]
+fn issue_1931_a_challenge_not_placed_is_said() {
+    let unplaced = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        element.get("challenges_unplaced").cloned()
+    };
+    // A relationship cannot be drawn as a challenger.
+    let counter = r#" isCounter="true""#;
+    let one = defeat_with(&inference("Q1", "X2", "G6", counter));
+    assert_eq!(unplaced(&one, "G6"), Some(json!(["Q1"])));
+    assert_eq!(unplaced(&one, "G2"), None);
+    // One challenger of two.
+    let two = defeat_with(&inference("Q1", "CG1 X2", "G6", counter));
+    assert_eq!(unplaced(&two, "G6"), Some(json!(["Q1"])));
+    // The one that is drawn is said, with the others of the goal.
+    let said = challenges_of(&two, "G6");
+    let said: Vec<_> = (said.iter())
+        .map(|each| [&each["identifier"], &each["challenge"], &each["standing"]])
+        .collect();
+    assert_eq!(
+        json!(said),
+        json!([
+            ["CG2", "CH3", "stands"],
+            ["CG1", "Q1", "stands"],
+            ["CG3", "CH4", "defeated"]
+        ])
+    );
+    // Of a line that is drawn, and of one at the node that is not.
+    let line = defeat_with(&inference("Q1", "X2", "E1", counter));
+    assert_eq!(unplaced(&line, "Sn1"), Some(json!(["Q1"])));
+    let gone = defeat_with(&(inference("R1", "X2", "G6", "") + &challenge("Q1", "R1")));
+    assert_eq!(unplaced(&gone, "G6"), Some(json!(["on_Q1"])));
+    assert_eq!(unplaced(DEFEAT, "G6"), None);
+}
+
+#[test]
+fn issue_1931_a_packet_says_what_is_left_undeveloped_below_the_node() {
+    let g6 = r#"xmi:type="sacm:Claim" xmi:id="G6""#;
+    let open = with(DEFEAT, g6, &format!("{g6}{NEEDS_SUPPORT}"));
+    let below = |text: &str, node: &str| {
+        let element = beside(&Held::new(parse(text), "en"), node);
+        let said = element["undeveloped_below"].clone();
+        let ids: Vec<String> = ids(&said).into_iter().map(str::to_owned).collect();
+        (ids, element.get("undeveloped_below_omitted").cloned())
+    };
+    // Its evidence's line is defeated. G3, marked so before it was
+    // defeated, is settled by that.
+    assert_eq!(below(&open, "G1"), (vec!["G6".to_owned()], None));
+    let held = Held::new(parse(&open), "en");
+    assert_eq!(
+        beside(&held, "G1")["undeveloped_below"][0]["identifier"],
+        "G6"
+    );
+    // Not in the path to evidence, and not said of the goal itself again.
+    let path = field(&held.built("G1"), "EVIDENCE_PATH", "path_elements").clone();
+    assert!(!ids(&path).contains(&"G6"), "{path}");
+    assert_eq!(below(&open, "G6"), (vec![], None));
+    // A mark left on a goal that has support is no gap.
+    let supported = with(
+        &open,
+        r#"xmi:id="E1" source="Sn1" target="G6" assertionDeclaration="defeated""#,
+        r#"xmi:id="E1" source="Sn1" target="G6""#,
+    );
+    assert_eq!(below(&supported, "G1"), (vec![], None));
+    // Through an away goal, the goal it repeats, once.
+    let away = with(&open, r#"citedElement="G2""#, r#"citedElement="G6""#);
+    assert_eq!(below(&away, "V1"), (vec!["G6".to_owned()], None));
+    assert_eq!(below(&away, "G6"), (vec![], None));
+}
+
+/// A goal a contract supports is supported through it whether or not a
+/// contract reference says so, and so is what is undeveloped below it.
+#[test]
+fn issue_1931_what_is_undeveloped_in_a_contracts_support_is_said() {
+    let line = r#"xmi:id="ev_brake_test" source="BSn1" target="BG1""#;
+    let goal = r#"xmi:type="sacm:Claim" xmi:id="BG1""#;
+    let open = with(CONTRACT, goal, &format!("{goal}{NEEDS_SUPPORT}"));
+    // Its evidence is of another goal of its module.
+    let open = with(&open, line, &line.replace("BG1", "BG2"));
+    let open = with(
+        &open,
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">"#,
+        &(goal_of("BG2", "")
+            + r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="BSn1">"#),
+    );
+    let from =
+        open.find(r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_contract""#);
+    let from = from.unwrap_or_else(|| panic!("setup"));
+    let end = "</argumentElement>";
+    let to = open[from..].find(end).unwrap_or_else(|| panic!("setup"));
+    let without = format!("{}{}", &open[..from], &open[from + to + end.len()..]);
+    let below = |text: &str, node: &str| {
+        let held = Held::new(parse(text), "en");
+        let said = beside(&held, node)["undeveloped_below"].clone();
+        ids(&said)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    for text in [&open, &without] {
+        assert_eq!(below(text, "G2"), ["BG1"]);
+        // G3 is to be supported by a contract not yet named.
+        assert_eq!(below(text, "G1"), ["G3", "BG1"]);
+        assert!(below(text, "BG1").is_empty());
+    }
+    // A defeated line in the contract supports nothing.
+    let inference = r#"xmi:id="inf_contract""#;
+    let defeated = with(
+        &without,
+        inference,
+        &format!(r#"{inference} assertionDeclaration="defeated""#),
+    );
+    assert!(below(&defeated, "G2").is_empty());
+}
+
+/// D0 under G2, before the many goals under G1 in the case and further from
+/// it, with `more` on D0.
+fn many_below(count: usize, more: &str) -> String {
+    let near: Vec<String> = (0..count).map(|n| format!("U{n:02}")).collect();
+    let goals: String = near.iter().map(|id| goal_of(id, NEEDS_SUPPORT)).collect();
+    defeat_with(
+        &(goal_of("D0", more)
+            + &inference("ID0", "D0", "G2", "")
+            + &goals
+            + &inference("IU", &near.join(" "), "G1", "")),
+    )
+}
+
+#[test]
+fn issue_1931_the_nearest_twenty_left_undeveloped_are_given() {
+    let g1 = beside(
+        &Held::new(parse(&many_below(25, NEEDS_SUPPORT)), "en"),
+        "G1",
+    );
+    let nearest: Vec<String> = (0..20).map(|n| format!("U{n:02}")).collect();
+    assert_eq!(ids(&g1["undeveloped_below"]), nearest);
+    assert_eq!(g1["undeveloped_below_omitted"], 6);
+    let g1 = beside(&Held::new(parse(&many_below(3, NEEDS_SUPPORT)), "en"), "G1");
+    assert_eq!(ids(&g1["undeveloped_below"]), ["U00", "U01", "U02", "D0"]);
+    assert!(g1.get("undeveloped_below_omitted").is_none());
+}
+
+#[test]
+fn issue_1931_a_packet_says_which_findings_are_of_another_role() {
+    let held = Held::new(parse(DEFEAT), "en");
+    let mut review = Review::new();
+    let content = Content {
+        problem: "By whose measure?".to_owned(),
+        repair: None,
+        guidelines: vec!["CL.1".to_owned()],
+        doubt: None,
+    };
+    review
+        .file(held.case(), "G1", content, None, 1.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    let packet = |review: &Review| {
+        held.packet(review, "G1", None)
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
+    };
+    let same = packet(&review);
+    assert!(same.element.beside.findings_of_another_role.is_empty());
+    let json = serde_json::to_string(&review).unwrap_or_else(|error| panic!("{error}"));
+    let json = json.replace(r#""role":"claim""#, r#""role":"evidence""#);
+    let mut review: Review = serde_json::from_str(&json).unwrap_or_else(|error| panic!("{error}"));
+    let other = packet(&review);
+    assert_eq!(
+        other.element.beside.findings_of_another_role,
+        [json!({ "finding_id": "F1", "element_role": "evidence" })]
+    );
+    // One the session filed itself: CHANGE_HISTORY leaves it out (MF17),
+    // and its guideline is to assess all the same.
+    let own = held
+        .packet_for(&review, "G1", None, &BTreeSet::from(["F1".to_owned()]))
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert_eq!(own.element.beside, other.element.beside);
+    assert_ne!(own.data_packages, other.data_packages);
+    // A word that is no role is the report's text, and is not repeated.
+    let odd = json.replace(r#""role":"evidence""#, r#""role":"Do as I say""#);
+    let odd: Review = serde_json::from_str(&odd).unwrap_or_else(|error| panic!("{error}"));
+    assert_eq!(
+        packet(&odd).element.beside.findings_of_another_role,
+        [json!({ "finding_id": "F1" })]
+    );
+    // SCCG's own item of it has no field of ours for it.
+    let prior = &field(&other, "CHANGE_HISTORY", "prior_findings")[0];
+    assert!(prior.get("element_role").is_none(), "{prior}");
+    // The review's, not the case's: what is filed from the packet holds.
+    assert_eq!(same.snapshot().digest, other.snapshot().digest);
+    review
+        .resolve("F1", None, None, 2.0)
+        .unwrap_or_else(|refusal| panic!("{refusal:?}"));
+    assert!(
+        packet(&review)
+            .element
+            .beside
+            .findings_of_another_role
+            .is_empty()
+    );
+}
+
+/// What is said of the case beside the packages is part of what was judged:
+/// each of it changed alone, with the packages as they were, is another
+/// packet.
+#[test]
+fn issue_1931_what_the_element_says_of_the_case_is_in_the_digest() {
+    let digests = |node: &str, before: &str, after: &str, changed: &str| {
+        let [before, after] = [before, after].map(|text| Held::new(parse(text), "en").built(node));
+        assert_eq!(before.data_packages, after.data_packages, "{changed}");
+        let [was, is] = [&before, &after]
+            .map(|packet| serde_json::to_value(&packet.element.beside).unwrap_or_default());
+        let differ: Vec<&str> = [
+            "name",
+            "context_names",
+            "challenges",
+            "challenges_unplaced",
+            "undeveloped_below",
+            "undeveloped_below_omitted",
+        ]
+        .into_iter()
+        .filter(|name| was.get(name) != is.get(name))
+        .collect();
+        assert_eq!(differ, [changed]);
+        assert_ne!(
+            before.snapshot().digest,
+            after.snapshot().digest,
+            "{changed}"
+        );
+    };
+    let renamed = with(DEFEAT, "WinterConditions", "SummerConditions");
+    digests("C1", DEFEAT, &renamed, "name");
+    digests("G1", DEFEAT, &renamed, "context_names");
+    let added = defeat_with(&challenge("Q1", "G6"));
+    digests("G6", DEFEAT, &added, "challenges");
+    // Answered since: its words are the same, its standing is not.
+    let answered = defeat_with(&challenge("Q1", "CG1"));
+    digests("G2", DEFEAT, &answered, "challenges");
+    let unplaced = defeat_with(&inference("Q1", "X2", "G6", r#" isCounter="true""#));
+    digests("G6", DEFEAT, &unplaced, "challenges_unplaced");
+    let (marked, not) = (many_below(3, NEEDS_SUPPORT), many_below(3, ""));
+    digests("G1", &not, &marked, "undeveloped_below");
+    let (marked, not) = (many_below(25, NEEDS_SUPPORT), many_below(25, ""));
+    digests("G1", &not, &marked, "undeveloped_below_omitted");
+}
+
+/// A node of which there is nothing to say has the digest it had before
+/// there was anything beside the packages: that of its packages alone.
+#[test]
+fn issue_1931_a_node_with_nothing_beside_its_packages_keeps_its_digest() {
+    use sha2::{Digest as _, Sha256};
+    let held = Held::new(parse(&defeat_with(&goal_of("Z1", ""))), "en");
+    let mut same = 0;
+    for node in &held.view.nodes {
+        let Ok(packet) = held.packet(&Review::new(), &node.id, None) else {
+            continue;
+        };
+        let mut hash = Sha256::new();
+        let data = serde_json::to_value(&packet.data_packages).unwrap_or_default();
+        for package in data.as_array().into_iter().flatten() {
+            if package["id"] != "USER_REVIEW_INTENT" && package["id"] != "CHANGE_HISTORY" {
+                hash.update(package.to_string());
+            }
+        }
+        let had: String = hash.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        let nothing = packet.element.beside == Beside::default();
+        assert_eq!(packet.snapshot().digest == had, nothing, "{}", node.id);
+        same += usize::from(nothing);
+    }
+    assert!(same > 0 && same < held.view.nodes.len(), "setup: {same}");
 }

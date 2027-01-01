@@ -5,6 +5,7 @@
 // a filter too, their done grouped by how each ended.
 
 import type { Review, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { MessageKey } from '../i18n/messages';
 import { challengeState, CHALLENGE_STATES, DOUBTS, findingOpen, isChallenge, type ChallengeState } from './challenges';
 import { touching } from './proposalWords';
 import { nodeChecks, notJudgedNow, type NodeChecked } from './reviewRequest';
@@ -63,6 +64,42 @@ export function noLongerAppliesShown(finding: ReviewFinding): boolean {
  */
 export function stillAppliesOffered(finding: ReviewFinding): boolean {
   return finding.state.state !== 'orphaned' && (finding.state.state === 'stale' || noLongerAppliesShown(finding));
+}
+
+/** Whether an agent's live word is of an element that has changed since (#1929): the finding then needs work. */
+export function noteOutOfDate(finding: ReviewFinding): boolean {
+  return noLongerAppliesShown(finding) && finding.noLongerApplies?.standing === 'outOfDate';
+}
+
+/**
+ * Whether a finding waits to be confirmed as no longer applying (#1929): an
+ * agent's word says so, and the element has not changed since, or it is not
+ * known whether it has. Any other that waits needs work.
+ */
+export const toConfirm = (finding: ReviewFinding) => findingWaits(finding) && noLongerAppliesShown(finding) && !noteOutOfDate(finding);
+
+/** Whether a finding was resolved by confirming an agent's word that it no longer applies (#1929): a challenge too, which ends as fixed. */
+export const confirmedNoLonger = (finding: ReviewFinding) =>
+  finding.recordedGone !== true && finding.status.status === 'resolved' && (finding.status.confirmed === true || finding.status.outcome === 'noLongerApplies');
+
+/** That it was, as a tag says it: with how many it was confirmed together, where with others. */
+export const confirmedTag = (finding: ReviewFinding, t: (key: MessageKey, values?: Record<string, string | number>) => string) => {
+  const together = finding.status.status === 'resolved' ? finding.status.together : undefined;
+  return together ? t('reviewConfirmedTogetherTag', { count: together }) : t('reviewConfirmedTag');
+};
+
+/**
+ * Whether a finding is tagged as filed against its element as it was: not
+ * while it is to be confirmed, where the change is what the agent's word is
+ * likely of, and reads as one made since that word (#1929).
+ */
+export const staleTagged = (finding: ReviewFinding) => finding.state.state === 'stale' && !toConfirm(finding);
+
+/** The next of the findings to confirm after `from`: down those listed as shown (`listed`, ids), wrapping, as {@link nextProposal}; null for none. */
+export function nextToConfirm(listed: readonly string[], from: string, findings: readonly ReviewFinding[]): string | null {
+  const at = listed.indexOf(from);
+  const onward = [...listed.slice(at + 1), ...listed.slice(0, Math.max(at, 0))];
+  return onward.find((id) => id !== from && findings.some((finding) => finding.id === id && toConfirm(finding))) ?? null;
 }
 
 /** A proposal waits on the user until accepted or rejected. */
@@ -160,8 +197,9 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
   // done, so that what waits stays first; otherwise it stands in its own place.
   const parent = new Map(nest ? findings.map((finding) => [finding.id, finding] as const) : []);
   const under = (proposal: ReviewProposal) => {
-    const finding = proposal.answers === null ? undefined : parent.get(proposal.answers);
-    return finding !== undefined && findingWaits(finding) === proposalWaits(proposal) ? finding : undefined;
+    // Of several it answers, the first that is so: it is one row, not one under each (#1929).
+    // Nor is one that waits under a finding only to be confirmed: it is work left.
+    return proposal.answers.map((id) => parent.get(id)).find((finding) => finding !== undefined && findingWaits(finding) === proposalWaits(proposal) && !toConfirm(finding));
   };
   const rows: QueueItem[] = [];
   const loose = proposals.filter((proposal) => under(proposal) === undefined);
@@ -182,15 +220,36 @@ export function queue(review: Review | null, options: QueueOptions): QueueItem[]
     for (const proposal of [...first.filter(proposalWaits), ...first.filter((each) => !proposalWaits(each))]) place(proposal, 1);
     return rows;
   }
-  // What waits first: proposals that answer no finding shown, then findings.
+  // What waits first: proposals that answer no finding shown, then findings, those only to be confirmed last.
   for (const proposal of loose.filter(proposalWaits)) rows.push({ kind: 'proposal', proposal, level: 1 });
-  for (const finding of findings.filter(findingWaits)) add(finding);
+  for (const finding of findings.filter((each) => findingWaits(each) && !toConfirm(each))) add(finding);
+  for (const finding of findings.filter(toConfirm)) add(finding);
   // Done: resolved or gone, then those their agent withdrew, together (#997).
   const withdrawn = (finding: ReviewFinding) => finding.status.status === 'withdrawn';
   for (const finding of findings.filter((each) => !findingWaits(each) && !withdrawn(each))) add(finding);
   for (const finding of findings.filter(withdrawn)) add(finding);
   for (const proposal of loose.filter((each) => !proposalWaits(each))) rows.push({ kind: 'proposal', proposal, level: 1 });
   return rows;
+}
+
+/** What a group of the list asks of the user (#1929): a proposal to decide, a finding that needs work, one to confirm, or nothing. */
+export type WaitingGroupKind = 'proposals' | 'work' | 'confirm' | 'done';
+
+/**
+ * The rows by what they ask of the user (#1929), in the list's order; null
+ * when none is to be confirmed, where every finding needs work and the list
+ * is as it was. A proposal under its finding is of its finding's group.
+ */
+export function waitingGroups(rows: readonly QueueItem[]): Array<{ kind: WaitingGroupKind; rows: QueueItem[] }> | null {
+  if (!rows.some((row) => row.kind === 'finding' && toConfirm(row.finding))) return null;
+  const groups: Array<{ kind: WaitingGroupKind; rows: QueueItem[] }> = (['proposals', 'work', 'confirm', 'done'] as const).map((kind) => ({ kind, rows: [] }));
+  let last: WaitingGroupKind = 'proposals';
+  for (const row of rows) {
+    if (row.kind === 'finding') last = !findingWaits(row.finding) ? 'done' : toConfirm(row.finding) ? 'confirm' : 'work';
+    else if (row.level === 1) last = proposalWaits(row.proposal) ? 'proposals' : 'done';
+    groups.find((group) => group.kind === last)?.rows.push(row);
+  }
+  return groups.filter((group) => group.rows.length > 0);
 }
 
 /** A group of the By-element order (#1031): the element its rows are about, by SACM id, or null for proposals that name no element drawn. */
@@ -213,8 +272,8 @@ export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposa
   const groups = new Map<string | null, QueueItem[]>();
   let last: string | null = null;
   const answered = (proposal: ReviewProposal) => {
-    const finding = proposal.answers === null ? undefined : findings.find((each) => each.id === proposal.answers);
-    return finding && finding.state.state !== 'orphaned' ? finding.node.id : null;
+    const known = proposal.answers.map((id) => findings.find((each) => each.id === id));
+    return known.find((finding) => finding !== undefined && finding.state.state !== 'orphaned')?.node.id ?? null;
   };
   for (const row of rows) {
     const node: string | null = row.kind === 'finding' ? row.finding.node.id : row.level > 1 ? last : (answered(row.proposal) ?? proposalNode(row.proposal));
@@ -230,7 +289,7 @@ export function elementGroups(rows: readonly QueueItem[], proposalNode: (proposa
 function touchesDecided(proposal: ReviewProposal, node: string | null, findings: readonly ReviewFinding[]): boolean {
   if (node === null || proposalWaits(proposal)) return false;
   if (proposal.changes.some((change) => change.elements.some((element) => element.id === node))) return true;
-  return proposal.answers !== null && findings.some((finding) => finding.id === proposal.answers && finding.node.id === node);
+  return findings.some((finding) => proposal.answers.includes(finding.id) && finding.node.id === node);
 }
 
 /** How many of each kind wait on the user, for the filters' labels: on the node `only` alone when given, as the list shows them. */
@@ -241,27 +300,27 @@ export function waitingCounts(review: Review | null, only: string | null = null)
 
 /** A group of the Challenges filter with Show done (CR10): where its challenges stand, and its rows. */
 export interface ChallengeGroup {
-  /** Where they stand; `gone` for those open whose element is no longer in the case (FI4). */
-  state: ChallengeState | 'gone';
+  /** Where they stand; `confirm` for those open that wait to be confirmed as no longer applying (#1929), `gone` for those open whose element is no longer in the case (FI4). */
+  state: ChallengeState | 'confirm' | 'gone';
   rows: QueueItem[];
 }
 
 /**
  * The Challenges filter's rows with Show done, grouped by where each stands
  * (CR10): open, fixed, refuted and recorded, each listed with its count even
- * when none; those open whose element is gone, and withdrawn, only when
- * one is. In the list's order within each.
+ * when none; those to confirm, those open whose element is gone, and
+ * withdrawn, only when one is. In the list's order within each.
  */
 export function challengeGroups(rows: readonly QueueItem[]): ChallengeGroup[] {
-  const groups: ChallengeGroup[] = [...CHALLENGE_STATES, 'gone' as const].map((state) => ({ state, rows: [] }));
+  const groups: ChallengeGroup[] = CHALLENGE_STATES.flatMap((state): ChallengeGroup['state'][] => (state === 'open' ? [state, 'confirm'] : state === 'withdrawn' ? [state, 'gone'] : [state])).map((state) => ({ state, rows: [] }));
   for (const row of rows) {
     if (row.kind !== 'finding') continue;
     // Open with its element gone, it waits on no one (FI4): a group of its own.
     const ended = challengeState(row.finding);
-    const state = ended === 'open' && row.finding.state.state === 'orphaned' ? 'gone' : ended;
+    const state = ended !== 'open' ? ended : row.finding.state.state === 'orphaned' ? 'gone' : toConfirm(row.finding) ? 'confirm' : 'open';
     groups.find((group) => group.state === state)?.rows.push(row);
   }
-  return groups.filter((group) => (group.state !== 'withdrawn' && group.state !== 'gone') || group.rows.length > 0);
+  return groups.filter((group) => (group.state !== 'confirm' && group.state !== 'withdrawn' && group.state !== 'gone') || group.rows.length > 0);
 }
 
 /** How many items Show done would add. */

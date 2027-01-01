@@ -2,10 +2,10 @@
 resolver = "3"
 # fuzz/ is a workspace of its own, on a nightly toolchain (SD12).
 exclude = ["fuzz"]
-members = ["crates/af-agent", "crates/af-api", "crates/af-changes", "crates/af-connect", "crates/af-connect-app", "crates/af-desktop", "crates/af-export", "crates/af-export-wasm", "crates/af-files", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-rebuild", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-weblink", "crates/af-wasm", "crates/af-window", "crates/xtask"]
+members = ["crates/af-agent", "crates/af-api", "crates/af-changes", "crates/af-connect", "crates/af-connect-app", "crates/af-desktop", "crates/af-export", "crates/af-export-wasm", "crates/af-files", "crates/af-find", "crates/af-gsn", "crates/af-layout", "crates/af-link", "crates/af-mcp", "crates/af-problems", "crates/af-rebuild", "crates/af-registers", "crates/af-review", "crates/af-sccg", "crates/af-session", "crates/af-terms", "crates/af-weblink", "crates/af-wasm", "crates/af-window", "crates/xtask"]
 
 [workspace.package]
-version = "0.7.0"
+version = "0.10.0"
 edition = "2024"
 rust-version = "1.88"
 license = "MIT"

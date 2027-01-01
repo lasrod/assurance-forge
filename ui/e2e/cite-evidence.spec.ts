@@ -46,7 +46,7 @@ test('a Solution cites an artifact another cites, from its Evidence section, and
   await expect(listed(page).first()).toContainText(['Artifact']);
   const report = page.getByTestId('cite-elements').locator('tbody tr[data-id="ART_report"]');
   // No version or date says so, as no citer does.
-  await expect(report.locator('td, th')).toHaveText(['Artifact', 'Brake test report, issue 3', 'none', 'none', 'Sn1']);
+  await expect(report.locator('td, th')).toHaveText(['Brake test report, issue 3', 'Artifact', 'none', 'none', 'Sn1']);
   const uncited = page.getByTestId('cite-elements').locator('tbody tr[data-id="RES_review"]');
   await expect(uncited.locator('td, th').nth(4)).toHaveText('Sn6');
   // Narrowed by the filter; Enter in it cites the row chosen.
@@ -130,7 +130,7 @@ test('in Japanese, the dialog and what it says are in Japanese', async ({ page }
   await choose(page, 'Sn2', '証拠');
   await page.getByTestId('cite-existing').click();
   await expect(dialog(page)).toHaveAccessibleName('Sn2 に既存の証拠を引用');
-  await expect(page.getByTestId('cite-elements').getByRole('columnheader')).toHaveText(['種類', '名前または場所', '版', '日付', '引用元']);
+  await expect(page.getByTestId('cite-elements').getByRole('columnheader')).toHaveText(['名前または場所', '種類', '版', '日付', '引用元']);
   await page.getByTestId('cite-filter').fill('Brake test');
   await page.getByTestId('cite-filter').press('Enter');
   await expect.poll(() => revision(page)).toBe(2);
@@ -298,4 +298,35 @@ test('in Japanese, the command and what it says are in Japanese', async ({ page 
   await command.click();
   await expect.poll(() => revision(page)).toBe(2);
   await expect(status(page)).toHaveText('Sn4 はリソース「Field data」の引用をやめました。Sn5 は引き続き引用しています。');
+});
+
+test('the names kept in place as the table scrolls sideways stand on the dialog table’s own ground (#1998)', async ({ page }) => {
+  await opened(page);
+  await choose(page, 'Sn2');
+  await page.getByTestId('cite-existing').click();
+  await expect(listed(page).first()).toBeVisible();
+  // Narrow enough for its columns not to fit: the names' column is kept.
+  await page.setViewportSize({ width: 600, height: 800 });
+  const grid = page.getByTestId('cite-elements').getByRole('grid');
+  await expect(grid).toHaveAttribute('data-pinned', /.*/);
+  const grounds = await grid.evaluate((element) => {
+    let around: Element = element;
+    while (getComputedStyle(around).backgroundColor === 'rgba(0, 0, 0, 0)') around = around.parentElement!;
+    const ground = (each: Element) => getComputedStyle(each).backgroundColor;
+    return { table: ground(around), kept: [...element.querySelectorAll('tr:not([aria-selected="true"]) > [data-pin]')].map(ground) };
+  });
+  expect(grounds.kept.length).toBeGreaterThan(1);
+  expect(new Set(grounds.kept)).toEqual(new Set([grounds.table]));
+  // The radio mark stays with the name it chooses (#1999).
+  await page.getByTestId('cite-elements').evaluate((element) => (element.scrollLeft = element.scrollWidth));
+  await expect.poll(() => page.getByTestId('cite-elements').evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(listed(page).first().locator('.af-away-radio')).toBeInViewport({ ratio: 1 });
+  // Its heading starts where the names do.
+  const start = (selector: string) =>
+    grid.locator(selector).first().evaluate((element) => {
+      const text = document.createRange();
+      text.selectNodeContents(element);
+      return text.getBoundingClientRect().left;
+    });
+  expect(Math.abs((await start('thead [data-pin]')) - (await start('tbody [data-pin] .datum-table-cell-text')))).toBeLessThan(1);
 });

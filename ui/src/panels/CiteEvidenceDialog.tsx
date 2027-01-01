@@ -98,15 +98,17 @@ function columnsOf(t: T, evidence: string, rows: readonly CitableRow[]): TableCo
     ? [{ id: 'status', header: t('propertyStatus'), share: 1, minWidth: '6rem', cell: (row) => row.status?.trim() || none('citeNoValue'), truncate: true }]
     : [];
   return [
+    // With the mark: the column that stays as the table scrolls sideways (#1999).
     {
-      id: 'kind',
-      header: t('citeKind'),
-      width: '7.5rem',
+      id: 'name',
+      header: t('citeNameOrLocation'),
+      share: 5,
+      minWidth: '12rem',
       icon: () => <span className="af-away-radio" aria-hidden="true" />,
-      cell: (row) => t(row.class === 'Resource' ? 'citeKindResource' : 'citeKindArtifact'),
-      truncate: true,
+      cell: name,
+      rowHeader: true,
     },
-    { id: 'name', header: t('citeNameOrLocation'), share: 5, minWidth: '12rem', cell: name, rowHeader: true },
+    { id: 'kind', header: t('citeKind'), width: '6.5rem', cell: (row) => t(row.class === 'Resource' ? 'citeKindResource' : 'citeKindArtifact'), truncate: true },
     { id: 'version', header: t('propertyVersion'), share: 1, minWidth: '5rem', cell: (row) => row.version?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
     { id: 'date', header: t('propertyDate'), share: 1, minWidth: '6.5rem', cell: (row) => row.date?.trim() || none('citeNoValue'), className: 'datum-mono', truncate: true },
     ...approval,

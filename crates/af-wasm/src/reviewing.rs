@@ -21,6 +21,17 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Rebasing` as JSON: proposal `id` made again on the case as it is, if
+    /// it waits, before the others that do (RS6); `None` when nothing is
+    /// open.
+    #[wasm_bindgen(js_name = settleProposal)]
+    pub fn settle_proposal(&mut self, id: &str) -> Result<Option<String>, JsError> {
+        self.core
+            .settle_proposal(id)
+            .map(|rebasing| json(&rebasing))
+            .transpose()
+    }
+
     /// Files a finding on `node`, citing `guidelines`; `at` is milliseconds
     /// since 1970. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = fileFinding)]
@@ -43,36 +54,45 @@ impl WasmCore {
         ))
     }
 
-    /// Changes what the finding `id` says. `ReviewResult` as JSON.
+    /// Changes what the finding `id` says, which said `shown`, a
+    /// `FindingShown` as JSON. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = editFinding)]
     pub fn edit_finding(
         &mut self,
         id: &str,
+        shown: &str,
         guidelines: Vec<String>,
         problem: &str,
         repair: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .edit_finding(id, &guidelines, problem, repair.as_deref(), at),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.edit_finding(
+            id,
+            Some(&shown),
+            &guidelines,
+            problem,
+            repair.as_deref(),
+            at,
+        ))
     }
 
-    /// Resolves the finding `id`. `ReviewResult` as JSON.
+    /// Resolves the finding `id`, which said `shown`, a `FindingShown` as
+    /// JSON. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = resolveFinding)]
     pub fn resolve_finding(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
         json(
             &self
                 .core
-                .resolve_finding(id, by.as_deref(), note.as_deref(), at),
+                .resolve_finding(id, Some(&shown), by.as_deref(), note.as_deref(), at),
         )
     }
 
@@ -82,11 +102,48 @@ impl WasmCore {
         json(&self.core.reopen_finding(id))
     }
 
-    /// The finding `id` still applies to its node as it is. `ReviewResult`
-    /// as JSON.
+    /// The finding `id`, which said `shown`, a `FindingShown` as JSON, still
+    /// applies to its node as it is. `ReviewResult` as JSON.
     #[wasm_bindgen(js_name = confirmFinding)]
-    pub fn confirm_finding(&mut self, id: &str) -> Result<String, JsError> {
-        json(&self.core.confirm_finding(id))
+    pub fn confirm_finding(&mut self, id: &str, shown: &str) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
+        json(&self.core.confirm_finding(id, &shown))
+    }
+
+    /// The finding `id`, which said `shown`, a `FindingShown` as JSON, no
+    /// longer applies, as the agent's word shown says (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = confirmNoLonger)]
+    pub fn confirm_no_longer(
+        &mut self,
+        id: &str,
+        shown: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
+        json(&self.core.confirm_no_longer(id, &shown, by.as_deref(), at))
+    }
+
+    /// The findings `each`, `FindingRead`s as JSON, no longer apply, as
+    /// the agent's words shown say, all confirmed in one step (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = confirmTogether)]
+    pub fn confirm_together(
+        &mut self,
+        each: &str,
+        by: Option<String>,
+        at: f64,
+    ) -> Result<String, JsError> {
+        let each = findings_read(each)?;
+        json(&self.core.confirm_together(&each, by.as_deref(), at))
+    }
+
+    /// Takes back the last decision on the finding `id` (#1929).
+    /// `ReviewResult` as JSON.
+    #[wasm_bindgen(js_name = takeBackFinding)]
+    pub fn take_back_finding(&mut self, id: &str) -> Result<String, JsError> {
+        json(&self.core.take_back_finding(id))
     }
 
     /// Removes the finding `id`. `ReviewResult` as JSON.
@@ -256,17 +313,22 @@ impl WasmCore {
     pub fn resolve_challenge(
         &mut self,
         id: &str,
+        shown: &str,
         ending: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
+        let shown = shown_of(shown)?;
         let ending = word(ending)?;
-        json(
-            &self
-                .core
-                .resolve_challenge(id, ending, by.as_deref(), note.as_deref(), at),
-        )
+        json(&self.core.resolve_challenge(
+            id,
+            Some(&shown),
+            ending,
+            by.as_deref(),
+            note.as_deref(),
+            at,
+        ))
     }
 
     /// Records the challenge `id` in the case as a counter goal, one undo
@@ -275,16 +337,21 @@ impl WasmCore {
     pub fn record_challenge(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
         revision: u32,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .record_challenge(id, by.as_deref(), note.as_deref(), at, revision),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.record_challenge(
+            id,
+            Some(&shown),
+            by.as_deref(),
+            note.as_deref(),
+            at,
+            revision,
+        ))
     }
 
     /// Refutes the challenge `id` with `note` and records it in the case,
@@ -295,16 +362,21 @@ impl WasmCore {
     pub fn record_refutation(
         &mut self,
         id: &str,
+        shown: &str,
         by: Option<String>,
         note: Option<String>,
         at: f64,
         revision: u32,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .record_refutation(id, by.as_deref(), note.as_deref(), at, revision),
-        )
+        let shown = shown_of(shown)?;
+        json(&self.core.record_refutation(
+            id,
+            Some(&shown),
+            by.as_deref(),
+            note.as_deref(),
+            at,
+            revision,
+        ))
     }
 
     /// Withdraws the active review request `id` (DL16). `ReviewResult` as
@@ -348,36 +420,48 @@ impl WasmCore {
         json(&self.core.close_proposal(at))
     }
 
-    /// Accepts the proposal `id` as one undo step (PP5). `EditResult` as
-    /// JSON.
+    /// Accepts the proposal `id` as one undo step (PP5), resolving those of
+    /// the findings it answers in `findings`, `FindingRead`s as JSON.
+    /// `EditResult` as JSON.
     #[wasm_bindgen(js_name = acceptProposal)]
     pub fn accept_proposal(
         &mut self,
         id: &str,
         resolve: Option<String>,
+        findings: &str,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .accept_proposal(id, resolve.as_deref(), by.as_deref(), at),
-        )
+        json(&self.core.accept_chain_read(
+            &[id.to_owned()],
+            &[resolve],
+            &findings_read(findings)?,
+            by.as_deref(),
+            at,
+        ))
     }
 
     /// Accepts the chain `ids` as one undo step (AU4), each finding answered
     /// resolved with its note in `resolve` (a JSON array of strings or
-    /// nulls, in the same order). `EditResult` as JSON.
+    /// nulls, in the same order), of those in `findings`. `EditResult` as
+    /// JSON.
     #[wasm_bindgen(js_name = acceptChain)]
     pub fn accept_chain(
         &mut self,
         ids: Vec<String>,
         resolve: &str,
+        findings: &str,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
         let resolve: Vec<Option<String>> = serde_json::from_str(resolve)?;
-        json(&self.core.accept_chain(&ids, &resolve, by.as_deref(), at))
+        json(&self.core.accept_chain_read(
+            &ids,
+            &resolve,
+            &findings_read(findings)?,
+            by.as_deref(),
+            at,
+        ))
     }
 
     /// Accepts a new pattern proposed (TP18 b; T8): `ReviewResult` as JSON.
@@ -386,14 +470,17 @@ impl WasmCore {
         &mut self,
         id: &str,
         resolve: Option<String>,
+        findings: &str,
         by: Option<String>,
         at: f64,
     ) -> Result<String, JsError> {
-        json(
-            &self
-                .core
-                .accept_pattern_proposal(id, resolve.as_deref(), by.as_deref(), at),
-        )
+        json(&self.core.accept_pattern_proposal(
+            id,
+            resolve.as_deref(),
+            &findings_read(findings)?,
+            by.as_deref(),
+            at,
+        ))
     }
 
     /// Opens the new pattern an accepted proposal holds, in place of the
@@ -454,4 +541,15 @@ impl WasmCore {
     pub fn proposing(&self) -> Result<Option<String>, JsError> {
         self.core.proposing().as_ref().map(json).transpose()
     }
+}
+
+/// The findings a person decides on together, each as it was shown (#1929),
+/// from their JSON.
+fn findings_read(each: &str) -> Result<Vec<af_api::contract::FindingRead>, JsError> {
+    serde_json::from_str(each).map_err(|_| JsError::new("core-serialize"))
+}
+
+/// What a finding said as it was shown (#1800), from its JSON.
+fn shown_of(shown: &str) -> Result<af_api::contract::FindingShown, JsError> {
+    serde_json::from_str(shown).map_err(|_| JsError::new("core-serialize"))
 }

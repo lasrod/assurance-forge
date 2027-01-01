@@ -8,6 +8,14 @@ use crate::{Core, Proposed, count};
 use af_gsn::commands;
 use af_session::Session;
 
+/// How many proposals of `review` still wait to be made again, and its revision.
+fn rebasing(review: &af_review::Review, waiting: usize) -> contract::Rebasing {
+    contract::Rebasing {
+        waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
+        review_revision: review.revision(),
+    }
+}
+
 impl Core {
     /// Makes the open proposals again after each change of the case one a
     /// call, as the shell asks for each ([`Core::rebase_next`]), so the
@@ -41,10 +49,7 @@ impl Core {
         if open.review.revision() != before {
             open.problems = None;
         }
-        Some(contract::Rebasing {
-            waiting: u32::try_from(waiting).unwrap_or(u32::MAX),
-            review_revision: open.review.revision(),
-        })
+        Some(rebasing(&open.review, waiting))
     }
 
     /// Makes every open proposal that waits again now (RS6): before the
@@ -55,9 +60,15 @@ impl Core {
     }
 
     /// Makes proposal `id` again now if it waits, with those built on the
-    /// same (RS6).
-    pub(crate) fn settle_proposal(&mut self, id: &str) {
+    /// same, before the others that wait (RS6): what an accept, an open and
+    /// the rest do first, and what the Review tab asks for the one it is to
+    /// open next (RT9, #1926). How many still wait, and the review's
+    /// revision; `None` when nothing is open.
+    pub fn settle_proposal(&mut self, id: &str) -> Option<contract::Rebasing> {
         self.settle(Some(id), false);
+        self.open
+            .as_ref()
+            .map(|open| rebasing(&open.review, open.review.waiting()))
     }
 
     /// Makes proposal `id` again now if it waits, with those built on the
@@ -99,41 +110,56 @@ impl Core {
     }
 
     /// Accepts the new pattern proposal `id` (TP18 b; T8): it is recorded
-    /// accepted, the case unchanged, and with `resolve`, the finding it
-    /// answers resolved by `by` with that note. The interface then opens
+    /// accepted, the case unchanged, and with `resolve`, those of the
+    /// findings it answers that are in `findings` resolved by `by` with that
+    /// note, as [`Core::accept_chain_read`] resolves them. The interface then opens
     /// it with [`Core::open_proposed_pattern`], once the user has answered
     /// for the case open. `AF-REVIEW-041` for a proposal of commands, which
     /// [`Core::accept_proposal`] takes, and `AF-EDIT-094` for a text that is
-    /// no pattern file.
+    /// no pattern file, `AF-EDIT-146` for one of more lines than a file is
+    /// opened with.
     pub fn accept_pattern_proposal(
         &mut self,
         id: &str,
         resolve: Option<&str>,
+        findings: &[contract::FindingRead],
         by: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
-        let readable = self
+        let refused = self
             .open
             .as_ref()
             .and_then(|open| open.review.proposal(id))
             .and_then(|proposal| proposal.pattern.as_deref())
-            .is_none_or(|text| {
+            .and_then(|text| {
                 use sacm::xmi::{self, Mode, ReadOptions};
-                xmi::read(
+                if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+                    return Some(commands::Refusal::PatternLines);
+                }
+                let read = xmi::read(
                     text.as_bytes(),
                     &ReadOptions::default().with_mode(Mode::Strict),
-                )
-                .is_ok_and(|read| af_gsn::pattern::is_pattern(read.document()))
+                );
+                match read {
+                    Ok(read) if af_gsn::pattern::is_pattern(read.document()) => {
+                        af_gsn::lines::too_many(read.document())
+                            .then_some(commands::Refusal::PatternLines)
+                    }
+                    _ => Some(commands::Refusal::NotAPattern),
+                }
             });
-        if !readable {
+        if let Some(refusal) = refused {
             return contract::ReviewResult::Refused {
-                code: commands::Refusal::NotAPattern.code().to_owned(),
+                code: refusal.code().to_owned(),
                 arguments: vec![id.to_owned()],
             };
         }
-        self.reviewed(|review, _| {
+        let language = self.fallback();
+        let leave = self.left_open(&[id.to_owned()], findings);
+        self.reviewed(|review, case| {
+            crate::reviewing::all_as_shown(review, findings)?;
             review
-                .accept_pattern(id, resolve, by, at)
+                .accept_pattern(id, case.document, &language, resolve, &leave, by, at)
                 .map(|_| Some(id.to_owned()))
         })
     }
@@ -162,6 +188,7 @@ impl Core {
         open.proposed = Some(Proposed {
             id: id.clone(),
             case,
+            answering: false,
         });
         self.show(Some(id))
     }
@@ -187,6 +214,7 @@ impl Core {
         open.proposed = Some(Proposed {
             id: id.to_owned(),
             case,
+            answering: false,
         });
         self.show(Some(id.to_owned()))
     }
@@ -206,7 +234,7 @@ impl Core {
 
     /// Accepts the proposal `id` (PP5): the case becomes what it leaves, as
     /// one change Undo takes back. The proposal open is closed first. With
-    /// `resolve`, the finding it answers is resolved by `by` with that note,
+    /// `resolve`, each finding it answers is resolved by `by` with that note,
     /// in the interface's words.
     pub fn accept_proposal(
         &mut self,
@@ -218,15 +246,72 @@ impl Core {
         self.accept_chain(&[id.to_owned()], &[resolve.map(str::to_owned)], by, at)
     }
 
-    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
-    /// each built on the one before, as the user confirmed them, as one
-    /// change Undo takes back; each recorded accepted, and the finding each
-    /// answers resolved by `by` with its note in `resolve`, in the same
-    /// order. The proposal open is closed first.
+    /// Accepts the chain `ids` as [`Core::accept_chain_read`] does, none
+    /// of the findings they answer left open and what was shown of them not
+    /// asked.
     pub fn accept_chain(
         &mut self,
         ids: &[String],
         resolve: &[Option<String>],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        self.accept_chain_leaving(ids, resolve, &[], by, at)
+    }
+
+    /// Accepts the chain `ids` (AU4): the first proposal, built on none, and
+    /// each built on the one before, as the user confirmed them, as one
+    /// change Undo takes back; each recorded accepted, and those of the
+    /// findings each answers that are in `findings` resolved by `by` with
+    /// its note in `resolve`, in the same order; any other stays open, as
+    /// the user left it (#1929). Where one of `findings` is no longer as it
+    /// was shown, nothing is accepted (`AF-REVIEW-076`): the agent that
+    /// filed it may have changed it since it was read. The proposal open is
+    /// closed first.
+    pub fn accept_chain_read(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        findings: &[contract::FindingRead],
+        by: Option<&str>,
+        at: f64,
+    ) -> EditResult {
+        if let Some(open) = self.open.as_ref()
+            && let Err(refusal) = crate::reviewing::all_as_shown(&open.review, findings)
+        {
+            return match refusal.arguments.into_iter().next() {
+                Some(finding) => EditResult::RefusedFor {
+                    code: refusal.code.to_owned(),
+                    finding,
+                },
+                None => refused(refusal.code),
+            };
+        }
+        let leave = self.left_open(ids, findings);
+        self.accept_chain_leaving(ids, resolve, &leave, by, at)
+    }
+
+    /// The findings the proposals `ids` answer that are not in `findings`,
+    /// those the user read and has resolved.
+    fn left_open(&self, ids: &[String], findings: &[contract::FindingRead]) -> Vec<String> {
+        let Some(open) = self.open.as_ref() else {
+            return Vec::new();
+        };
+        ids.iter()
+            .filter_map(|id| open.review.proposal(id))
+            .flat_map(|proposal| &proposal.answers)
+            .filter(|answered| !findings.iter().any(|read| read.id == **answered))
+            .cloned()
+            .collect()
+    }
+
+    /// [`Core::accept_chain_read`], once what was read of the findings is
+    /// checked: those of `leave` stay open.
+    fn accept_chain_leaving(
+        &mut self,
+        ids: &[String],
+        resolve: &[Option<String>],
+        leave: &[String],
         by: Option<&str>,
         at: f64,
     ) -> EditResult {
@@ -285,7 +370,7 @@ impl Core {
         };
         match open
             .review
-            .accept_chain(ids, &mut open.session, &language, resolve, by, at)
+            .accept_chain(ids, &mut open.session, &language, resolve, leave, by, at)
         {
             Ok(record) => {
                 // The findings they answer, resolved by a person (MF17).
@@ -298,7 +383,8 @@ impl Core {
 
     /// Rejects the proposal `id`, by `by`, with an optional note (PP6). The
     /// proposal open is refused (`AF-REVIEW-016`): the interface closes it
-    /// first.
+    /// first. Those built on it that wait are made again with it first
+    /// (RS6, #1754): each goes on naming what it makes.
     pub fn reject_proposal(
         &mut self,
         id: &str,
@@ -306,6 +392,7 @@ impl Core {
         note: Option<&str>,
         at: f64,
     ) -> contract::ReviewResult {
+        self.settle_proposal(id);
         self.reviewed(|review, _| review.reject(id, by, note, at).map(|_| None))
     }
 
@@ -329,8 +416,8 @@ impl Core {
         });
         let mut forget = None;
         let result = self.reviewed(|review, case| {
-            let (_, accepted) = review
-                .reopen_proposal(id, case.document, &language, &|made| undone.contains(&made))?;
+            let (_, accepted) =
+                review.reopen_proposal(id, case, &language, &|made| undone.contains(&made))?;
             forget = accepted;
             Ok(None)
         });
@@ -399,7 +486,8 @@ impl Core {
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);
         };
-        let removed = open.review.remove_proposal(id);
+        let (case, review) = open.case_and_review(false);
+        let removed = review.remove_proposal(id, case);
         open.problems = None;
         match (removed, shown) {
             // Closed and dropped as changing nothing, or removed: shown.
@@ -468,7 +556,7 @@ impl Core {
         Some(contract::Proposing {
             revision: self.revision,
             id: proposed.id.clone(),
-            answers: proposal.and_then(|proposal| proposal.answers.clone()),
+            answers: proposal.map_or_else(Vec::new, |proposal| proposal.answers.clone()),
             commands: count(proposal.map_or(0, |proposal| proposal.steps.len())),
             added,
             changed,

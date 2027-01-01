@@ -28,6 +28,25 @@ pub(crate) fn node_kind(kind: af_gsn::view::NodeKind) -> NodeKind {
     }
 }
 
+/// The same, the other way.
+pub(crate) fn view_kind(kind: NodeKind) -> af_gsn::view::NodeKind {
+    use af_gsn::view::NodeKind as K;
+    match kind {
+        NodeKind::Goal => K::Goal,
+        NodeKind::Strategy => K::Strategy,
+        NodeKind::Solution => K::Solution,
+        NodeKind::Context => K::Context,
+        NodeKind::Assumption => K::Assumption,
+        NodeKind::Justification => K::Justification,
+        NodeKind::ModuleReference => K::ModuleReference,
+        NodeKind::ContractReference => K::ContractReference,
+        NodeKind::Choice => K::Choice,
+        NodeKind::Neutral => K::Neutral,
+        NodeKind::Module => K::Module,
+        NodeKind::Contract => K::Contract,
+    }
+}
+
 /// `None` for a kind a later step adds to `af_gsn`, which is not offered
 /// until the contract names it.
 pub(crate) fn element_kind(kind: af_gsn::ElementKind) -> Option<ElementKind> {
@@ -351,6 +370,7 @@ fn drawn_kind(
 pub(crate) fn finding(
     finding: &af_review::Finding,
     state: af_review::State,
+    standing: Option<af_review::Standing>,
     view: &af_gsn::view::View,
     catalogue: &af_sccg::Catalogue,
 ) -> crate::contract::ReviewFinding {
@@ -365,7 +385,9 @@ pub(crate) fn finding(
         id: finding.id.clone(),
         node: ProblemElement {
             id: finding.node.clone(),
-            identifier: node.map(af_gsn::view::Node::shown_identifier),
+            identifier: node
+                .map(af_gsn::view::Node::shown_identifier)
+                .or_else(|| af_review::proposal::id_had(&finding.node)),
             kind: node.and_then(|node| drawn_kind(view, node)),
         },
         guidelines: finding.guidelines.clone(),
@@ -401,19 +423,14 @@ pub(crate) fn finding(
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatus::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
-                outcome: outcome.as_ref().map(|outcome| match outcome {
-                    af_review::Outcome::Fixed => crate::contract::ChallengeOutcome::Fixed,
-                    af_review::Outcome::Refuted { .. } => {
-                        crate::contract::ChallengeOutcome::Refuted
-                    }
-                    af_review::Outcome::Recorded { .. } => {
-                        crate::contract::ChallengeOutcome::Recorded
-                    }
-                }),
+                outcome: outcome.as_ref().map(challenge_outcome),
+                confirmed: finding.confirmed().then_some(true),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(af_review::Outcome::counter_goal)
@@ -443,6 +460,19 @@ pub(crate) fn finding(
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                against: said
+                    .said_against
+                    .as_ref()
+                    .map(af_review::FiledAgainst::digest),
+                standing: match standing {
+                    Some(af_review::Standing::Current) => crate::contract::WordStanding::Current,
+                    Some(af_review::Standing::OutOfDate) => {
+                        crate::contract::WordStanding::OutOfDate
+                    }
+                    Some(af_review::Standing::Unknown) | None => {
+                        crate::contract::WordStanding::Unknown
+                    }
+                },
             }
         }),
         amended: finding
@@ -493,7 +523,9 @@ pub(crate) fn mark(
     crate::contract::ReviewMark {
         node: crate::contract::ProblemElement {
             id: mark.node.clone(),
-            identifier: node.map(af_gsn::view::Node::shown_identifier),
+            identifier: node
+                .map(af_gsn::view::Node::shown_identifier)
+                .or_else(|| af_review::proposal::id_had(&mark.node)),
             kind: node.and_then(|node| drawn_kind(view, node)),
         },
         pass: mark.pass.clone(),
@@ -557,14 +589,16 @@ fn assessment(
     crate::contract::ReviewAssessment {
         node: crate::contract::ProblemElement {
             id: assessment.node.clone(),
-            identifier: node.map(|(node, _)| node.shown_identifier()),
+            identifier: node
+                .map(|(node, _)| node.shown_identifier())
+                .or_else(|| af_review::proposal::id_had(&assessment.node)),
             kind: node.and_then(|(_, kind)| kind),
         },
         pass: assessment.pass.clone(),
         guideline: assessment.guideline.clone(),
         code: assessment_code(assessment.code.into()),
         package: stopped.map(|stopped| stopped.package.clone()),
-        package_state: stopped.map(|stopped| stopped.state.clone()),
+        package_state: stopped.and_then(|stopped| stopped.state.clone()),
         reason: stopped.and_then(|stopped| stopped.reason.clone()),
         by: assessment.by.clone(),
         client: assessment.client.clone(),
@@ -592,7 +626,6 @@ pub(crate) fn assess(asked: &[crate::contract::AssessGuideline]) -> Vec<af_revie
             guideline: each.guideline.clone(),
             code: each.code.clone(),
             package: each.package.clone(),
-            state: each.package_state.clone(),
             reason: each.reason.clone(),
         })
         .collect()
@@ -604,15 +637,21 @@ pub(crate) fn assess(asked: &[crate::contract::AssessGuideline]) -> Vec<af_revie
 pub(crate) fn coverage(
     review: &af_review::Review,
     case: af_review::Case<'_>,
-) -> Option<Vec<crate::contract::NodeCoverage>> {
+) -> (
+    Option<Vec<crate::contract::NodeCoverage>>,
+    Option<Vec<crate::contract::ReviewSnapshot>>,
+) {
     let also = review
         .active_request()
         .map(|request| request.nodes.clone())
         .unwrap_or_default();
-    let nodes: Vec<crate::contract::NodeCoverage> = review
-        .coverages(case, &also)
+    let covered = review.coverages(case, &also);
+    let snapshots = snapshots(review, &covered);
+    let data = review.packet_data();
+    let nodes: Vec<crate::contract::NodeCoverage> = covered
         .into_iter()
         .map(|(node, profile, passes)| crate::contract::NodeCoverage {
+            different_data: data.differ(&passes),
             node,
             profile,
             passes: passes
@@ -633,7 +672,44 @@ pub(crate) fn coverage(
                 .collect(),
         })
         .collect();
-    (!nodes.is_empty()).then_some(nodes)
+    ((!nodes.is_empty()).then_some(nodes), snapshots)
+}
+
+/// The packets recorded, each with the passes of `covered` judged from it.
+fn snapshots(
+    review: &af_review::Review,
+    covered: &[(String, String, Vec<af_review::PassCoverage>)],
+) -> Option<Vec<crate::contract::ReviewSnapshot>> {
+    let passes: std::collections::HashMap<&str, &[af_review::PassCoverage]> = covered
+        .iter()
+        .map(|(node, _, passes)| (node.as_str(), passes.as_slice()))
+        .collect();
+    let all: Vec<crate::contract::ReviewSnapshot> = review
+        .snapshots()
+        .iter()
+        .map(|snapshot| crate::contract::ReviewSnapshot {
+            node: snapshot.node.clone(),
+            sccg_version: snapshot.sccg_version.clone(),
+            not_performed: snapshot.not_performed.clone(),
+            packages: snapshot
+                .package_availability
+                .iter()
+                .map(|(id, supplied)| crate::contract::SuppliedPackage {
+                    id: id.clone(),
+                    state: words(supplied.state),
+                    omitted: supplied.omitted.clone(),
+                })
+                .collect(),
+            passes: passes
+                .get(snapshot.node.as_str())
+                .into_iter()
+                .flat_map(|passes| passes.iter())
+                .filter(|pass| snapshot.number > 0 && pass.packets.contains(&snapshot.number))
+                .map(|pass| pass.pass.clone())
+                .collect(),
+        })
+        .collect();
+    (!all.is_empty()).then_some(all)
 }
 
 /// A value serialized as one word: a state or a result, as its JSON says it.
@@ -716,12 +792,64 @@ pub(crate) fn packet(
     }
 }
 
+/// What the line of `relationship` in `view` is named in a problem: the
+/// identifiers of the nodes it joins, its upper one first, as "G1 – G2, G3".
+/// A challenge that points at a line (E5) names that line so, in brackets:
+/// "G5 – (G1 – G2)". `None` for what is no line there.
+fn line_identifier(view: &af_gsn::view::View, relationship: &str) -> Option<String> {
+    line_named(view, relationship, &[])
+}
+
+/// How many lines are named one within another; one deeper is named by its
+/// SACM id. A file may nest them without end, so a name must have one.
+const NESTED_LINES: usize = 4;
+
+/// [`line_identifier`], `within` the lines being named: a file may have one
+/// point at another that points back, which is named by its SACM id.
+fn line_named(view: &af_gsn::view::View, relationship: &str, within: &[&str]) -> Option<String> {
+    if within.len() == NESTED_LINES || within.contains(&relationship) {
+        return None;
+    }
+    let within = [within, &[relationship]].concat();
+    let shown = |id: &str| {
+        view.nodes
+            .iter()
+            .find(|node| node.id == id)
+            .map(af_gsn::view::Node::shown_identifier)
+    };
+    let mut lines = view
+        .edges
+        .iter()
+        .filter(|edge| edge.relationship == relationship)
+        .peekable();
+    let upper = shown(&lines.peek()?.from)?;
+    let lower: Vec<String> = lines
+        .filter_map(|edge| {
+            if edge.to_relationship {
+                let line = line_named(view, &edge.to, &within);
+                Some(format!("({})", line.as_deref().unwrap_or(&edge.to)))
+            } else {
+                shown(&edge.to)
+            }
+        })
+        .collect();
+    Some(format!("{upper} – {}", lower.join(", ")))
+}
+
+/// The line a use of `pattern` is refused for (AF-EDIT-145), as a problem
+/// names it; `None` when it is not refused for one.
+pub(crate) fn unbuilt_line(pattern: &sacm::model::Document, language: &str) -> Option<String> {
+    let line = af_gsn::commands::unbuilt_line(pattern, language)?;
+    line_identifier(&af_gsn::view::view(pattern, language), &line)
+}
+
 /// A problem of `af-problems`, with each element's identifier and kind when
-/// `view` draws it as a node.
+/// `view` draws it as a node, and a line's by the nodes it joins.
 pub(crate) fn problem(
     problem: af_problems::Problem,
     severity: crate::contract::ProblemSeverity,
     reviewed: &HashMap<&str, (&af_gsn::view::Node, bool)>,
+    view: &af_gsn::view::View,
 ) -> crate::contract::Problem {
     use crate::contract::{ArgumentValue, MessageArgument, ProblemElement, ProblemSource};
     let source = match problem.source {
@@ -734,6 +862,8 @@ pub(crate) fn problem(
         af_problems::Source::Guidelines => ProblemSource::Guidelines,
         af_problems::Source::Review => ProblemSource::Review,
     };
+    // A token in a line's description (W109, #1770).
+    let names_lines = matches!(problem.code.as_str(), "AF-GSN-027" | "AF-GSN-033");
     crate::contract::Problem {
         source,
         severity,
@@ -763,7 +893,9 @@ pub(crate) fn problem(
             .map(|id| {
                 let found = reviewed.get(id.as_str());
                 ProblemElement {
-                    identifier: found.map(|(node, _)| node.shown_identifier()),
+                    identifier: found
+                        .map(|(node, _)| node.shown_identifier())
+                        .or_else(|| names_lines.then(|| line_identifier(view, &id)).flatten()),
                     // An ACP's description is drawn as no node, so has no kind.
                     kind: found
                         .filter(|(_, drawn)| *drawn)
@@ -797,22 +929,45 @@ pub(crate) fn held_line(
             .find(|node| node.id == id)
             .map(af_gsn::view::Node::shown_identifier)
     };
-    let from = element
-        .reasoning()
-        .and_then(|reasoning| identifier(reasoning.as_str()))
-        .or_else(|| {
-            element
-                .target()
-                .and_then(|target| identifier(target.as_str()))
-        })?;
-    let mut to: Vec<String> = Vec::new();
-    for source in element.sources() {
-        if let Some(name) = identifier(source.as_str())
-            && !to.contains(&name)
-        {
-            to.push(name);
+    let hidden = held
+        .hidden
+        .and_then(|id| hidden_element(document, view, id.as_str()));
+    // A challenge's line runs from what challenges to what is challenged.
+    let challenge = hidden.is_some().then(|| {
+        view.edges.iter().find(|edge| {
+            edge.relationship == held.relationship.as_str()
+                && edge.kind == af_gsn::view::EdgeKind::Challenge
+        })
+    });
+    let (from, to) = if let Some(edge) = challenge.flatten() {
+        let to = if edge.to_relationship {
+            let line = line_identifier(view, &edge.to).unwrap_or_else(|| edge.to.clone());
+            format!("({line})")
+        } else {
+            identifier(&edge.to)?
+        };
+        (identifier(&edge.from)?, vec![to])
+    } else {
+        // A reasoning its lines do not go to is not what they leave.
+        let from = element
+            .reasoning()
+            .filter(|_| hidden.is_none())
+            .and_then(|reasoning| identifier(reasoning.as_str()))
+            .or_else(|| {
+                element
+                    .target()
+                    .and_then(|target| identifier(target.as_str()))
+            })?;
+        let mut to: Vec<String> = Vec::new();
+        for source in element.sources() {
+            if let Some(name) = identifier(source.as_str())
+                && !to.contains(&name)
+            {
+                to.push(name);
+            }
         }
-    }
+        (from, to)
+    };
     Some(crate::contract::HeldLine {
         relationship: held.relationship.as_str().to_owned(),
         holding: match held.holding {
@@ -823,9 +978,34 @@ pub(crate) fn held_line(
             Holding::Abstract => LineHolding::Abstract,
             Holding::Cited => LineHolding::Cited,
             Holding::Described => LineHolding::Described,
+            Holding::Reasoning => LineHolding::Reasoning,
         },
         from,
         to,
+        hidden,
+    })
+}
+
+/// The element `id`, which a line refers to unseen, as the contract names
+/// it: as the diagram draws it elsewhere, or as [`af_gsn::view::undrawn_name`]
+/// says.
+fn hidden_element(
+    document: &sacm::model::Document,
+    view: &af_gsn::view::View,
+    id: &str,
+) -> Option<crate::contract::HiddenElement> {
+    let element = document.get(id)?;
+    let node = view.nodes.iter().find(|node| node.id == id);
+    Some(crate::contract::HiddenElement {
+        id: id.to_owned(),
+        identifier: node
+            .map(af_gsn::view::Node::shown_identifier)
+            .unwrap_or_else(|| af_gsn::view::undrawn_name(element)),
+        kind: match node {
+            Some(node) => Some(node_kind(node.kind)),
+            None => (element.kind() == sacm::model::ElementKind::ArgumentReasoning)
+                .then_some(NodeKind::Strategy),
+        },
     })
 }
 
@@ -848,10 +1028,11 @@ pub(crate) fn declaration(
 }
 
 /// A repair of a GSN problem, as the contract offers it.
-pub(crate) fn repair(
+pub(crate) fn repair<'v>(
     repair: af_gsn::commands::Repair,
     document: &sacm::model::Document,
     view: &af_gsn::view::View,
+    drawn: impl Fn(&str) -> Option<&'v af_gsn::view::Node>,
     names: &mut crate::DescribedNames,
 ) -> crate::contract::ProblemRepair {
     use af_gsn::commands::Repair;
@@ -890,7 +1071,7 @@ pub(crate) fn repair(
             given: given
                 .into_iter()
                 .map(|(element, identifier)| {
-                    let node = view.nodes.iter().find(|node| node.id == element);
+                    let node = drawn(&element);
                     let name = node
                         .and_then(|node| node.name.clone())
                         .filter(|name| !name.is_empty());
@@ -1064,11 +1245,14 @@ pub(crate) fn pattern_file(
 ) -> crate::contract::PatternFile {
     use af_gsn::pattern::PatternTopic as Topic;
     let text = |topic| file.text(topic).map(str::to_owned);
+    // Read once for every token (a pattern may hold very many).
+    let declarations = af_gsn::commands::Declarations::new(document);
     let parameters = af_gsn::parameters::listed(document, view, language)
         .into_iter()
         .map(|row| {
             let refusal = match &row.parameter {
-                None => af_gsn::commands::declaration_refusal(document, &row.token)
+                None => declarations
+                    .refusal(&row.token)
                     .map(|refusal| refusal.code().to_owned()),
                 Some(parameter) if row.nodes.is_empty() => {
                     af_terms::edit::term_removal(document, &parameter.id)
@@ -1193,7 +1377,8 @@ fn tag_name(name: &mut sacm::model::LangString, language: Option<&str>) {
 /// it as a node, or as an ACP's description (R17): the case shown, then the
 /// case itself. `made_on` is the case its first command runs on: the case,
 /// or what the proposal it is built on leaves (AU4). A use of a pattern is
-/// named from `pattern_files` (#885).
+/// named from `pattern_files` (#885). A description it removes is read in
+/// `language`.
 pub(crate) fn proposal(
     proposal: &af_review::Proposal,
     state: af_review::ProposalState,
@@ -1201,6 +1386,7 @@ pub(crate) fn proposal(
     documents: &[&sacm::model::Document],
     made_on: &sacm::model::Document,
     pattern_files: &mut PatternFiles,
+    language: &str,
 ) -> crate::contract::ReviewProposal {
     use crate::contract::{
         ProblemElement, ProposalChange, ProposalState, ProposalStatus, ReviewProposal, TextField,
@@ -1246,10 +1432,77 @@ pub(crate) fn proposal(
     // key (W106).
     let mut input_names: std::collections::HashMap<String, (Option<String>, Option<String>)> =
         std::collections::HashMap::new();
+    // The further descriptions of each node its changes so far name one of,
+    // as they leave them (#1750): from what the proposal was made on, where
+    // that is known. In the case as it is now, a place may be another's.
+    let described_on = if proposal.after.is_none() {
+        proposal.against()
+    } else {
+        (state == af_review::ProposalState::Current
+            && proposal.status == af_review::ProposalStatus::Open)
+            .then_some(made_on)
+    };
+    let mut further: std::collections::HashMap<String, Vec<Vec<sacm::model::LangString>>> =
+        std::collections::HashMap::new();
+    let mut described_text = |command: &Command| -> Option<(String, Option<String>)> {
+        let document = described_on?;
+        let element = match command {
+            Command::AddDescription { element, .. }
+            | Command::SetDescriptionText { element, .. }
+            | Command::RemoveDescription { element, .. } => element,
+            _ => return None,
+        };
+        let held = further
+            .entry(element.clone())
+            .or_insert_with(|| af_gsn::commands::further_descriptions(document, element));
+        let value = |values: &[sacm::model::LangString], at: Option<usize>| {
+            let value = &values[at?];
+            let text = af_terms::text::value_text(document, value)?.to_owned();
+            let tag = value.lang().filter(|lang| !lang.is_empty());
+            Some((text, tag.map(str::to_owned)))
+        };
+        let write = |values: &[sacm::model::LangString], text: &str, language: &str| {
+            match af_terms::text::written(document, values, text, language) {
+                af_terms::text::Written::Values(values) => values,
+                _ => values.to_vec(),
+            }
+        };
+        match command {
+            Command::AddDescription { text, language, .. } => {
+                held.push(write(&[], text, language));
+                None
+            }
+            Command::SetDescriptionText {
+                index,
+                text,
+                language,
+                ..
+            } => {
+                let at = index.checked_sub(1)?;
+                let values = held.get(at)?.clone();
+                let had = af_terms::text::written_index(document, &values, language);
+                let written = write(&values, text, language);
+                if written.is_empty() {
+                    held.remove(at);
+                } else {
+                    held[at] = written;
+                }
+                value(&values, had)
+            }
+            Command::RemoveDescription { index, .. } => {
+                let at = index.checked_sub(1).filter(|at| *at < held.len())?;
+                let values = held.remove(at);
+                let read = af_terms::text::in_language_index(document, &values, language);
+                value(&values, read)
+            }
+            _ => None,
+        }
+    };
     let changes = proposal
         .steps
         .iter()
         .map(|step| {
+            let described = described_text(&step.command);
             let command = serde_json::to_value(&step.command)
                 .ok()
                 .and_then(|value| value.get("command")?.as_str().map(str::to_owned))
@@ -1488,6 +1741,11 @@ pub(crate) fn proposal(
                 // LG1): into its value in the language, which keeps its own
                 // tag; its place is in no language.
                 Command::AddDescription { language, .. } => vec![named(language)],
+                // A removal's place, by the language of the text that goes
+                // (#1750), which the words quote.
+                Command::RemoveDescription { .. } => {
+                    vec![described.as_ref().and_then(|(_, tag)| tag.clone())]
+                }
                 Command::SetDescriptionText {
                     element,
                     index,
@@ -1657,7 +1915,7 @@ pub(crate) fn proposal(
                         .filter(|text| !text.is_empty())
                         .map(str::to_owned)
                 }
-                _ => None,
+                _ => described.map(|(text, _)| text),
             };
             ProposalChange {
                 replaced,
@@ -1862,6 +2120,7 @@ pub(crate) fn contract_table(
         name_language: cited.name_language,
         statement_language: cited.statement_language,
         module: module(cited.module),
+        declared: module(cited.declared),
     };
     ContractTable {
         revision,
@@ -2165,19 +2424,28 @@ thread_local! {
         const { std::cell::Cell::new(0) };
 }
 
+/// The pattern file text `text` read strictly; `None` for one that does not
+/// read, or whose ids would take too much to keep (FL2).
+fn read_text(text: &str) -> Option<sacm::xmi::ReadOutput> {
+    use sacm::xmi::{self, Mode, ReadOptions};
+    if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+        return None;
+    }
+    xmi::read(
+        text.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .ok()
+}
+
 /// The name, identifier and version of the pattern whose file text is
 /// `text`, each empty where it has none or does not read; and the name's
 /// language, the value shown (#1190).
 fn pattern_names(text: &str, language: &str) -> Named {
     use af_gsn::pattern::{PatternTopic, pattern_text};
-    use sacm::xmi::{self, Mode, ReadOptions};
     #[cfg(test)]
     PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
-    let read = xmi::read(
-        text.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .ok();
+    let read = read_text(text);
     let names = [
         PatternTopic::Name,
         PatternTopic::Identifier,
@@ -2199,14 +2467,9 @@ fn pattern_names(text: &str, language: &str) -> Named {
 /// What the new pattern whose file text is `text` says of itself (TP18 b;
 /// T8), its texts read in `language`.
 fn proposed_pattern(text: &str, language: &str) -> crate::contract::ProposedPattern {
-    use sacm::xmi::{self, Mode, ReadOptions};
     #[cfg(test)]
     PATTERN_FILES_READ.with(|read| read.set(read.get() + 1));
-    let read = xmi::read(
-        text.as_bytes(),
-        &ReadOptions::default().with_mode(Mode::Strict),
-    )
-    .ok();
+    let read = read_text(text);
     let file = read
         .as_ref()
         .and_then(|read| af_gsn::pattern::pattern(read.document(), language));
@@ -2297,4 +2560,59 @@ fn held_input(document: &sacm::model::Document, key: &str) -> Option<af_register
     af_registers::covers::inputs(document)
         .into_iter()
         .find(|input| input.key == key.trim())
+}
+
+/// How a challenge ended, as the contract has it.
+pub(crate) fn challenge_outcome(outcome: &af_review::Outcome) -> crate::contract::ChallengeOutcome {
+    use crate::contract::ChallengeOutcome;
+    match outcome {
+        af_review::Outcome::Fixed { .. } => ChallengeOutcome::Fixed,
+        af_review::Outcome::Refuted { .. } => ChallengeOutcome::Refuted,
+        af_review::Outcome::Recorded { .. } => ChallengeOutcome::Recorded,
+        af_review::Outcome::NoLongerApplies => ChallengeOutcome::NoLongerApplies,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::line_identifier;
+
+    /// #1770: a line that points back at one being named, or is nested too
+    /// deep, is named by its SACM id, however many lines the file nests.
+    #[test]
+    fn issue_1770_lines_nested_without_end_are_named_in_short() {
+        let file = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/sacm/challenges.sacm.xmi"
+        );
+        let bytes = std::fs::read(file).expect("setup");
+        let read =
+            sacm::xmi::read(&bytes, &sacm::xmi::ReadOptions::default()).expect("setup: read");
+        let mut view = af_gsn::view::view(read.document(), "en");
+        let edge = view.edges[0].clone();
+        let upper = view
+            .nodes
+            .iter()
+            .find(|node| node.id == edge.from)
+            .expect("setup")
+            .shown_identifier();
+        let line = |at: usize, to: usize| af_gsn::view::Edge {
+            relationship: format!("r{at}"),
+            to: format!("r{to}"),
+            to_relationship: true,
+            ..edge.clone()
+        };
+        view.edges = vec![line(0, 1), line(1, 0)];
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!("{upper} – ({upper} – (r0))"))
+        );
+        view.edges = (0..20_000).map(|at| line(at, at + 1)).collect();
+        assert_eq!(
+            line_identifier(&view, "r0"),
+            Some(format!(
+                "{upper} – ({upper} – ({upper} – ({upper} – (r4))))"
+            ))
+        );
+    }
 }

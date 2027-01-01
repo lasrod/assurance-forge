@@ -289,6 +289,43 @@ fn rests(impact: &Impact, artifact: &str, id: &str) -> bool {
     report(impact, artifact).rests.iter().any(|node| node == id)
 }
 
+#[test]
+fn evidence_whose_challenge_is_not_drawn_is_still_evidence() {
+    // Sn3 only challenges, and what it challenges is a line with no edge: the
+    // challenge is not drawn, so Sn3 is neutral and joined to nothing (R9,
+    // R11). The file still uses its report as evidence.
+    let text = argued(
+        &with(
+            &example(),
+            r#"source="Sn3" target="G5""#,
+            r#"source="Sn3" target="nothing" isCounter="true""#,
+        ),
+        &package_of("G2"),
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="nothing" source="gone" target="nowhere"/>"#,
+    );
+    let shown = document(&text);
+    let drawn = view(&shown, "en");
+    assert!(
+        drawn
+            .nodes
+            .iter()
+            .any(|node| node.id == "Sn3" && node.kind == af_gsn::view::NodeKind::Neutral),
+        "setup: Sn3 is drawn neutral"
+    );
+    assert!(
+        !drawn
+            .edges
+            .iter()
+            .any(|edge| edge.from == "Sn3" || edge.to == "Sn3"),
+        "setup: no line of Sn3 is drawn"
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.evidence, ["Sn3"]);
+    assert_eq!(analysis.state, State::LookAgain);
+    assert_eq!(impact.unused, of(&example(), &baseline()).unused);
+}
+
 /// `text` with `more` among the elements of the argument package `package`.
 fn argued(text: &str, package: &str, more: &str) -> String {
     let at = text
@@ -524,4 +561,79 @@ fn an_away_solution_that_repeats_the_evidence_is_said_to() {
     assert_eq!(impact.unknown_repeats, ["away_Sn3"]);
     assert!(!impact.above_unknown.contains(&"away_Sn3".to_owned()));
     assert!(impact.above_unknown.contains(&"FG2".to_owned()));
+}
+
+/// GSN v3 Table 1:4-2 lets an away goal be context of a Strategy too: the
+/// goal above the Strategy rests on it (WC7, #1772).
+#[test]
+fn what_an_away_goal_is_context_of_a_strategy_of_rests_on_it() {
+    let shown = document(&example());
+    let shown = view(&shown, "en");
+    let away = shown
+        .nodes
+        .iter()
+        .find(|node| node.away.as_ref().is_some_and(|away| away.cites == "FG1"))
+        .unwrap_or_else(|| panic!("setup: an away FG1"));
+    assert!(!rests(&of(&example(), &baseline()), "ART_FMEA", "G7"));
+    let text = argued(
+        &example(),
+        &package_of("S3"),
+        &format!(
+            r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="ctx_away" source="{}" target="S3"/>"#,
+            away.id
+        ),
+    );
+    let impact = of(&text, &baseline());
+    assert!(rests(&impact, "ART_FMEA", "S3"), "{impact:#?}");
+    assert!(rests(&impact, "ART_FMEA", "G7"), "{impact:#?}");
+}
+
+/// The same of a doubt about a Strategy that was answered: the goal above
+/// the Strategy rests on the answer's evidence (#1772).
+#[test]
+fn what_an_answered_doubt_of_a_strategy_was_about_rests_on_the_answer() {
+    let text = argued(
+        &example(),
+        &package_of("S3"),
+        r#"<argumentElement xmi:type="sacm:Claim" xmi:id="DG" assertionDeclaration="defeated"><name content=""/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="AG"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K1" source="DG" target="S3" isCounter="true"/><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K2" source="AG" target="DG" isCounter="true"/><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_answer" source="Sn3" target="AG"/>"#,
+    );
+    let impact = of(&text, &baseline());
+    assert!(rests(&impact, "ART_DFA", "S3"), "{impact:#?}");
+    assert!(rests(&impact, "ART_DFA", "G7"), "{impact:#?}");
+}
+
+/// Counter-evidence that stands on an answer is what rests on it, no repeat
+/// of it: only an away Solution repeats another (#1772).
+#[test]
+fn counter_evidence_is_no_repeat_of_what_it_rests_on() {
+    let text = argued(
+        &example(),
+        &package_of("G5"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="CSn"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K0" source="CSn" target="G5" isCounter="true"/><argumentElement xmi:type="sacm:Claim" xmi:id="DG" assertionDeclaration="defeated"><name content=""/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="AG"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K1" source="DG" target="CSn" isCounter="true"/><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K2" source="AG" target="DG" isCounter="true"/><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_answer" source="Sn3" target="AG"/>"#,
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.repeats, Vec::<String>::new());
+    assert!(rests(&impact, "ART_DFA", "CSn"), "{analysis:?}");
+}
+
+/// An away Solution repeats the evidence it cites, and no other: of evidence
+/// whose doubt was answered, it rests on the answer as that does (#1772).
+#[test]
+fn an_away_solution_repeats_what_it_cites_alone() {
+    let text = argued(
+        &example(),
+        &package_of("G5"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="OSn"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="K0" source="OSn" target="G5"/><argumentElement xmi:type="sacm:Claim" xmi:id="DG" assertionDeclaration="defeated"><name content=""/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="AG"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K1" source="DG" target="OSn" isCounter="true"/><argumentElement xmi:type="sacm:AssertedInference" xmi:id="K2" source="AG" target="DG" isCounter="true"/><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_answer" source="Sn3" target="AG"/>"#,
+    );
+    let text = argued(
+        &text,
+        &package_of("FG2"),
+        r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="away_OSn" isCitation="true" citedElement="OSn"><name content=""/></argumentElement><argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev_away" source="away_OSn" target="FG2"/>"#,
+    );
+    let impact = of(&text, &baseline());
+    let analysis = report(&impact, "ART_DFA");
+    assert_eq!(analysis.repeats, Vec::<String>::new());
+    assert!(rests(&impact, "ART_DFA", "OSn"), "{analysis:?}");
+    assert!(rests(&impact, "ART_DFA", "away_OSn"), "{analysis:?}");
 }

@@ -12,10 +12,15 @@ const FORMAT: &str = "assurance-forge-recovery";
 /// The version this core writes. It reads any up to it, as what a copy holds
 /// says what is in it; one of a later version is set aside, not read wrongly
 /// (R7).
-/// 19 may hold guidelines assessed one by one (#1397), 18 agents' suggestions
-/// of decisions (#1489) and 17 the decisions, each of which a build before it
-/// would drop without a word.
-const VERSION: u32 = 19;
+/// 23 may hold how many findings were confirmed together, and a proposal that
+/// answers several (#1929), 22 what an element was when an agent said a finding on it no
+/// longer applies, and that a person confirmed it (#1929), 21 the files a
+/// proposal cites that had no name from the folder the case was saved to
+/// (#1823), 20 the language of the name a proposal gives a package it makes
+/// (#1772), 19 guidelines assessed one by one
+/// (#1397), 18 agents' suggestions of decisions (#1489) and 17 the decisions,
+/// each of which a build before it would drop without a word.
+const VERSION: u32 = 23;
 
 /// A recovery copy, as it is kept.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -67,13 +72,16 @@ impl Envelope {
     }
 
     /// The envelope in `bytes`, if they are one this core reads: no field it
-    /// knows is given twice in it, which serde refuses.
+    /// knows is given twice in it, which serde refuses. How its review is
+    /// numbered refuses none: the case's edits are in it too, and a build
+    /// before 26 December 2026 kept one of a report it should have refused.
     pub(crate) fn read(bytes: &[u8]) -> Option<Self> {
         let envelope: Self = serde_json::from_slice(bytes).ok()?;
         let in_order = envelope.review.as_ref().is_none_or(|review| {
             review.after_in_order()
                 && review.one_request_active()
                 && review.decision_not_written().is_none()
+                && review.confirmed_wrongly().is_none()
         });
         (envelope.format == FORMAT && (1..=VERSION).contains(&envelope.version) && in_order)
             .then_some(envelope)
@@ -98,6 +106,12 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn issue_1772_a_build_that_drops_a_package_names_language_does_not_read_a_copy() {
+        // The last version of a build without `newPackageLanguage` is 19.
+        const { assert!(VERSION > 19) }
+    }
 
     #[test]
     fn the_digest_is_sha256_in_hex() {

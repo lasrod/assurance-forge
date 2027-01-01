@@ -8,16 +8,25 @@
 //! follow it: on Windows that alone connects to the host and offers it the
 //! user's sign-in. Each share is on an address of 192.0.2.0/24, kept for
 //! documentation, which no host has, so a path followed there waits for
-//! its connection to time out, long past the 2 s allowed.
+//! its connection to time out, long past the 2 s allowed. Those links are
+//! made in CI alone (`real_links`); `src/tests/away.rs` tries the same everywhere,
+//! with a stand-in for the disk.
 //! A link that stays inside is followed as before.
 
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+mod folder;
+
+#[cfg(windows)]
+#[path = "../../af-files/tests/common/real_links.rs"]
+mod real_links;
+
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use af_mcp::Server;
+use folder::Folder;
 use serde_json::{Value, json};
 use tried::tried;
 
@@ -29,15 +38,15 @@ const REPORT: &str = "prechecks.review.json";
 /// allowed, holding the sample case in `allowed/brake`, and `hop` beside
 /// it, outside.
 struct Scratch {
-    root: PathBuf,
+    #[allow(dead_code)] // Held to be removed; only a Windows test reads it.
+    root: Folder,
     allowed: PathBuf,
     hop: PathBuf,
 }
 
 impl Scratch {
     fn new(test: &str) -> Self {
-        let root = std::env::temp_dir().join(format!("af-mcp-paths-{test}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
+        let root = Folder::new(&format!("paths-{test}"));
         let allowed = root.join("allowed");
         let hop = root.join("hop");
         for folder in [allowed.join("brake"), hop.clone()] {
@@ -53,12 +62,6 @@ impl Scratch {
 
     fn server(&self) -> Server {
         Server::new(std::slice::from_ref(&self.allowed), "paths")
-    }
-}
-
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.root);
     }
 }
 
@@ -199,6 +202,35 @@ fn a_link_that_stays_inside_is_followed_on_every_path() {
         assert_eq!(saved["report"], "linked.review.json");
         assert!(scratch.allowed.join("linked.review.json").is_file());
     }
+}
+
+/// What an entry is comes from its folder's list (#1736), and for a link
+/// from what it leads to: a folder named as a case is searched and not
+/// listed, one linked too, and a case linked is listed and not searched.
+#[test]
+fn cases_tells_a_folder_from_a_case_whatever_its_name() {
+    let scratch = Scratch::new("named");
+    let folder = scratch.allowed.join("old.sacm");
+    std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
+    let case = scratch.allowed.join("brake").join(CASE);
+    std::fs::copy(&case, folder.join("in.sacm")).unwrap_or_else(|error| panic!("setup: {error}"));
+    let linked = link_folder(&folder, &scratch.allowed.join("link.sacm"));
+    let file = link_file(&case, &scratch.allowed.join("one.sacm"));
+    let mut server = scratch.server();
+    let cases = answered(&mut server, "cases", json!({}));
+    let listed: Vec<String> = cases["cases"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .map(|path| path.replace('\\', "/"))
+        .collect();
+    let has = |end: &str| listed.iter().any(|path| path.ends_with(end));
+    assert!(has("/old.sacm/in.sacm"), "{listed:?}");
+    assert!(!has("/old.sacm"), "{listed:?}");
+    assert_eq!(has("/link.sacm/in.sacm"), linked, "{listed:?}");
+    assert!(!has("/link.sacm"), "{listed:?}");
+    assert_eq!(has("/one.sacm"), file, "{listed:?}");
 }
 
 /// A link out of the allowed folder, to `hop` beside it, is refused on
@@ -375,6 +407,9 @@ fn all_refused_at_once(ways: &[(&str, Option<String>)]) {
 #[test]
 fn open_case_refuses_a_link_to_another_computer_before_following_it() {
     use std::os::windows::fs::{symlink_dir, symlink_file};
+    if !real_links::made_here("open_case_refuses_a_link_to_another_computer_before_following_it") {
+        return;
+    }
     let scratch = Scratch::new("open");
     let mut paths = Vec::new();
     if tried(
@@ -461,6 +496,11 @@ fn open_case_refuses_a_link_to_another_computer_before_following_it() {
 #[test]
 fn the_report_read_refuses_a_link_to_another_computer_before_following_it() {
     use std::os::windows::fs::symlink_file;
+    if !real_links::made_here(
+        "the_report_read_refuses_a_link_to_another_computer_before_following_it",
+    ) {
+        return;
+    }
     let scratch = Scratch::new("report-read");
     let report = scratch.allowed.join("brake").join(REPORT);
     let open = json!({ "path": "brake/prechecks.sacm.xmi" });
@@ -497,6 +537,11 @@ fn the_report_read_refuses_a_link_to_another_computer_before_following_it() {
 #[cfg(windows)]
 fn a_save_refuses_a_folder_linked_to_another_computer(tool: &str, hosts: [u8; 2]) {
     use std::os::windows::fs::symlink_dir;
+    if !real_links::made_here(&format!(
+        "{tool}_refuses_a_folder_linked_to_another_computer_before_following_it"
+    )) {
+        return;
+    }
     let scratch = Scratch::new(tool);
     let brake = scratch.allowed.join("brake");
     let moved = scratch.allowed.join("moved");

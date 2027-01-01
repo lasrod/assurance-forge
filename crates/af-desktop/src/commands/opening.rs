@@ -282,8 +282,10 @@ pub(crate) fn restore_recovery(state: Shared<'_>) -> Result<EditResult, String> 
 
 #[tauri::command]
 pub(crate) fn discard_recovery(state: Shared<'_>) -> Result<(), String> {
-    lock(&state)?.discard_recovery();
-    Ok(())
+    // The page says it in its own words, the same as in the browser (#1783).
+    lock(&state)?
+        .discard_recovery()
+        .map_err(|_| "recovery-not-discarded".to_owned())
 }
 
 /// The next copy an earlier session set aside beside the open file, to

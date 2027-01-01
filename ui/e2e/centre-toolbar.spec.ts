@@ -32,12 +32,47 @@ const controls = (page: Page) =>
   );
 
 async function whole(page: Page, atLeast: number) {
+  // WebKit draws the layout of the window before for a moment after it
+  // shrinks, so the toolbar is measured once it is in the window.
+  await expect
+    .poll(() => page.locator('.af-centre-header').evaluate((header) => header.getBoundingClientRect().right))
+    .toBeLessThanOrEqual(WIDTH);
   const found = await controls(page);
   expect(found.length).toBeGreaterThanOrEqual(atLeast);
   for (const control of found) {
     expect.soft(control.cut, `${control.name}: cut`).toBeLessThanOrEqual(0.5);
     expect.soft(control.height, `${control.name}: height`).toBeGreaterThanOrEqual(24);
     expect.soft(control.right, `${control.name}: right`).toBeLessThanOrEqual(WIDTH);
+  }
+}
+
+/** What the centre's round, clipping edge leaves of the views' switch and its
+    focus ring: how far the switch is from each edge, and the edge's radius. */
+const clearance = (page: Page) =>
+  page.locator('.af-centre-header .datum-segmented').first().evaluate((control) => {
+    let clip = control.parentElement;
+    while (clip && !(/clip|hidden/.test(getComputedStyle(clip).overflowX) && parseFloat(getComputedStyle(clip).borderTopLeftRadius) > 0)) clip = clip.parentElement;
+    if (!clip) return null;
+    const box = control.getBoundingClientRect();
+    const edge = clip.getBoundingClientRect();
+    return { left: box.left - edge.left, top: box.top - edge.top, right: edge.right - box.right, radius: parseFloat(getComputedStyle(clip).borderTopLeftRadius) };
+  });
+
+for (const width of [WIDTH, 1400]) {
+  for (const language of ['en', 'ja'] as const) {
+    test(`in a window ${width} px wide, the views' switch is clear of the centre's round corner (#1850, ${language})`, async ({ page }) => {
+      await opened(page, 'export-reading.sacm.xmi', language);
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.locator('.af-centre-header .datum-segmented').first()).toBeVisible();
+      const found = await clearance(page);
+      expect(found, 'what clips the header').not.toBeNull();
+      const { left, top, right, radius } = found!;
+      // Past the curve along the row, so its square never meets the corner.
+      expect.soft(left, 'left').toBeGreaterThanOrEqual(radius);
+      expect.soft(right, 'right').toBeGreaterThanOrEqual(radius);
+      // The toolbar's own 4 px, as far as a button's focus ring reaches.
+      expect.soft(top, 'top').toBeGreaterThanOrEqual(4);
+    });
   }
 }
 

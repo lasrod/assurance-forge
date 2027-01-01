@@ -405,8 +405,11 @@ pub(crate) fn remove_choice(
 }
 
 #[tauri::command]
-pub(crate) fn undo(state: Shared<'_>) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.undo())
+pub(crate) fn undo(
+    revision: Option<u32>,
+    state: Shared<'_>,
+) -> Result<af_api::contract::EditResult, String> {
+    Ok(lock(&state)?.core.undo_asked(revision))
 }
 
 #[tauri::command]

@@ -10,6 +10,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use af_gsn::challenges::{Standing, challenges};
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, View};
 use af_sccg::Role;
 
@@ -166,13 +167,7 @@ fn argued(
         .map(|(at, node)| (node.id.as_str(), at))
         .collect();
     let roles = af_sccg::roles(view);
-    let supported: HashSet<&str> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && !edge.defeated)
-        .map(|edge| edge.from.as_str())
-        .chain(af_gsn::wellformed::supported_by_contracts(document, view))
-        .collect();
+    let supported = af_gsn::wellformed::supported(document, view);
     let coded = |code: &str| -> HashSet<&str> {
         problems
             .iter()
@@ -219,9 +214,8 @@ fn argued(
                     incomplete.push(OverviewIncomplete::NoLocation);
                 }
             }
-            // A mark left on a supported goal is a warning (AF-GSN-010,
-            // AF-GSN-020), not a gap.
-            let gap = (role.is_some() && !described && !node.defeated && !supported.contains(id))
+            let left = af_gsn::wellformed::left_undeveloped(node, &supported);
+            let gap = (role.is_some() && !described && left)
                 .then_some(match (node.undeveloped, node.supported_by_contract) {
                     (true, _) => Some(OverviewGap::Undeveloped),
                     (_, true) => Some(OverviewGap::ByContract),
@@ -278,11 +272,7 @@ fn wordless(node: &Node) -> bool {
 /// challenge is not itself defeated, which settles it. The answer to a
 /// challenge is a challenge too, and waits for none.
 fn unanswered(view: &View) -> HashSet<&str> {
-    let challenges: Vec<&Edge> = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind == EdgeKind::Challenge)
-        .collect();
+    let challenges = challenges(view);
     let defeated: HashSet<&str> = view
         .nodes
         .iter()
@@ -295,163 +285,79 @@ fn unanswered(view: &View) -> HashSet<&str> {
                 .map(|edge| edge.relationship.as_str()),
         )
         .collect();
-    let mut against: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (at, edge) in challenges.iter().enumerate() {
-        against.entry(edge.to.as_str()).or_default().push(at);
-    }
-    let answers = |edge: &Edge| {
-        challenges
-            .iter()
-            .any(|other| other.from == edge.to || other.relationship == edge.to)
-    };
-    // Which stand, from those nothing standing is against: each round
-    // settles at least one, and what is left challenges in a circle, where
-    // none is answered.
-    let mut stands: Vec<Option<bool>> = challenges
+    let of_challenges: HashSet<&str> = challenges
         .iter()
-        .map(|edge| {
-            (defeated.contains(edge.from.as_str()) || defeated.contains(edge.relationship.as_str()))
-                .then_some(false)
-        })
+        .flat_map(|(edge, _)| [edge.from.as_str(), edge.relationship.as_str()])
         .collect();
-    loop {
-        let mut settled = false;
-        for (at, edge) in challenges.iter().enumerate() {
-            if stands[at].is_some() {
-                continue;
-            }
-            let mut of = [edge.from.as_str(), edge.relationship.as_str()]
-                .into_iter()
-                .filter_map(|id| against.get(id))
-                .flatten()
-                .map(|other| stands[*other]);
-            let now = if of.clone().any(|each| each == Some(true)) {
-                Some(false)
-            } else if of.all(|each| each == Some(false)) {
-                Some(true)
-            } else {
-                None
-            };
-            if now.is_some() {
-                stands[at] = now;
-                settled = true;
-            }
-        }
-        if !settled {
-            break;
-        }
-    }
+    let answers = |edge: &Edge| of_challenges.contains(edge.to.as_str());
     challenges
         .iter()
-        .zip(&stands)
-        .filter(|(edge, stands)| {
-            **stands != Some(false) && !defeated.contains(edge.to.as_str()) && !answers(edge)
+        .filter(|(edge, standing)| {
+            *standing == Standing::Stands && !defeated.contains(edge.to.as_str()) && !answers(edge)
         })
         .map(|(edge, _)| edge.from.as_str())
         .collect()
 }
 
-/// Puts the review of each element in `elements`: at any time, unlike the
-/// Review tab's Checked, which starts over at each request (RP2).
+/// Puts the review of each element in `elements`: whether it is whole is
+/// the Review tab's own answer ([`af_review::Review::coverages`], PK10).
 fn reviewed(elements: &mut [OverviewElement], review: &af_review::Review, case: af_review::Case) {
     #[derive(Default)]
-    struct Filed<'a> {
-        passes: HashSet<Option<&'a str>>,
+    struct Filed {
         any: bool,
         open: u32,
         changed: bool,
-        assessed: HashMap<Option<&'a str>, HashSet<&'a str>>,
-        /// The guidelines an open finding cites, which it assesses.
-        cited: HashSet<&'a str>,
-        not_judged: bool,
     }
     let stale = |state: &af_review::State| matches!(state, af_review::State::Stale(_));
-    let role_changed = |state: &af_review::State| matches!(state, af_review::State::Stale(changes) if changes.contains(&af_review::Change::Role));
-    let mut filed: HashMap<&str, Filed<'_>> = HashMap::new();
+    let mut filed: HashMap<&str, Filed> = HashMap::new();
     for mark in review.marks() {
-        let state = review.mark_state(case, mark);
         let these = filed.entry(mark.node.as_str()).or_default();
         these.any = true;
-        these.changed |= stale(&state);
-        if !role_changed(&state) {
-            these.passes.insert(mark.pass.as_deref());
-        }
+        these.changed |= stale(&review.mark_state(case, mark));
     }
     for finding in review.findings() {
         // Withdrawn, it was filed by mistake (#997).
         if matches!(finding.status, af_review::Status::Withdrawn { .. }) {
             continue;
         }
-        let state = review.state(case, finding);
         let open = finding.is_open_in(case.view);
         let these = filed.entry(finding.node.as_str()).or_default();
         these.open += u32::from(open);
-        // A challenge's too: its guideline is not assessed while it is open.
-        if open {
-            these
-                .cited
-                .extend(finding.guidelines.iter().map(String::as_str));
-        }
         // A challenge asks what could make the claim fail; it is no review
         // against the profile (CR3).
         if finding.doubt.is_some() {
             continue;
         }
         these.any = true;
-        these.changed |= open && stale(&state);
-        if !role_changed(&state) {
-            these.passes.insert(finding.pass.as_deref());
-        }
+        these.changed |= open && stale(&review.state(case, finding));
     }
     let states = review.assessment_states(case, review.assessments());
     for (assessment, state) in review.assessments().iter().zip(states) {
         let these = filed.entry(assessment.node.as_str()).or_default();
         these.any = true;
         these.changed |= stale(&state);
-        if !role_changed(&state) {
-            these
-                .assessed
-                .entry(assessment.pass.as_deref())
-                .or_default()
-                .insert(assessment.guideline.as_str());
-        }
-        these.not_judged |= state == af_review::State::Current
-            && assessment.code == af_review::AssessmentCode::CannotJudge;
     }
-    let roles = af_sccg::roles(case.view);
+    let covered: HashMap<String, Vec<af_review::PassCoverage>> = review
+        .coverages(case, &[])
+        .into_iter()
+        .map(|(node, _, passes)| (node, passes))
+        .collect();
     for element in elements {
         let Some(these) = filed.get(element.id.as_str()) else {
             continue;
         };
         element.findings = these.open;
-        let Some(role) = roles.get(element.id.as_str()) else {
+        // None for a node with no profile.
+        let Some(passes) = covered.get(&element.id).filter(|_| these.any) else {
             continue;
         };
-        if !these.any {
-            continue;
-        }
         element.changed = these.changed;
-        element.not_judged = these.not_judged;
-        let whole = af_sccg::profile_of(case.catalogue, *role).is_some_and(|profile| {
-            // A pass filed in, or each of its guidelines assessed (D3).
-            let done = |pass: Option<&str>, guidelines: &[String]| {
-                these.passes.contains(&pass)
-                    || these.assessed.get(&pass).is_some_and(|assessed| {
-                        guidelines.iter().all(|id| {
-                            assessed.contains(id.as_str()) || these.cited.contains(id.as_str())
-                        })
-                    })
-            };
-            if profile.review_passes.is_empty() {
-                done(None, &profile.guideline_ids)
-            } else {
-                profile
-                    .review_passes
-                    .iter()
-                    .all(|pass| done(Some(pass.id.as_str()), &pass.guideline_ids))
-            }
-        });
-        element.review = Some(if whole && !these.not_judged {
+        element.not_judged = passes
+            .iter()
+            .flat_map(|pass| &pass.guidelines)
+            .any(|each| each.assessed == Some(af_review::Assessed::CannotJudge));
+        let whole = passes.iter().all(af_review::PassCoverage::completed);
+        element.review = Some(if whole && !element.not_judged {
             OverviewReview::Reviewed
         } else {
             OverviewReview::Partly

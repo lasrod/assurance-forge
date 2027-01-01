@@ -33,16 +33,19 @@ pub struct Agents {
 
 /// What agents did on the user's active review request (step 2 of
 /// `docs/roadmap/review-progress.md`): when one picked it up, when one
-/// last called for it, and the node it last read a packet of or filed on.
-/// Measured from the calls the application answered, never guessed. Ids
-/// and times only, never the case's text (DL10).
+/// last called for it, and the last node named by a packet, filing
+/// or file read. The reading kind distinguishes an agent's own report
+/// from a cited file request. No case text or file paths (DL10).
 ///
 /// A call is for the request when it was made since the request was asked
 /// and it is `review_request`, or its session took the request with
-/// `review_request`, or it reads a packet of one of the request's nodes or
-/// files on one (`review_packet`, `file_finding`, `mark_nothing_found`,
-/// `cite_finding`), whichever session made it: a pass reviewer in a
-/// process of its own never calls `review_request`. Not `status` and
+/// `review_request`, or it requests a cited file or packet of a requested node or
+/// files on one (`cited_file`, `review_packet`, `review_packets`, `file_finding`,
+/// `record_reviews`, `mark_nothing_found`, `cite_finding`), whichever session
+/// made it: a pass reviewer in a process of its own never calls
+/// `review_request`. Of several nodes, those given or recorded count, not
+/// those asked for, and `record_reviews` with each node refused is no
+/// activity (MF29). Not `status` and
 /// `outcome`, which a client polls, and not a call refused, but while it
 /// waits on the user's question to read or file (AF-MCP-004, AF-MCP-009):
 /// refused as stopped (AF-MCP-024), that session is on another request;
@@ -65,9 +68,21 @@ pub struct ReviewActivity {
     pub picked_up: f64,
     /// When the last call for it was made, in milliseconds since 1970.
     pub last: f64,
-    /// The SACM id of the request's node the last `review_packet` or
-    /// filing named; null before one did.
+    /// The SACM id of the last request node named by a packet, filing or file read.
     pub node: Option<String>,
+    /// How the last call indicated a cited file read for this node.
+    pub reading: Option<FileReading>,
+}
+
+/// A cited file request or the agent's own account of an external read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(TS))]
+#[serde(rename_all = "camelCase")]
+pub enum FileReading {
+    /// The desktop handed a cited file location to af-mcp.
+    Requested,
+    /// The agent says it is reading with its own tools.
+    Reported,
 }
 
 /// A question to the user about a client (DL6, DL7).
@@ -110,7 +125,8 @@ pub enum AgentNeed {
     MoreFindings,
 }
 
-/// A client that has called (DL10).
+/// A client that has called or may do something with the case open, with
+/// what it may do (DL10).
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "typescript", derive(TS))]
 #[serde(rename_all = "camelCase")]
@@ -123,6 +139,10 @@ pub struct AgentClient {
     pub reads: bool,
     /// It may file in the case's review.
     pub files: bool,
+    /// It may save the case and its review, in some session (SG7).
+    pub saves: bool,
+    /// It may read the files the case cites, in some session (#1025).
+    pub cited_files: bool,
     /// It may read the user's pattern library, in some session: the user
     /// included it when they allowed reading (TP15, #900).
     pub library: bool,

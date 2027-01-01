@@ -1,11 +1,16 @@
 //! The desktop without its window, on real files in a folder of the test's own.
 
 mod agents;
+mod beside;
 mod copies;
 mod limits;
+mod live;
+pub(crate) mod named;
 mod opened_files;
+#[cfg(windows)]
+mod refused_for_a_moment;
 mod reviews;
-mod saving;
+pub(crate) mod saving;
 
 use crate::Args;
 use crate::Desktop;
@@ -88,3 +93,6 @@ fn opened(path: &Path) -> Desktop {
     assert!(desktop.open_path(path).is_ok());
     desktop
 }
+
+#[path = "../../af-files/tests/common/tried.rs"]
+mod tried;

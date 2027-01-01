@@ -20,14 +20,14 @@
 //! gives the case's name and the instance answering, carries the messages
 //! and tells the page.
 
+pub use af_agent::Refusal;
 use af_agent::grants::{Grants, Need};
 pub use af_agent::link::{Call, MALFORMED, Reply};
-use af_agent::{
-    Call as Tool, InApplication, OutcomeAnswer, Refusal, Request, Status, codes, modes,
-};
+use af_agent::{Call as Tool, InApplication, OutcomeAnswer, Request, Status, codes, modes};
 
 use crate::contract::{
-    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, FileReading,
+    ReviewActivity,
 };
 use crate::{AgentContext, Core};
 
@@ -97,6 +97,11 @@ pub struct AgentSide {
     /// Each client's title, by its name, as it last gave one: what the
     /// page shows it as. Grants are kept by the name.
     titles: std::collections::BTreeMap<String, String>,
+    /// The title each session with a question waiting gave, by its client's
+    /// name and its own, and the session's that called last: a question is
+    /// shown with its own session's, as another of the same name may give
+    /// another while it waits (#1815).
+    asking: std::collections::BTreeMap<(String, String), String>,
     /// The user's active review request and the node selected, as the page
     /// told them (DL16): what `review_request` answers.
     held: InApplication,
@@ -119,6 +124,7 @@ struct Activity {
     picked_up: f64,
     last: f64,
     node: Option<String>,
+    reading: Option<FileReading>,
 }
 
 impl AgentSide {
@@ -171,17 +177,7 @@ impl AgentSide {
         instance: &str,
         call: Call,
     ) -> Replying {
-        let client = call.client.clone().unwrap_or_default();
-        if let Some(title) = call.title.clone().filter(|title| !title.is_empty()) {
-            self.titles.insert(client.clone(), title);
-        }
-        let session = call
-            .session
-            .as_deref()
-            .filter(|session| !session.is_empty())
-            .map(str::to_owned);
-        // A grant **Once** is for a session: a call that names none is not
-        // one of af-mcp's.
+        let (client, session) = self.caller(&call);
         let answered = match (session, af_agent::call(&call.tool, call.arguments.as_ref())) {
             (None, _) => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
             (Some(session), Ok(Tool::Save | Tool::SaveReview)) => {
@@ -290,6 +286,27 @@ impl AgentSide {
         self.recorded(core, &asked.call, answered)
     }
 
+    /// Who makes `call`: its client, whose title is kept for the questions,
+    /// and its session. A grant **Once** is for a session: a call that names
+    /// none is not one of af-mcp's.
+    fn caller(&mut self, call: &Call) -> (String, Option<String>) {
+        let client = call.client.clone().unwrap_or_default();
+        let session = call.session.clone().filter(|session| !session.is_empty());
+        let title = call.title.clone().filter(|title| !title.is_empty());
+        // One not of af-mcp's names no one in a question that waits.
+        if let Some((title, session)) = title.zip(session.clone()) {
+            let grants = &self.grants;
+            self.asking.retain(|(client, session), _| {
+                grants
+                    .waiting()
+                    .any(|ask| ask.client == *client && ask.sessions.contains(session))
+            });
+            self.asking.insert((client.clone(), session), title.clone());
+            self.titles.insert(client.clone(), title);
+        }
+        (client, session)
+    }
+
     /// `answered` as the reply to `call`, recorded where the user sees a
     /// client's requests (DL10): not its polls of `status`, `outcome` and
     /// `review_changes` (AU7), which would crowd out the rest.
@@ -301,9 +318,16 @@ impl AgentSide {
     ) -> Reply {
         let client = call.client.clone().unwrap_or_default();
         if !matches!(call.tool.as_str(), "status" | "outcome" | "review_changes") {
-            let refused = answered.as_ref().err().map(|refusal| refusal.code.as_str());
+            let refused = match &answered {
+                Ok(answer) => af_agent::link::none_recorded(answer),
+                Err(refusal) => Some(refusal.code.as_str()),
+            };
             self.grants.record(&client, &call.tool, call.at, refused);
-            self.heard(core, call, refused);
+            let nodes = match &answered {
+                Ok(answer) => nodes_answered(call, answer),
+                Err(_) => named_node(call).into_iter().collect(),
+            };
+            self.heard(core, call, &nodes, refused);
             self.events.push(AgentEvent::Changed);
         }
         match answered {
@@ -399,6 +423,8 @@ impl AgentSide {
                     )),
                     // Guidelines assessed one by one (D3): filed, as a mark is.
                     Request::Assess(asked) => Some(("assessment", packet_node(&asked.packet))),
+                    // Of several nodes: each told on its own below (#1924).
+                    Request::RecordReviews(_) => Some(("reviews", None)),
                     // A word on a finding of the review: filed, as a mark is (DL7).
                     Request::CiteFinding(asked) => Some(("citation", packet_node(&asked.packet))),
                     // Its counterpart (#832): a word on a finding, filed.
@@ -441,17 +467,21 @@ impl AgentSide {
                 // before it is filed: past a batch the user is asked whether
                 // it may file more, and a finding refused anyway asks
                 // nothing.
-                let asked = self.grants.waiting().count();
+                let asked = self.grants.last_ask();
                 let grants = &mut self.grants;
-                let mut gate = || {
+                let mut gate = |count: u32| {
                     if finding {
                         grants.may_file_finding(&client, &session)
                     } else {
+                        // The findings of one node of several, filed at once
+                        // when let: the next node's are counted after them.
+                        grants.may_file_findings(&client, &session, count)?;
+                        grants.filed_findings(&client, count);
                         Ok(())
                     }
                 };
                 let answered = answer_core_gated(core, case, instance, request, call, &mut gate);
-                if self.grants.waiting().count() != asked {
+                if self.grants.last_ask() != asked {
                     self.events.push(AgentEvent::Changed);
                 }
                 let mut answered = answered?;
@@ -459,6 +489,9 @@ impl AgentSide {
                     && !library
                 {
                     listed.library.clear();
+                }
+                if let af_agent::Answer::Recorded(recorded) = &answered {
+                    self.recorded_nodes(&shown(call), recorded);
                 }
                 let mut answer = answered.to_value();
                 // Counted once it is filed: a finding's id is in the answer.
@@ -474,14 +507,45 @@ impl AgentSide {
                 }
                 // An amendment that changed nothing is not one (#997).
                 let unchanged = core.review_revision() == before;
-                if let Some((kind, node)) =
-                    filing.filter(|(kind, _)| !(*kind == "amended" && unchanged))
+                if let Some((kind, node)) = filing
+                    .filter(|(kind, _)| !(*kind == "amended" && unchanged) && *kind != "reviews")
                 {
                     self.filed(&shown(call), kind, &answer, node);
                 }
                 Ok(answer)
             }
         }
+    }
+
+    /// Whether the user lets `call` read the case, and file beside when
+    /// `files`: for a tool the application answers itself, as af-mcp does
+    /// not know it (MF28). What is not granted yet is asked of the user, and
+    /// the call is among the client's requests, as any other is, with
+    /// whether it was let: not what the application then answers.
+    ///
+    /// These are the grants alone. A tool that files a finding goes through
+    /// `file_finding`, which also counts them (DL23) and is refused once the
+    /// user stopped the review.
+    ///
+    /// # Errors
+    ///
+    /// The refusal to answer it with.
+    pub fn permit(&mut self, core: &Core, call: &Call, files: bool) -> Result<(), Refusal> {
+        let (client, session) = self.caller(call);
+        let permitted = match session {
+            None => Err(Refusal::new(codes::ARGUMENT, vec!["session".to_owned()])),
+            Some(session) => self.granted(core, &client, &session, files),
+        };
+        let refused = permitted.as_ref().err().map(|each| each.code.as_str());
+        self.grants.record(&client, &call.tool, call.at, refused);
+        // Waiting on the user is activity on the request the agent took; let
+        // through, only the application knows whether it did anything.
+        if refused.is_some() {
+            let nodes: Vec<String> = named_node(call).into_iter().collect();
+            self.heard(core, call, &nodes, refused);
+        }
+        self.events.push(AgentEvent::Changed);
+        permitted
     }
 
     /// Whether `client`, in `session`, may read the case, and file when
@@ -515,7 +579,7 @@ impl AgentSide {
         if !core.is_open() {
             return Err(Refusal::new(codes::NO_CASE, Vec::new()));
         }
-        let asked = self.grants.waiting().count();
+        let asked = self.grants.last_ask();
         let checked = self
             .grants
             .check(client, session, Need::Read)
@@ -526,7 +590,7 @@ impl AgentSide {
                     self.grants.check(client, session, need)
                 }
             });
-        if self.grants.waiting().count() != asked {
+        if self.grants.last_ask() != asked {
             self.events.push(AgentEvent::Changed);
         }
         checked
@@ -536,26 +600,27 @@ impl AgentSide {
     /// for it ([`ReviewActivity`]): made since the request was asked,
     /// answered or waiting on the user's question to read or file, and
     /// `review_request` itself, from a session that took the request, or
-    /// naming one of its nodes. `refused` is its refusal's code: any other
-    /// refusal, such as Not now or stopped, is not activity.
-    fn heard(&mut self, core: &Core, call: &Call, refused: Option<&str>) {
+    /// of one of its nodes: `nodes`, those it is about, the one the agent is
+    /// on first. `refused` is its refusal's code: any other refusal, such as
+    /// Not now or stopped, is not activity, nor is `record_reviews` with
+    /// each node refused (#1924).
+    fn heard(&mut self, core: &Core, call: &Call, nodes: &[String], refused: Option<&str>) {
         let Some(asked) = self.held.asked.as_ref() else {
             return;
         };
-        let waits_on_user = matches!(
-            refused,
-            Some(
-                codes::ASKED_TO_READ
-                    | codes::ASKED_TO_FILE
-                    | codes::ASKED_TO_SAVE
-                    | codes::ASKED_TO_READ_FILES
-                    | codes::FINDINGS_BATCH
-            )
-        );
+        let waits_on_user = refused.is_some_and(codes::asks);
         if (refused.is_some() && !waits_on_user) || call.at < asked.at as f64 {
             return;
         }
-        let node = named_node(call).filter(|node| asked.nodes.contains(node));
+        // A report has no meaning until its request and node have been
+        // validated. An ordinary pickup still counts while awaiting consent.
+        if waits_on_user && call.tool == "review_request" && named_node(call).is_some() {
+            return;
+        }
+        let node = nodes
+            .iter()
+            .find(|node| asked.nodes.contains(node))
+            .cloned();
         let took = call
             .session
             .as_deref()
@@ -563,16 +628,26 @@ impl AgentSide {
             .and_then(|session| core.request_taken(session))
             == Some(asked.id.as_str());
         // Asked for while the user is asked to let it read: it is on it.
-        let asks_for_it = call.tool == "review_request";
+        let asks_for_it =
+            call.tool == "review_request" || call.tool == "review_packets" && !names_nodes(call);
         if !took && !asks_for_it && node.is_none() {
             return;
         }
         let client = call.client.clone().unwrap_or_default();
+        let reading = match (call.tool.as_str(), node.is_some(), waits_on_user) {
+            ("cited_file", true, false) => Some(FileReading::Requested),
+            ("review_request", true, false) => Some(FileReading::Reported),
+            _ => None,
+        };
         match self.activity.as_mut() {
             Some(activity) if activity.request == asked.id && activity.asked == asked.at => {
-                activity.client = client;
                 activity.picked_up = activity.picked_up.min(call.at);
-                activity.last = activity.last.max(call.at);
+                if call.at < activity.last {
+                    return;
+                }
+                activity.client = client;
+                activity.last = call.at;
+                activity.reading = reading;
                 if node.is_some() {
                     activity.node = node;
                 }
@@ -584,6 +659,7 @@ impl AgentSide {
                     client,
                     picked_up: call.at,
                     last: call.at,
+                    reading,
                     node,
                 });
             }
@@ -656,6 +732,31 @@ impl AgentSide {
         Ok(())
     }
 
+    /// Tells the page what `client` recorded of several nodes (#1924), node
+    /// by node, as it is told of each finding and assessment filed alone.
+    fn recorded_nodes(&mut self, client: &str, recorded: &af_agent::Recorded) {
+        for each in recorded
+            .reviews
+            .iter()
+            .filter(|each| each.refused.is_none())
+        {
+            let filed = |kind: &str, id: Option<String>| {
+                AgentEvent::Filed(AgentFiled {
+                    client: client.to_owned(),
+                    kind: kind.to_owned(),
+                    id,
+                    node: each.node.clone(),
+                })
+            };
+            let findings = each.findings.iter();
+            self.events
+                .extend(findings.map(|id| filed("finding", Some(id.clone()))));
+            if each.assessed > 0 {
+                self.events.push(filed("assessment", None));
+            }
+        }
+    }
+
     /// Tells the page what `client` filed (DL8).
     fn filed(
         &mut self,
@@ -721,7 +822,10 @@ impl AgentSide {
                 .map(|ask| AgentAsk {
                     id: ask.id.clone(),
                     client: ask.client.clone(),
-                    title: self.titles.get(&ask.client).cloned(),
+                    title: ask.sessions.iter().find_map(|session| {
+                        let asking = (ask.client.clone(), session.clone());
+                        self.asking.get(&asking).cloned()
+                    }),
                     need: match ask.need {
                         Need::Read => AgentNeed::Read,
                         Need::File => AgentNeed::File,
@@ -742,6 +846,8 @@ impl AgentSide {
                         title: self.titles.get(name).cloned(),
                         reads,
                         files,
+                        saves: grants.saves(name),
+                        cited_files: grants.reads_cited(name),
                         library: grants.shares_library(name),
                         requests: log
                             .iter()
@@ -763,6 +869,7 @@ impl AgentSide {
                 picked_up: activity.picked_up,
                 last: activity.last,
                 node: activity.node.clone(),
+                reading: activity.reading,
             }),
         }
     }
@@ -775,7 +882,9 @@ impl AgentSide {
 
     /// The user's answer to the question `id` (DL6, DL7), with `library`
     /// whether they included their pattern library in a question to read
-    /// (TP15, #900).
+    /// (TP15, #900). The questions it answered, for the desktop's security
+    /// log (SD13): one that is for the client answers its other sessions'
+    /// too (#1735).
     ///
     /// # Errors
     ///
@@ -785,10 +894,10 @@ impl AgentSide {
         id: &str,
         answer: af_agent::grants::Answer,
         library: bool,
-    ) -> Result<(), Refusal> {
-        self.grants.answer_with_library(id, answer, library)?;
+    ) -> Result<Vec<af_agent::grants::Ask>, Refusal> {
+        let answered = self.grants.answer_with_library(id, answer, library)?;
         self.events.push(AgentEvent::Changed);
-        Ok(())
+        Ok(answered)
     }
 
     /// The user stopped sharing their pattern library with `client`
@@ -834,14 +943,25 @@ impl AgentSide {
     }
 
     /// The clients the user always allows to file, as the page keeps them
-    /// (DL7).
-    pub fn set_always(&mut self, always: Vec<String>) {
-        self.grants.set_always(always);
+    /// (DL7). One no longer among them loses its grants to file on the case
+    /// open too (#1761): those, for the desktop's security log (SD13).
+    pub fn set_always(&mut self, always: Vec<String>) -> Vec<String> {
+        self.grants.set_always(always)
     }
 
-    /// Agents (MCP) turned off: what was granted goes with the link (DL5).
+    /// Agents (MCP) turned off: what was granted goes with the link (DL5);
+    /// a Not now and the count of findings last as the case does (DL23).
     pub fn turned_off(&mut self) {
-        self.grants.case_changed();
+        self.grants.turned_off();
+    }
+
+    /// af-mcp's session `session` ended (#1761): what it asked and the user
+    /// has not answered is withdrawn, what was allowed it alone ends (#1815),
+    /// and the page told.
+    pub fn session_ended(&mut self, session: &str) {
+        if self.grants.session_ended(session) {
+            self.events.push(AgentEvent::Changed);
+        }
     }
 
     /// Agents (MCP) set on or off: the page reads them again.
@@ -874,18 +994,18 @@ fn answer_core(
     request: Request,
     call: &Call,
 ) -> Result<af_agent::Answer, Refusal> {
-    answer_core_gated(core, case, instance, request, call, &mut || Ok(()))
+    answer_core_gated(core, case, instance, request, call, &mut |_| Ok(()))
 }
 
-/// [`answer_core`], with `gate` asked just before a finding is filed
-/// (`Core::answer_gated`, #1151).
+/// [`answer_core`], with `gate` asked just before findings are filed, with
+/// how many (`Core::answer_gated`, #1151).
 fn answer_core_gated(
     core: &mut Core,
     case: Option<&str>,
     instance: &str,
     request: Request,
     call: &Call,
-    gate: &mut dyn FnMut() -> Result<(), Refusal>,
+    gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
 ) -> Result<af_agent::Answer, Refusal> {
     // What is filed is stamped as people are shown the client: an agent's
     // whatever its name, one with none or no client named at all as
@@ -917,12 +1037,47 @@ fn json(value: &impl serde::Serialize) -> Result<serde_json::Value, Refusal> {
     serde_json::to_value(value).map_err(|_| Refusal::new(codes::ARGUMENT, Vec::new()))
 }
 
-/// The node `call` reads a packet of, or files on from a packet: what
+/// The nodes `answer` is about, for [`ReviewActivity`]: of `review_packets`
+/// those given, and of `record_reviews` those recorded, the last first
+/// (#1924), as what was asked for may have been passed over or refused; of
+/// any other call the node it names.
+fn nodes_answered(call: &Call, answer: &serde_json::Value) -> Vec<String> {
+    let of = |list: &str, node: fn(&serde_json::Value) -> Option<&str>| {
+        let each = answer.get(list).and_then(serde_json::Value::as_array);
+        (each.into_iter().flatten())
+            .filter_map(node)
+            .map(str::to_owned)
+            .collect::<Vec<String>>()
+    };
+    match call.tool.as_str() {
+        "review_packets" => of("nodes", |each| each["element"]["element_id"].as_str()),
+        "record_reviews" => {
+            let mut nodes = of("reviews", |each| {
+                (each["node"].as_str()).filter(|_| each["refused"].is_null())
+            });
+            nodes.reverse();
+            nodes
+        }
+        _ => named_node(call).into_iter().collect(),
+    }
+}
+
+/// Whether a `review_packets` names its nodes, rather than ask for the next
+/// of the user's request.
+fn names_nodes(call: &Call) -> bool {
+    (call.arguments.as_ref())
+        .and_then(|arguments| arguments.get("nodes"))
+        .is_some_and(|nodes| !nodes.is_null())
+}
+
+/// The node `call` reads a packet or file for, or files on from a packet: what
 /// [`ReviewActivity`] says the agent is on. Read from its arguments, as
-/// they were sent, whether or not they are answered.
+/// they were sent, whether or not they are answered. None of a call for
+/// several nodes ([`nodes_answered`]).
 fn named_node(call: &Call) -> Option<String> {
     let arguments = call.arguments.as_ref()?;
     match call.tool.as_str() {
+        "review_request" => arguments.get("reading")?.as_str().map(str::to_owned),
         // A cited file read for a node of the request is work on it (#1025).
         "review_packet" | "cited_file" => arguments.get("node")?.as_str().map(str::to_owned),
         "file_finding" | "mark_nothing_found" | "assess" | "cite_finding" | "no_longer_applies" => {

@@ -13,6 +13,7 @@ mod diagram;
 mod edits;
 mod exports;
 mod files;
+mod find;
 mod glossary;
 mod guidelines;
 mod languages;
@@ -25,8 +26,8 @@ mod registers;
 mod review;
 
 pub use agents::{
-    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, ReviewActivity,
-    ReviewAsk, ReviewScope,
+    AgentAsk, AgentClient, AgentFiled, AgentNeed, AgentRequest, AgentSaved, Agents, FileReading,
+    ReviewActivity, ReviewAsk, ReviewScope,
 };
 pub use changes::{
     ChangeDecision, ChangeImpact, ChangeInput, ChangeLine, ChangeReport, ChangeState,
@@ -46,8 +47,9 @@ pub use contracts::{
 };
 pub use details::{
     Declaration, ElementAway, ElementDetails, ElementInstance, ElementReference, ElementSccg,
-    ElementTerm, HeldLine, LineHolding, ModuleLine, ModuleLineEnd, ModuleRelation, NodeKind,
-    PublicModule, PublicNarrowing, RelationshipDetails, RelationshipEnd, TermContextOf, ViewCode,
+    ElementTerm, HeldLine, HiddenElement, LineHolding, ModuleLine, ModuleLineEnd, ModuleRelation,
+    NodeKind, PublicModule, PublicNarrowing, RelationshipDetails, RelationshipEnd, TermContextOf,
+    ViewCode,
 };
 pub use diagram::{
     AcpMark, Arrowhead, AwayMark, Cross, Decorator, Diagram, DiagramAt, DiagramAtRef, DiagramEdge,
@@ -63,9 +65,17 @@ pub use exports::{
 pub use files::{
     FoundRecovery, ImportClass, ImportItem, ImportOpened, ImportQuestions, ImportRefusal,
     ImportResult, KeepResult, LINKED_CODES, LINKED_MISSING, LINKED_NO_FOLDER, LINKED_NOT_ALLOWED,
-    LINKED_NOT_CITED, LINKED_NOT_RELATIVE, LINKED_NOT_SACM, LINKED_OWN_FILE, LINKED_UNREADABLE,
-    LinkResult, LinkedFile, LinkedState, RecoveryCopy, Relinked, ReviewOpened, ReviewWrite,
-    SaveResult, WriteResult,
+    LINKED_NOT_CITED, LINKED_NOT_RELATIVE, LINKED_NOT_SACM, LINKED_OWN_FILE, LINKED_TOO_MUCH,
+    LINKED_UNREADABLE, LinkResult, LinkedFile, LinkedState, RecoveryCopy, Relinked, ReviewOpened,
+    ReviewWrite, SaveResult, WriteResult,
+};
+pub use find::{
+    FindConnected, FindConnectedTo, FindConnection, FindConnections, FindDrawn, FindExcerpt,
+    FindField, FindFilters, FindGroup, FindGroupCount, FindGroupKind, FindHit, FindHow,
+    FindItemKind, FindKind, FindKindOffered, FindLanguageOffered, FindLists, FindLooked,
+    FindModuleOffered, FindNode, FindNotSearched, FindPart, FindPiece, FindPoint, FindProblem,
+    FindProblems, FindRelation, FindStanding, FindState, FindStateOffered, FindThings, FindThrough,
+    FindUnderOffered, Found,
 };
 pub use glossary::{
     Glossary, GlossaryCategory, GlossaryCategoryName, GlossaryPackage, GlossaryTerm, GlossaryUse,
@@ -81,7 +91,7 @@ pub use languages::{
 };
 pub use opening::{
     ArgumentValue, DiagnosticCounts, FACES_WANTED, MessageArgument, OPEN_CANCELLED, OpenPhase,
-    OpenResult, OpenedFile, Refusal,
+    OpenResult, OpenedFile, Refusal, TOO_MANY_LINES, TOO_MUCH_REPEATED,
 };
 pub use overview::{
     Overview, OverviewCounts, OverviewElement, OverviewGap, OverviewIncomplete, OverviewModule,
@@ -109,12 +119,13 @@ pub use registers::{
 };
 pub use review::{
     Amendment, AssessGuideline, AssessmentCode, ChallengeEnding, ChallengeOutcome, DecidedInput,
-    Doubt, FiledAgainst, FiledText, FindingChange, FindingState, FindingStatus, GuidelineCoverage,
-    KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage, PacketPackageShown,
-    PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult, PassCoverage, RecordResult,
-    RequestKind, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewPacket,
-    ReviewRequestKept, ReviewRequestNode, ReviewRequestStatus, ReviewResult, StillApplies,
-    Unmarked,
+    Doubt, FiledAgainst, FiledText, FindingChange, FindingRead, FindingShown, FindingState,
+    FindingStatus, GuidelineCoverage, KeptDecision, KeptSuggestion, NoLongerApplies, NodeCoverage,
+    PacketPackageShown, PacketPassShown, PacketPrecheckShown, PacketReason, PacketResult,
+    PassCoverage, RecordResult, RequestKind, ResolvedShown, Review, ReviewAssessment,
+    ReviewFinding, ReviewMark, ReviewPacket, ReviewRequestKept, ReviewRequestNode,
+    ReviewRequestStatus, ReviewResult, ReviewSnapshot, StillApplies, SuppliedPackage, Unmarked,
+    WordShown, WordStanding,
 };
 
 #[cfg(feature = "typescript")]
@@ -179,9 +190,45 @@ pub fn typescript() -> String {
         ModuleRelation::decl(&cfg),
         Declaration::decl(&cfg),
         LineHolding::decl(&cfg),
+        HiddenElement::decl(&cfg),
         HeldLine::decl(&cfg),
         ViewCode::decl(&cfg),
         NodeKind::decl(&cfg),
+        Found::decl(&cfg),
+        FindFilters::decl(&cfg),
+        FindKind::decl(&cfg),
+        FindItemKind::decl(&cfg),
+        FindProblems::decl(&cfg),
+        FindProblem::decl(&cfg),
+        FindLooked::decl(&cfg),
+        FindThings::decl(&cfg),
+        FindStanding::decl(&cfg),
+        FindPoint::decl(&cfg),
+        FindState::decl(&cfg),
+        FindLists::decl(&cfg),
+        FindKindOffered::decl(&cfg),
+        FindStateOffered::decl(&cfg),
+        FindModuleOffered::decl(&cfg),
+        FindLanguageOffered::decl(&cfg),
+        FindUnderOffered::decl(&cfg),
+        FindGroup::decl(&cfg),
+        FindGroupCount::decl(&cfg),
+        FindGroupKind::decl(&cfg),
+        FindThrough::decl(&cfg),
+        FindHow::decl(&cfg),
+        FindHit::decl(&cfg),
+        FindConnected::decl(&cfg),
+        FindRelation::decl(&cfg),
+        FindConnections::decl(&cfg),
+        FindDrawn::decl(&cfg),
+        FindConnection::decl(&cfg),
+        FindConnectedTo::decl(&cfg),
+        FindNode::decl(&cfg),
+        FindExcerpt::decl(&cfg),
+        FindPiece::decl(&cfg),
+        FindPart::decl(&cfg),
+        FindField::decl(&cfg),
+        FindNotSearched::decl(&cfg),
         Overview::decl(&cfg),
         OverviewModule::decl(&cfg),
         OverviewPicture::decl(&cfg),
@@ -339,14 +386,21 @@ pub fn typescript() -> String {
         FiledAgainst::decl(&cfg),
         FiledText::decl(&cfg),
         FindingStatus::decl(&cfg),
+        FindingShown::decl(&cfg),
+        FindingRead::decl(&cfg),
+        ResolvedShown::decl(&cfg),
+        WordShown::decl(&cfg),
         StillApplies::decl(&cfg),
         NoLongerApplies::decl(&cfg),
+        WordStanding::decl(&cfg),
         Amendment::decl(&cfg),
         FindingState::decl(&cfg),
         FindingChange::decl(&cfg),
         ReviewResult::decl(&cfg),
         ReviewMark::decl(&cfg),
         ReviewAssessment::decl(&cfg),
+        ReviewSnapshot::decl(&cfg),
+        SuppliedPackage::decl(&cfg),
         AssessmentCode::decl(&cfg),
         NodeCoverage::decl(&cfg),
         PassCoverage::decl(&cfg),
@@ -385,6 +439,7 @@ pub fn typescript() -> String {
         AgentClient::decl(&cfg),
         AgentRequest::decl(&cfg),
         ReviewActivity::decl(&cfg),
+        FileReading::decl(&cfg),
         AgentFiled::decl(&cfg),
         AgentSaved::decl(&cfg),
         ReviewAsk::decl(&cfg),

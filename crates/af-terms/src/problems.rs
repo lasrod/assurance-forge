@@ -90,7 +90,10 @@ pub fn problems(document: &Document, nodes: &[Node<'_>]) -> Vec<Finding> {
             .filter(|package| package.pattern.as_deref() == scope)
             .flat_map(|package| &package.terms)
             .collect();
-        if terms.is_empty() {
+        // An empty glossary of the case's own defines no acronym (#1804); an
+        // interface or a binding of one is none.
+        let kept = scope.is_none() && glossary.packages.iter().any(|package| package.addable);
+        if terms.is_empty() && !kept {
             continue;
         }
         found.extend(scoped(
@@ -189,7 +192,8 @@ fn has_definition(document: &Document, id: &str) -> bool {
 /// AF-GLOS-003: for each node, each acronym its statement has in any of its
 /// languages that no term's text is and no occurrence covers, once, in the
 /// order first found. The GSN identifier of any node is not an acronym, nor
-/// is the number of a document of the case ([`document_numbers`]).
+/// is the number of a document of the case ([`document_numbers`]), nor is one
+/// a term too long to be looked for contains, which may cover it.
 fn acronyms(
     document: &Document,
     glossary: &Glossary,
@@ -197,7 +201,12 @@ fn acronyms(
     nodes: &[Node<'_>],
 ) -> Vec<Finding> {
     let matcher = Matcher::new(glossary);
-    let texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
+    let mut texts: HashSet<&str> = terms.iter().map(|term| term.value.as_str()).collect();
+    texts.extend(glossary.not_looked_for().flat_map(|term| {
+        acronym_spans(&term.value)
+            .into_iter()
+            .map(|(start, end)| &term.value[start..end])
+    }));
     let identifiers: HashSet<&str> = nodes.iter().map(|node| node.identifier).collect();
     let numbers = document_numbers(document);
     let mut found = Vec::new();
@@ -225,6 +234,7 @@ fn acronyms(
                     || texts.contains(word)
                     || identifiers.contains(word)
                     || numbers.contains(word)
+                    || numbers.contains(versioned(statement, start, end))
                 {
                     continue;
                 }
@@ -284,36 +294,55 @@ pub fn acronym_spans(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// The numbers of the case's documents, as the names of its artifacts and
-/// resources give them ("Fault injection test report FIT-07"), each as a
+/// resources, not those of a pattern's copy in it (TP14), give them ("Fault injection test report FIT-07"), each as a
 /// statement's run reads it. A word no document is named with, "SHA-256",
 /// is an acronym to be defined.
 fn document_numbers(document: &Document) -> HashSet<&str> {
     document
         .elements()
         .filter(|element| matches!(element.kind(), SacmKind::Artifact | SacmKind::Resource))
+        .filter(|element| crate::scope::pattern_package_of(document, *element).is_none())
         .filter_map(|element| element.name())
         .filter_map(|name| text::value_text(document, name))
         .flat_map(|name| {
             acronym_spans(name)
                 .into_iter()
-                .filter(|(start, end)| document_number(&name[*start..*end], &name[*end..]))
-                .map(|(start, end)| &name[start..end])
+                .filter_map(|(start, end)| document_number(name, start, end))
         })
         .collect()
 }
 
-/// Whether `run`, followed by `after`, is written as a document's number, as
-/// "FIT-07", "HARA-BRK-01" and "CL-4.2" are: its last part is two digits or
-/// more, or a digit that a version's point and digit follow. "SIL-2", one
-/// digit alone, is a level, whose acronym is to be defined.
-fn document_number(run: &str, after: &str) -> bool {
-    let Some((_, last)) = run.rsplit_once('-') else {
-        return false;
-    };
-    let version = after
-        .strip_prefix('.')
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit()));
-    !last.is_empty() && last.chars().all(|c| c.is_ascii_digit()) && (last.len() >= 2 || version)
+/// The document's number that the run `start..end` of `name` is written as,
+/// as "FIT-07", "HARA-BRK-01" and "CL-4.2" are: its last part is two digits
+/// or more, or a digit that a version follows, which is then part of the
+/// number (#1804). "SIL-2", one digit alone, is a level, whose acronym is to
+/// be defined, though a document is named "SIL-2.1".
+fn document_number(name: &str, start: usize, end: usize) -> Option<&str> {
+    let run = &name[start..end];
+    let (_, last) = run.rsplit_once('-')?;
+    if last.is_empty() || !last.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let number = versioned(name, start, end);
+    match last.len() {
+        1 => (number != run).then_some(number),
+        _ => Some(run),
+    }
+}
+
+/// The run `start..end` of `text` with the version that follows it, each
+/// part a point and digits: "CL-4.2" of the run "CL-4". The run alone where
+/// none does: a point that no digit follows ends a sentence.
+fn versioned(text: &str, start: usize, end: usize) -> &str {
+    let mut to = end;
+    while let Some(rest) = text[to..].strip_prefix('.') {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 {
+            break;
+        }
+        to += 1 + digits;
+    }
+    &text[start..to]
 }
 
 #[cfg(test)]

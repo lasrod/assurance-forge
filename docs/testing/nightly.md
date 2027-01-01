@@ -1,6 +1,6 @@
 # The nightly run
 
-CI checks each push to `main`, with the browser tests in three browsers. The
+CI checks `main` after its merges, with the browser tests in three browsers. The
 nightly run adds what CI leaves out, on GitHub's own runners, and opens an
 issue when something fails. Two checks need the maintainer's machine, and
 are run there by hand before a release.
@@ -10,6 +10,7 @@ are run there by hand before a release.
 | [ZAP's baseline](#the-zap-baseline) of the web build | GitHub, [`nightly.yml`](https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/nightly.yml) | each night at about 03:17 in Japan |
 | `verify`'s captures, timings and layout gallery, with the generated cases | GitHub, the same workflow | each night |
 | [The samples made by hand](#the-samples-made-by-hand), each command as its gesture | GitHub, the same workflow | each night |
+| The [Release workflow](../architecture/distribution.md)'s dry run: every package built and checked as a release's, with nothing published | GitHub, `release.yml`, an hour before; the nightly run waits for it and reports it | each night |
 | The timings checked against [the budgets](#the-budget-row) | the maintainer's machine, `run.ps1 -BeforeRelease` | before a release |
 | [A real agent's review](#the-real-agent-run) | the maintainer's machine, the same run | before a release |
 
@@ -25,7 +26,8 @@ Decided by the user:
 
 ## On GitHub
 
-The workflow has three jobs, and a fourth that reports. On a failure it opens an
+The workflow has three jobs that check, one that waits for the release's dry
+run, and one that reports. On a failure it opens an
 issue labelled `nightly`, or comments on the one open; the first green run
 after a failure says so there. It never closes an issue: close it once the
 cause is understood.
@@ -74,14 +76,15 @@ powershell -File scripts\nightly\run.ps1 -BeforeRelease -NoIssue
 Without `-BeforeRelease` the script runs everything, CI's checks and the
 browser tests among them, in three to four hours. The rest of this page
 describes that full run; `-BeforeRelease` leaves out fmt, clippy, test,
-wasm32, deny, the browser tests, web-build and zap.
+wasm32, deny and the browser tests. A step it cannot run, as the agent's
+review without Claude Code, fails: nothing else runs it.
 
 `scripts/nightly/run.ps1` runs these, in this order. Each step has a time limit; a step
 that fails does not stop the steps that do not need it.
 
 | Step | What | Limit |
 |---|---|--:|
-| checkout | Its own checkout, `C:\development\af-nightly`, reset to `origin/main` (cloned the first time), cleaned but for `ui/node_modules`, the SCCG submodule updated. Never the working checkout | 15 min |
+| checkout | Its own checkout, `C:\development\af-nightly`, reset to `origin/main` (cloned the first time), cleaned but for `ui/node_modules`, the SCCG submodule updated. Never the working checkout: one the script did not clone is refused, as `.git\af-nightly` is not in it | 15 min |
 | ui-install | `pnpm --dir ui install --frozen-lockfile`, DATUM from npm among the rest, and Playwright's three browsers | 30 min |
 | fmt, clippy | `cargo fmt --all -- --check`; `cargo clippy --workspace --all-targets -- -D warnings` | 10, 60 min |
 | test | `cargo test --workspace`, af-mcp's stdio tests among them | 90 min |
@@ -90,7 +93,6 @@ that fails does not stop the steps that do not need it.
 | verify | `pnpm --dir ui verify`: the WebAssembly core built again, `pnpm check`, the browser tests in Chromium, Firefox and WebKit, the generated cases of 2,000 and 5,000 nodes, the captures with the browser's timings, and the layout gallery. Each of its checks is a row of the summary. The e2e steps are not run a second time on their own | 150 min |
 | budgets | The browser's timings beside the responsiveness budgets (below), from verify's report | 2 min |
 | af-mcp, agent | af-mcp built, then a real agent's review (below) | 15, 25 min |
-| web-build, zap | The WebAssembly core and the production web build (`pnpm --dir ui wasm`, `pnpm --dir ui build`), served on `127.0.0.1` and scanned by the OWASP ZAP baseline in Docker (below) | 20, 40 min |
 
 The whole run stops starting steps after 220 minutes, and no step runs past
 that; a step not run for want of time fails, as the night did not check it.
@@ -118,10 +120,22 @@ builds into its own `CARGO_TARGET_DIR` (`C:\development\af-nightly-target`),
 so it never locks or invalidates the working checkout's build, nor the
 af-mcp that a Claude session has registered. Playwright's servers use their
 own ports (4194, 4195; the browser tests' server with the hosting's headers
-4207; ZAP's preview 4196), set by `AF_E2E_PORT`,
+4207), set by `AF_E2E_PORT`,
 `AF_CAPTURE_PORT` and `AF_E2E_WORKERS`, so a preview left on 4174 by another
 checkout cannot stop the run. It needs more than 20 GB free: a full disk once
 truncated the WebAssembly build without an error.
+
+When a browser test times out, check which row the failure snapshot shows
+as selected. A worker can answer after the test has moved to another row.
+For example, the Repair focus test in `ui/e2e/dialog-focus.spec.ts` selects
+`AF-GSN-004` directly and waits for the context repair before
+checking focus. A longer timeout cannot bring back the previous row's action.
+
+When testing a held key, count the time between repeats in the page.
+The canvas treats 600 ms without a repeat as a lost key release. On a
+busy machine a round trip to the test runner can take that long.
+`ui/e2e/canvas-keyboard.spec.ts` advances the browser clock between
+presses and checks the selection at each one.
 
 Each night runs the steps of the commit it tests: when the reset changed
 `run.ps1`, the checkout's new copy runs the rest.
@@ -198,7 +212,7 @@ folder alone, and an empty folder for `ASSURANCE_FORGE_INSTANCES`, so a
 desktop application the maintainer has open is never found. The agent has
 no built-in tool and none of the maintainer's own MCP servers or settings.
 It is asked to open the case, review node G3 against SCCG through its review
-packet, file a finding or mark nothing found for each pass, and save the
+packet, assess every guideline of each pass, and save the
 review. Nothing it starts outlives it.
 
 It passes when, checked by a scripted MCP client of the run's own, not by
@@ -206,10 +220,13 @@ what the agent says:
 
 - claude exits 0, within 15 minutes and 40 turns (`num_turns` of its result),
   and its result is not an error;
-- the review report beside the scratch case exists and reads;
-- each pass of G3's packet (wording, structure, sufficiency, reasoning) has a
-  finding or a nothing-found mark in it, or each of its guidelines assessed
-  with `assess`, `cannot_judge` among them (#1397, L6c);
+- the review report beside the scratch case exists and reads. An unknown
+  assessment code, a repeated assessment of a guideline on one node or an
+  incomplete `cannot_judge` fails the check. Open findings count in the
+  pass that now contains the cited guideline;
+- each pass of G3's packet names at least one guideline. Every guideline
+  needs an open finding, an assessment (including `cannot_judge`), or
+  coverage by the pass's nothing-found mark (#1397, L6c);
 - the case file is unchanged;
 - no refusal came back but `AF-MCP-006` (a state read again) and the
   review's own (`AF-REVIEW-*`), which tell the agent what to correct: those
@@ -224,10 +241,10 @@ model is `sonnet` (`-AgentModel` changes it).
 
 ### The ZAP baseline
 
-On GitHub and in the full run here alike, the production build is served by `vite preview` on `127.0.0.1:4196` with
+On GitHub alone, the production build is served by `vite preview` on `127.0.0.1:4196` with
 the headers the hosting sends (`AF_PREVIEW_HEADERS=1`, from
 `deploy/web/_headers`: SD16, [web hosting](../security/web-hosting.md)),
-and ZAP's baseline (`ghcr.io/zaproxy/zaproxy:stable`, `zap-baseline.py`)
+and ZAP's baseline (`ghcr.io/zaproxy/zaproxy`, one version by its digest, `zap-baseline.py`)
 runs in Docker against it, reaching it as `af-nightly.localhost`, a
 name Vite's preview lets in. Its passive scan reports headers and content
 findings. Over plain HTTP the browser ignores HSTS, which only the
@@ -237,19 +254,12 @@ policy, or COOP, COEP or CORP, #1203) are FAIL rules
 (`scripts/nightly/zap-rules.tsv`, passed as `-c`), so a header the file
 loses fails the run. ZAP is told to make no
 requests of its own (`-silent`), as its add-on update at the start has no
-time limit and hung two nights (#1473): its rules are the image's, which is
-pulled each night. The scan takes under a minute and is stopped after 10.
+time limit and hung two nights (#1473): its rules are the image's. The scan takes under a minute and is stopped after 10.
 ZAP's other warnings are reported as
 **warned** and do not fail the run; a FAIL rule, or a scan that could not
 run, does.
 
-On the maintainer's machine, if Docker Desktop is not running, the run starts it (`docker desktop start`)
-and stops it after; if its engine does not start, the step fails. The scan's
-container is named `af-nightly-zap` and removed after, even when it is
-stopped at its time limit. Without Docker the step says "not run: no
-Docker". To
-install it: Docker Desktop for Windows (WSL 2 backend). The first run pulls
-the ZAP image, about 1.5 GB. A local ZAP install is not used.
+The maintainer's machine does not scan: GitHub's run does it each night.
 
 ## Where the reports go
 
@@ -264,7 +274,6 @@ checkout, the last 14 runs kept:
 | `verify/` | `pnpm verify`'s report, `report.md` and `index.html` with the screenshots |
 | `budgets.md` | The browser's timings beside the responsiveness budgets: each within, over newly, a known over or worse than its baseline |
 | `agent/` | The agent's transcript, its result and the review it saved |
-| `zap/` | ZAP's report: `zap.html`, `zap.md`, `zap.json` |
 
 `last-result.json` beside the runs says how the last one ended.
 
@@ -272,8 +281,8 @@ checkout, the last 14 runs kept:
 
 The run opens an issue labelled `nightly` (the label is made if absent),
 titled "Nightly run failed on <date> (<sha>)", or comments on the `nightly`
-issue already open. The text is the summary table and the last 40 lines of
-each failing step's log, with the paths under the user's profile shortened. After a failure, the first green run
+issue already open. The text is each step's name, result and time,
+and nothing of its output, which may hold folders of the machine. After a failure, the first green run
 comments that it passed. The run never closes an issue: close it once the
 cause is understood.
 
@@ -289,9 +298,10 @@ what it did.
 # What it would do, and whether everything it needs is here. Builds nothing.
 powershell -File scripts\nightly\run.ps1 -DryRun
 
-# A run now, by hand (hours). -Ref tests another branch of origin;
+# A run now, by hand (hours). -Ref tests another branch of origin, which
+# posts nothing when its copy of the script is another one;
 # -Skip leaves steps out; -NoIssue keeps it off GitHub.
-powershell -File scripts\nightly\run.ps1 -Ref main -Skip zap -NoIssue
+powershell -File scripts\nightly\run.ps1 -Ref main -Skip deny -NoIssue
 
 # A scheduled task, daily at 02:00. Off since the run moved to GitHub.
 powershell -File scripts\nightly\register.ps1
@@ -329,5 +339,5 @@ was off (`-CatchUp` does). The desktop application is not driven: it needs
 an unlocked session, and CI builds it and opens a sample on Windows.
 
 It needs: git, Rust with the `wasm32-unknown-unknown` target, wasm-pack,
-Node and pnpm, `gh` signed in, Claude Code signed in, and, for the optional steps, cargo-deny and Docker
-Desktop. `-DryRun` checks each.
+Node and pnpm, `gh` signed in, Claude Code signed in, and, for its optional step, cargo-deny. `-DryRun`
+checks each.

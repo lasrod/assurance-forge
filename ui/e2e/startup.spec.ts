@@ -240,3 +240,34 @@ test('fits a window 320 px wide in either language (#1382)', async ({ page, cont
     expect(await splash(page).evaluate((element) => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(0);
   }
 });
+
+test('late clipboard refusals keep the latest startup result and leave focus where the user moved it', async ({ context, page }) => {
+  await context.route('**/*.wasm', (route) => route.fulfill({ status: 404, body: 'gone' }));
+  await page.addInitScript(() => {
+    const refusals: (() => void)[] = [];
+    Object.assign(window, { refuseCopy: () => refusals.shift()?.() });
+    let calls = 0;
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: () => ++calls === 2 ? Promise.resolve() : new Promise<void>((_, reject) => refusals.push(() => reject(new Error('denied')))),
+      },
+    });
+  });
+  const refuse = () => page.evaluate(() => (window as unknown as { refuseCopy: () => void }).refuseCopy());
+  await page.goto('/?lang=en');
+  const copy = splash(page).getByRole('button', { name: 'Copy details' });
+  const reload = splash(page).getByRole('button', { name: 'Reload page' });
+  const said = splash(page).getByRole('status');
+  await copy.press('Enter');
+  await copy.press('Enter');
+  await expect(said).toHaveText('Details copied.');
+  await refuse();
+  await expect(copy).toBeFocused();
+  await expect(said).toHaveText('Details copied.');
+  await copy.press('Enter');
+  await reload.focus();
+  await refuse();
+  await expect(splash(page).getByRole('textbox')).toBeVisible();
+  await expect(reload).toBeFocused();
+  await expect(said).toHaveText('Not copied. Copy this text:');
+});

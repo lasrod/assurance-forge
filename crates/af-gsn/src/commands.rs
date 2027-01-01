@@ -82,6 +82,7 @@
 //! (W72); [`rename_module`] and [`remove_module`] rename and remove it
 //! (W73); and what one may not hold is refused (W74).
 
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 
 use sacm::edit::{
@@ -146,7 +147,7 @@ pub use acp::{
 };
 pub use away::{
     AWAY_KINDS, AwayChoice, AwayChoices, AwayModule, add_away, add_away_linked, add_away_recorded,
-    away_choices, away_choices_linked, linked_cite_refused,
+    adds_in_contract, away_choices, away_choices_linked, linked_cite_refused,
 };
 pub use away_text::{away_text_clearing, clear_away_text, clear_away_text_recorded};
 pub use case_name::{is_the_case, set_case_name};
@@ -179,13 +180,16 @@ pub use move_to_module::{
 };
 pub use multiplicity::{BALLS, BallGone, Balls, balls, label_removal, label_settable, set_ball};
 pub use named::{Named, named};
-pub use new_case::{NewCase, PatternNamed, new_case, new_pattern};
+pub use new_case::{NewCase, PatternNamed, new_case, new_case_in, new_pattern};
 pub use package_description::{describable, package_description_values, set_package_description};
-pub use parameters::{Declared, declaration_refusal, declare_parameter, pattern_repairs};
+pub use parameters::{
+    Declarations, Declared, PatternRepairs, declaration_refusal, declare_parameter, pattern_repairs,
+};
 pub use pattern_text::{description_refusal, set_pattern_text};
 pub use public::{
     Narrowing, PublicPlan, is_public_in, public_change, public_citers, public_citers_in,
-    public_modules, public_narrowing, public_plan, public_widening, set_public, set_public_in,
+    public_modules, public_narrowing, public_plan, public_widening, set_all_public, set_public,
+    set_public_in,
 };
 pub use remove::{Removal, Removed, removal, removal_citers, remove};
 pub use remove_acp::{AcpRemoval, ConfidenceArgument, acp_removal, remove_acp};
@@ -202,7 +206,7 @@ pub use term_context::{add_term_context, term_context_refusal, term_contexts};
 pub use uninstantiated::{set_uninstantiated, uninstantiated_change};
 pub use use_pattern::{
     BallAnswer, ChoiceAnswer, FormAlternative, FormBall, FormChoice, FormParameter, PatternForm,
-    PatternUse, Used, content_key, pattern_form, use_pattern,
+    PatternUse, Used, content_key, pattern_form, unbuilt_line, use_pattern,
 };
 
 /// One line of a relationship, from `from` to `to` as the view draws it:
@@ -246,8 +250,9 @@ pub enum Refusal {
     /// node other than a Strategy to fold.
     NotANode,
     /// AF-EDIT-015: something the diagram does not draw refers to what a
-    /// removal would delete, or it holds more than its text, so it is not
-    /// removed (W19).
+    /// removal would delete, or it holds more than its text, or a line that
+    /// would go is not drawn (#1757) or has an end in another file (#1830), so it is not removed
+    /// (W19).
     Entangled,
     /// AF-EDIT-016: the node is drawn under several nodes, so there is no
     /// one line to move (W21).
@@ -558,6 +563,16 @@ pub enum Refusal {
     /// another id, one the case has or reserves (libSACM's `DuplicateId`;
     /// #1136).
     PatternNotBuilt,
+    /// AF-EDIT-145: a line of the pattern has a text a use cannot build
+    /// (#1770): a note, a tag or a description that names an element by
+    /// reference, which would name the pattern's from the case; or a
+    /// description with a token whose value a list below the line gives each
+    /// instance, where the line is made once for all of them and
+    /// AF-GSN-033 would not say it was left. `unbuilt_line` names the line.
+    PatternLine,
+    /// AF-EDIT-146: the pattern has more lines, or repeats more text, than a
+    /// file is opened with ([`crate::lines`]), or would leave the case so.
+    PatternLines,
     /// AF-EDIT-101: the answers are not those the use asks: a value missing
     /// or empty, a ball not answered, or an answer for what the pattern
     /// does not have (TP11).
@@ -826,6 +841,8 @@ impl Refusal {
             Refusal::PatternGoalSupported => "AF-EDIT-097",
             Refusal::PatternTopNotOneGoal => "AF-EDIT-098",
             Refusal::PatternNotBuilt => "AF-EDIT-100",
+            Refusal::PatternLine => "AF-EDIT-145",
+            Refusal::PatternLines => "AF-EDIT-146",
             Refusal::PatternAnswers => "AF-EDIT-101",
             Refusal::PatternChoiceCount => "AF-EDIT-115",
             Refusal::PatternInPattern => "AF-EDIT-102",
@@ -928,7 +945,7 @@ impl fmt::Display for AddError {
 impl std::error::Error for AddError {}
 
 /// The tagged value that holds the GSN identifier (T1, W10).
-const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
+pub(crate) const GSN_IDENTIFIER_KEY: &str = "assuranceForge.gsn.identifier";
 
 pub use af_terms::text::DEFAULT_LANGUAGE;
 
@@ -1284,9 +1301,9 @@ fn statement_operation(
     if emptied == Emptied::KeptEmpty && values.is_empty() && element.descriptions().nth(1).is_some()
     {
         let kept = vec![LangString::new("").with_lang(language)];
-        return Ok(Some(description_written(description, &before, kept)));
+        return Ok(Some(description_written(description, &before, kept, None)));
     }
-    statement_written(element, description, &before, values).map(Some)
+    statement_written(element, description, &before, values, None).map(Some)
 }
 
 /// [`description_written`] for a node's first description, its statement:
@@ -1297,11 +1314,12 @@ pub(crate) fn statement_written(
     description: SacmElement<'_>,
     before: &[LangString],
     values: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> Result<edit::Operation, AddError> {
     if values.is_empty() && element.descriptions().nth(1).is_some() {
         return Err(AddError::Refused(Refusal::DescriptionsFollow));
     }
-    Ok(description_written(description, before, values))
+    Ok(description_written(description, before, values, dropped))
 }
 
 /// The description `description` holding `values`: set to them, or, where
@@ -1311,16 +1329,20 @@ pub(crate) fn statement_written(
 /// Where a value is dropped and a value at or after it carries an
 /// `xmi:id`, which `SetContent` keeps by position, the dropped one is kept
 /// in its place with no text instead, so no id moves onto another
-/// language's text (W46's rule for a location).
+/// language's text (W46's rule for a location). `dropped` is its place in
+/// `before`, which a text that takes another's place needs said (#1757);
+/// with `None`, `values` is `before` with one value at most changed or
+/// gone, and its place is where the two first differ.
 pub(crate) fn description_written(
     description: SacmElement<'_>,
     before: &[LangString],
     values: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> edit::Operation {
     if values.is_empty() {
         return DeleteElement::new(description.id().clone()).into();
     }
-    let values = ids_kept(description.content_value_ids(), before, values);
+    let values = ids_kept(description.content_value_ids(), before, values, dropped);
     SetContent::new(
         description.id().clone(),
         values.into_iter().collect::<MultiLangString>(),
@@ -1328,30 +1350,26 @@ pub(crate) fn description_written(
     .into()
 }
 
-/// `after`, which is `before` with one value dropped (and, for a move that
-/// replaces, one other changed), with the dropped value kept in its place
-/// emptied where an id at or after it would otherwise move; else `after`.
+/// `after`, which is `before` with the value at `dropped` gone (and, for a
+/// move that replaces, one other changed), with the dropped value kept in its
+/// place emptied where an id at or after it would otherwise move; else
+/// `after`.
 fn ids_kept(
     ids: &[Option<ElementId>],
     before: &[LangString],
     after: Vec<LangString>,
+    dropped: Option<usize>,
 ) -> Vec<LangString> {
     if after.len() + 1 != before.len() {
         return after;
     }
-    // The value dropped: the place whose removal leaves `before` closest to `after`.
-    let differing = |dropped: usize| {
+    let dropped = dropped.unwrap_or_else(|| {
         before
             .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != dropped)
             .zip(&after)
-            .filter(|((_, was), now)| was != now)
+            .take_while(|(was, now)| was == now)
             .count()
-    };
-    let Some(dropped) = (0..before.len()).min_by_key(|&dropped| differing(dropped)) else {
-        return after;
-    };
+    });
     if !ids.iter().skip(dropped).any(Option::is_some) {
         return after;
     }
@@ -1854,7 +1872,10 @@ fn unclaimed(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     if element.assertion_declaration() == Some(AssertionDeclaration::Defeated) {
         return Err(Refusal::Defeated);
     }
-    if !document.referrers(id.as_str()).is_empty() || !element.meta_claims().is_empty() {
+    if !document.referrers(id.as_str()).is_empty()
+        || !element.meta_claims().is_empty()
+        || !element.hrefs(ReferenceEnd::MetaClaim).is_empty()
+    {
         return Err(Refusal::Entangled);
     }
     Ok(())
@@ -1896,7 +1917,8 @@ pub(crate) fn narrowable(document: &Document, id: &ElementId) -> Result<(), Refu
 /// moving with its sources, only when nothing makes a claim about it and
 /// it holds nothing but its name: a description of "A supports B" is not
 /// carried to "A supports C" unseen, nor is what another tool wrote on it
-/// (#1530). Its declaration goes with it (W25).
+/// (#1530), nor an element of another file it names, which no diagram
+/// draws. Its declaration goes with it (W25).
 pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Refusal> {
     unclaimed(document, id)?;
     let element = document.get(id.as_str()).ok_or(Refusal::JoinNotMoved)?;
@@ -1904,7 +1926,107 @@ pub(crate) fn retargetable(document: &Document, id: &ElementId) -> Result<(), Re
         declaration::note(element, true);
         return Err(Refusal::Entangled);
     }
+    if joins_another_file(element) {
+        return Err(Refusal::Entangled);
+    }
     Ok(())
+}
+
+/// Whether an end of the relationship `element`, or its reasoning, is in
+/// another file (an `href`): the diagram does not draw that part of the
+/// line, so deleting the relationship would take it unseen (#1830).
+pub(crate) fn joins_another_file(element: SacmElement<'_>) -> bool {
+    [
+        ReferenceEnd::Source,
+        ReferenceEnd::Target,
+        ReferenceEnd::Reasoning,
+    ]
+    .into_iter()
+    .any(|end| !element.hrefs(end).is_empty())
+}
+
+/// Whether the view says it could not place `end`, an end of the
+/// relationship `id`: a `reasoning` no line goes to is said so even when it
+/// is also the target or a source, which a line does go to.
+pub(crate) fn unlinked(view: &View, id: &str, end: &str) -> bool {
+    view.findings.iter().any(|finding| {
+        finding.code == crate::view::Code::EndNotPlaced
+            && finding.element == id
+            && finding.end.as_deref() == Some(end)
+    })
+}
+
+/// What the lines `view` draws show of each relationship: an end of one in
+/// this file that no line of it goes to would go unseen with it, as one in
+/// another file would ([`joins_another_file`]).
+pub(crate) struct DrawnEnds<'v> {
+    /// Each relationship with a line, and each node, or relationship
+    /// challenged, a line of it joins.
+    joined: HashSet<(&'v str, &'v str)>,
+    lines: HashSet<&'v str>,
+    /// Each relationship and the end of it the view says it could not
+    /// place, as [`unlinked`] answers for one.
+    unlinked: HashSet<(&'v str, &'v str)>,
+    /// What a Strategy's inference holds the place of a Goal with (W20):
+    /// never shown.
+    placeholders: HashSet<&'v str>,
+}
+
+impl<'v> DrawnEnds<'v> {
+    pub(crate) fn of(view: &'v View) -> Self {
+        DrawnEnds {
+            joined: view
+                .edges
+                .iter()
+                .flat_map(|edge| {
+                    let line = edge.relationship.as_str();
+                    [(line, edge.from.as_str()), (line, edge.to.as_str())]
+                })
+                .collect(),
+            lines: view
+                .edges
+                .iter()
+                .map(|edge| edge.relationship.as_str())
+                .collect(),
+            unlinked: view
+                .findings
+                .iter()
+                .filter(|finding| finding.code == crate::view::Code::EndNotPlaced)
+                .filter_map(|finding| Some((finding.element.as_str(), finding.end.as_deref()?)))
+                .collect(),
+            placeholders: view
+                .unplaced
+                .iter()
+                .filter(|item| item.code == crate::view::Code::Placeholder)
+                .map(|item| item.id.as_str())
+                .collect(),
+        }
+    }
+
+    /// Whether a line is drawn for the relationship `id`.
+    pub(crate) fn draws(&self, id: &str) -> bool {
+        self.lines.contains(id)
+    }
+
+    /// Whether every source, the target and the reasoning that
+    /// `relationship` has in this file are drawn at its lines. A reasoning
+    /// that is not is noted, for the refusal to name it ([`held_by`]).
+    pub(crate) fn whole(&self, relationship: SacmElement<'_>) -> bool {
+        let id = relationship.id().as_str();
+        let shown = |end: &ElementId| {
+            self.joined.contains(&(id, end.as_str())) || self.placeholders.contains(end.as_str())
+        };
+        let unseen = |end: &&ElementId| !shown(end) || self.unlinked.contains(&(id, end.as_str()));
+        if let Some(reasoning) = relationship.reasoning().filter(unseen) {
+            declaration::note_reasoning(relationship, reasoning);
+            return false;
+        }
+        relationship
+            .sources()
+            .iter()
+            .chain(relationship.target())
+            .all(shown)
+    }
 }
 
 /// W25: the relationship `id` may be deleted only when it may be given
@@ -2045,6 +2167,11 @@ pub(crate) fn takes_modules(
 /// The next free GSN identifier of each kind (W10).
 pub(crate) struct Identifiers {
     pub(crate) taken: Vec<String>,
+    /// The numbers given after each prefix asked for. No prefix is another
+    /// and a digit, so none gives an identifier of another's.
+    series: HashMap<String, Series>,
+    /// The numbers free, once none is above the highest.
+    free: Option<Free>,
 }
 
 impl Identifiers {
@@ -2073,27 +2200,116 @@ impl Identifiers {
                 taken.push(identifier.to_owned());
             }
         }
-        Self { taken }
+        Self {
+            taken,
+            series: HashMap::new(),
+            free: None,
+        }
     }
 
     /// The kind's prefix and the lowest number above every identifier of
-    /// that prefix; then that one is taken too.
+    /// that prefix; then that one is taken too. After the largest number
+    /// there is, the lowest that is free ([`Series`]).
     pub(crate) fn next(&mut self, kind: ElementKind) -> String {
         self.next_prefixed(kind.identifier_prefix())
     }
 
     /// The same, for `prefix`, such as `CG` for a counter goal (W31).
     pub(crate) fn next_prefixed(&mut self, prefix: &str) -> String {
-        let highest = self
-            .taken
-            .iter()
-            .filter_map(|identifier| identifier.strip_prefix(prefix))
-            .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
-            .filter_map(|digits| digits.parse::<u64>().ok())
-            .max()
-            .unwrap_or(0);
-        let next = format!("{prefix}{}", highest + 1);
-        self.taken.push(next.clone());
-        next
+        let (taken, free) = (&self.taken, &mut self.free);
+        self.series
+            .entry(prefix.to_owned())
+            .or_insert_with(|| Series::above(highest(taken, prefix)))
+            .next(prefix, |place| {
+                free.get_or_insert_with(|| Free::of(taken))
+                    .number(prefix, place)
+            })
+    }
+}
+
+/// The highest number `prefix` is followed by, and nothing else, in `taken`.
+pub(crate) fn highest(taken: &[String], prefix: &str) -> Option<u64> {
+    taken
+        .iter()
+        .filter_map(|identifier| identifier.strip_prefix(prefix))
+        .filter(|digits| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit()))
+        .filter_map(|digits| digits.parse::<u64>().ok())
+        .max()
+}
+
+/// The numbers given after one prefix, each once. A file may hold the
+/// largest number there is, above which there is none: the lowest number
+/// free is then given, and the next free after it ([`Free`]).
+pub(crate) struct Series {
+    last: u64,
+    /// How many of the lowest free are given; none while one is above.
+    again: usize,
+}
+
+impl Series {
+    /// Numbers above `highest`, the highest taken.
+    pub(crate) fn above(highest: Option<u64>) -> Self {
+        Self {
+            last: highest.unwrap_or(0),
+            again: 0,
+        }
+    }
+
+    /// `prefix` and the next number. `free` answers the lowest numbers no
+    /// identifier taken before the first was given has, by their place.
+    pub(crate) fn next(&mut self, prefix: &str, free: impl FnOnce(usize) -> u64) -> String {
+        let number = match self.last.checked_add(1) {
+            Some(next) => {
+                self.last = next;
+                next
+            }
+            None => {
+                self.again += 1;
+                free(self.again - 1)
+            }
+        };
+        format!("{prefix}{number}")
+    }
+}
+
+/// The lowest numbers free after each prefix, once none is above the highest:
+/// each looked for once, whoever asks, as a problem list numbers anew for
+/// every identifier shared.
+pub(crate) struct Free {
+    taken: HashSet<String>,
+    /// Those found so far, from the lowest, by prefix.
+    found: HashMap<String, Vec<u64>>,
+    /// How many identifiers were looked up.
+    #[cfg(test)]
+    pub(crate) looked: usize,
+}
+
+impl Free {
+    pub(crate) fn of(taken: &[String]) -> Self {
+        Self {
+            taken: taken.iter().cloned().collect(),
+            found: HashMap::new(),
+            #[cfg(test)]
+            looked: 0,
+        }
+    }
+
+    /// The lowest number free after `prefix` but for `place` lower ones.
+    pub(crate) fn number(&mut self, prefix: &str, place: usize) -> u64 {
+        let found = self.found.entry(prefix.to_owned()).or_default();
+        loop {
+            if let Some(number) = found.get(place) {
+                return *number;
+            }
+            let mut next = found.last().map_or(1, |last| last + 1);
+            while self.taken.contains(&format!("{prefix}{next}")) {
+                next += 1;
+                #[cfg(test)]
+                {
+                    self.looked += 1;
+                }
+            }
+            found.push(next);
+        }
     }
 }

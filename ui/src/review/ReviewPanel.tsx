@@ -12,20 +12,22 @@
 // a counter goal (CR7), and one recorded whose counter goal is gone is open
 // again.
 
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
+import { composing } from '../shared/composing';
+import { Fragment, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useAsksFocus } from './asksFocus';
 import { useBarFocus } from '../shell/barFocus';
-import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, PassCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
+import type { ChallengeEnding, ChallengeOutcome, Doubt, FindingChange, GuidelinePackage, NodeCoverage, Review, ReviewAssessment, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
 import { Button, Checkbox, ChevronLeft, Field, HelpTip, ListBox, Menu, MenuItem, MenuSection, RadioGroup, ReferenceLink, Section, SegmentedControl, type ListGroup, type ListItem } from '../design';
-import { findingOpen, isChallenge } from './challenges';
-import { DOUBT_LABELS } from './FindingDialog';
+import { findingOpen, isChallenge, type ChallengeEnd } from './challenges';
+import { DOUBT_LABELS, FINDING_CHANGED, type FindingRefusal } from './FindingDialog';
 import { alsoNames, findingSummary, problemParts } from '../shared/findingSummary';
 import { codeList } from '../shared/codeList';
 import type { Language, MessageKey } from '../i18n/messages';
 import { elementName } from '../i18n/problems';
-import { proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
+import { acceptedWords, answersTag, changeNumbers, newPatternName, newPatternVersion, proposalHeldWords, proposalLines, proposalRenamedWords, proposalSummary, staleTag, type TermName } from './proposalWords';
 import { acceptNeededWords } from './ProposalBanner';
-import { RecordedAs } from './ReviewerDialog';
+import { RecordedAs, ReviewingAs } from './ReviewerDialog';
+import { ResolveAnswered } from './ResolveAnswered';
 import { agentName } from '../agents/agentNames';
 import { actionable, type Freshness } from '../shell/checking';
 import { applyKeyShortcuts, isApplyShortcut } from '../shell/shortcuts';
@@ -34,7 +36,13 @@ import { CheckingSlot, checkingClass } from '../shell/CheckingNote';
 import { caseText, langOf } from '../shared/caseText';
 import {
   acceptedWith,
+  confirmedNoLonger,
   nextProposal,
+  nextToConfirm,
+  noteOutOfDate,
+  staleTagged,
+  toConfirm,
+  waitingGroups,
   challengeGroups,
   changedSince,
   elementGroups,
@@ -52,9 +60,11 @@ import {
   type QueueItem,
   type ReviewFilter,
   type ReviewOrder,
+  type WaitingGroupKind,
 } from './reviewQueue';
 import { notJudgedNow } from './reviewRequest';
 import { markReplaced, Stopped } from './assessments';
+import { NOT_NAMED, type Recording } from './useReviewer';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -72,11 +82,15 @@ export interface ReviewReveal {
   select?: boolean;
   /** The filter to show it under; All when none is given. */
   filter?: ReviewFilter;
+  /** Chosen where the tab is, its filters and pane left alone: a decision on it was taken back (#1929). */
+  inPlace?: boolean;
+  /** Only chosen: a proposal is not shown on the diagram, and the one that is stays. In place too, once an accept was undone (#1949). */
+  only?: boolean;
 }
 
 /**
- * What the tab can do to a proposal (PP6, PP7). Accept… and Reject… ask in
- * a dialog; the others answer why not, in words, or null.
+ * What the tab can do to a proposal (PP6, PP7). Accepting several and
+ * Reject… ask in a dialog; the others answer why not, in words, or null.
  */
 export interface ProposalActions {
   /**
@@ -85,13 +99,20 @@ export interface ProposalActions {
    * (RT9). Answered once what was asked last is shown.
    */
   preview: (id: string | null, node: string | null, decided?: ProposalDecided) => Promise<void>;
-  accept: (id: string) => void;
+  /** Makes the one `id` again on the case before the others that wait to be (RS6); the review is then read again. */
+  settle: (id: string) => Promise<void>;
   /**
-   * Accepts with no question, resolving the finding it answers (RT9).
-   * Answers what was accepted, for the next to be opened; null when it was
-   * refused, or its save was, and nothing else is to be opened.
+   * Accepts with no question, as Undo takes it back, resolving the findings
+   * it answers but those left open (RT9, #1949, #1929). Answers what was accepted, for the next to be
+   * opened; null when it was refused, or its save was, or it was a pattern,
+   * which opens in place of the case: nothing else is then to be opened.
    */
   acceptNow: (id: string) => Promise<ProposalAccepted | null>;
+  /** The open findings the proposal `id` answers, which accepting it resolves but for those left open (#1929). */
+  answeredOpen: (id: string) => readonly ReviewFinding[];
+  /** Those of them the user leaves open, by id. */
+  leftOpen: (id: string) => readonly string[];
+  leaveOpen: (id: string, finding: string, leave: boolean) => void;
   /** Rejects with no question and no reason, for the next to be opened (#1649); null when it was refused. */
   rejectNow: (id: string) => Promise<ProposalRejected | null>;
   reject: (id: string) => void;
@@ -120,21 +141,30 @@ export interface Removal {
   refusal: string | null;
 }
 
-/** What the tab can do to a finding; each answers why not, in words, or null. */
+/**
+ * What the tab can do to a finding; each answers why not, in words, or null.
+ * One resolved or recorded is given as it was shown when that was asked, and
+ * the refusal comes with its code: one changed since is then shown as it is (#1800).
+ */
 export interface ReviewActions {
   /** Opens the finding in the dialog; answers why it cannot, in words, or null. */
   edit: (finding: ReviewFinding) => string | null;
-  resolve: (id: string, note: string) => Promise<string | null>;
+  resolve: (finding: ReviewFinding, note: string) => Promise<FindingRefusal | null>;
+  /** Confirms the agent's word that it no longer applies, which resolves it (#1929). */
+  confirmNoLonger: (finding: ReviewFinding) => Promise<FindingRefusal | null>;
+  /** Asks which of these an agent said no longer apply are confirmed, all in one step (#1929). */
+  confirmAll: (findings: readonly ReviewFinding[]) => void;
   /** Resolves a challenge as fixed or refuted, a refutation with its reason (CR7). */
-  resolveChallenge: (id: string, ending: ChallengeEnding, note: string) => Promise<string | null>;
+  resolveChallenge: (finding: ReviewFinding, ending: ChallengeEnding, note: string) => Promise<FindingRefusal | null>;
   /**
    * Records a challenge in the case: a counter goal on its node, one undo step (CR7).
    * With `refuted`, it is refuted with `note` and recorded so (CR8): a second counter goal
    * stating the note challenges the first one's line, which is marked defeated.
    */
-  recordChallenge: (id: string, note: string, refuted?: boolean) => Promise<string | null>;
+  recordChallenge: (finding: ReviewFinding, note: string, refuted?: boolean) => Promise<FindingRefusal | null>;
   reopen: (id: string) => Promise<string | null>;
-  confirm: (id: string) => Promise<string | null>;
+  /** Says the finding still applies, as it and an agent's word on it were shown (FI4, #832). */
+  confirm: (finding: ReviewFinding) => Promise<FindingRefusal | null>;
   remove: (id: string) => Promise<Removal>;
   /** Opens a guideline in the Guidelines tab, under the role the finding was filed against. */
   openGuideline: (id: string, role: string) => void;
@@ -216,16 +246,26 @@ export const DOUBT_TAGS: Record<Doubt, MessageKey> = {
   undermining: 'doubtUnderminingTag',
 };
 
-/** How a challenge ended, in a word (CR7). */
+/** How a challenge ended, in a word (CR7), and a finding confirmed as no longer applying (#1929). */
 export const OUTCOME_TAGS: Record<ChallengeOutcome, MessageKey> = {
   fixed: 'challengeFixedTag',
   refuted: 'challengeRefutedTag',
   recorded: 'challengeRecordedTag',
+  noLongerApplies: 'reviewConfirmedTag',
+};
+
+/** A group of the list by what it asks of the user, with its count (#1929). */
+const WAITING_HEADINGS: Record<WaitingGroupKind, MessageKey> = {
+  proposals: 'reviewGroupProposals',
+  work: 'reviewGroupWork',
+  confirm: 'reviewGroupConfirm',
+  done: 'reviewGroupDone',
 };
 
 /** A group of the Challenges filter with Show done, with its count (CR10). */
 const GROUP_HEADINGS: Record<ChallengeGroup['state'], MessageKey> = {
   open: 'challengeGroupOpen',
+  confirm: 'reviewGroupConfirm',
   fixed: 'challengeGroupFixed',
   refuted: 'challengeGroupRefuted',
   recorded: 'challengeGroupRecorded',
@@ -295,11 +335,13 @@ export function findingTagParts(finding: ReviewFinding, t: T): string[] {
         : status.status === 'withdrawn'
           ? t('reviewWithdrawnTag')
           : null,
+    // A challenge confirmed so is fixed, on the agent's word (#1929).
+    confirmedNoLonger(finding) && finding.doubt ? t('reviewConfirmedTag') : null,
     finding.amended.length > 0 ? t('reviewAmendedTag') : null,
-    finding.state.state === 'stale' ? t('reviewStaleTag') : null,
+    staleTagged(finding) ? t('reviewStaleFiledTag') : null,
     said ? t('reviewStillAppliesTag') : null,
     // An agent's word, not a status: the person resolves it (#832).
-    noLongerAppliesShown(finding) ? t('reviewNoLongerAppliesTag') : null,
+    noLongerAppliesShown(finding) ? t(noteOutOfDate(finding) ? 'reviewNoteOutOfDateTag' : 'reviewNoLongerAppliesTag') : null,
   ];
   return parts.filter((part): part is string => part !== null);
 }
@@ -377,7 +419,7 @@ export type ProposalOffer = 'reopen' | 'accept' | 'acceptChain' | 'remake' | 're
 
 /**
  * What the bar offers for the proposal chosen, the one previewed or, while
- * none is, any (PP8): Accept… (off for one built on another, or one that
+ * none is, any (PP8): Accept (off for one built on another, or one that
  * changes nothing) and, for the first of a chain, the chain; for a stale
  * one, Check against the case now; Reject… while it waits; Say why… for a
  * person's while it waits and changes something, an agent's why being the
@@ -390,7 +432,7 @@ export function proposalOffers(proposal: ReviewProposal, open: string | null): P
   // accepted it may be opened again; it is never stale.
   if (proposal.pattern) {
     const status = proposal.status.status;
-    if (status === 'accepted') return ['openPattern'];
+    if (status === 'accepted') return proposal.reopens ? ['openPattern', 'reopen'] : ['openPattern'];
     return status === 'open' ? ['accept', 'reject', 'remove'] : ['reopen', 'remove'];
   }
   const waiting = proposal.status.status === 'open';
@@ -427,15 +469,6 @@ export function rowAfterRemoval(lists: ReadonlyArray<ReadonlyArray<ReadonlyArray
     return rows[place + 1] ?? rows[place - 1] ?? null;
   }
   return null;
-}
-
-/**
- * Whether a key is pressed while an input method composes (#1054): its
- * Escape drops what is not converted yet and its Enter converts, not ours.
- * WebKit sends the key as composition ends, with the key code 229.
- */
-function composing(event: ReactKeyboardEvent): boolean {
-  return event.nativeEvent.isComposing || event.keyCode === 229;
 }
 
 /**
@@ -477,6 +510,7 @@ export function ReviewPanel({
   selected,
   onShow,
   reviewer,
+  recording,
   onName,
   actions,
   words,
@@ -484,10 +518,12 @@ export function ReviewPanel({
   onSeen,
   reveal = null,
   onRevealed,
+  onChosen,
   request = null,
   freshness = 'current',
   proposalsChecking = false,
   caseRevision = null,
+  reviews = 0,
   described = null,
 }: {
   review: Review | null;
@@ -506,6 +542,8 @@ export function ReviewPanel({
   onShow: (node: string) => void;
   /** The user's name for reviews, recorded with what they resolve; null for none. */
   reviewer: string | null;
+  /** The same as it is when something is recorded, asked for while there is none (#1925). */
+  recording: Recording;
   /** Asks to change it (RT10). */
   onName: () => void;
   actions: ReviewActions;
@@ -516,6 +554,8 @@ export function ReviewPanel({
   /** A finding or a proposal to choose and show, asked for by another panel. */
   reveal?: ReviewReveal | null;
   onRevealed?: () => void;
+  /** The item chosen, by {@link itemKey}, or null. */
+  onChosen?: (key: string | null) => void;
   /** The user's active review request, shown above the list (DL16). */
   request?: ReactNode;
   /**
@@ -531,6 +571,8 @@ export function ReviewPanel({
   proposalsChecking?: boolean;
   /** The case's revision on screen: an edit or an undo after an accept is seen by it (RT9). */
   caseRevision?: number | null;
+  /** Which review this is, by the count of those opened: what is asked of an item of one is not asked of another's (#1800). */
+  reviews?: number;
   /**
    * The proposal previewed, and the relationships it gives other premises
    * that keep their description, by the identifier of what each is to
@@ -552,26 +594,30 @@ export function ReviewPanel({
   const [chosen, setChosen] = useState<string | null>(open ? itemKey('proposal', open) : null);
   const [pane, setPane] = useState<'list' | 'detail'>('list');
   // What is asked of the item chosen, and why what was done to it was
-  // refused: of that item only, so forgotten as another is chosen.
-  const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null }>({ key: null, asking: null, refusal: null });
+  // refused: of that item only, so forgotten as another is chosen. `of`: the
+  // finding as it was shown when asked, or when last refused as changed
+  // (#1800). `reviews`: the review it is of; another's has the same ids.
+  const [asked, setAsked] = useState<{ key: string | null; asking: Asking; refusal: string | null; of?: ReviewFinding | null; reviews?: number }>({ key: null, asking: null, refusal: null });
+  const findingNow = useRef<ReviewFinding | null>(null);
   const [note, setNote] = useState('');
   // How the challenge chosen ends, while that is asked (CR7).
-  const [ending, setEnding] = useState<ChallengeOutcome>('fixed');
+  const [ending, setEnding] = useState<ChallengeEnd>('fixed');
   // Whether a refutation is also recorded in the case (CR8): off each time it is asked, kept while the ending changes.
   const [alsoRecord, setAlsoRecord] = useState(false);
-  const asking = asked.key === chosen ? asked.asking : null;
-  const refusal = asked.key === chosen ? asked.refusal : null;
+  const asking = asked.key === chosen && asked.reviews === reviews ? asked.asking : null;
+  const refusal = asked.key === chosen && asked.reviews === reviews ? asked.refusal : null;
   // What opened what is asked, for focus to go back to when it is
   // cancelled (#1043): of the item it was asked of, never another's (#1054),
   // as the bar's buttons are the same from item to item.
   const opener = useRef<{ key: string | null; element: HTMLElement } | null>(null);
+  // `from` is the button pressed: WebKit does not focus one clicked, so what has focus does not say.
   const ask = (what: Asking, from?: Element | null) => {
     if (what !== null && !acting) return;
     if (what !== null) {
       const now = from ?? document.activeElement;
       opener.current = now instanceof HTMLElement && barFocus.bar.current?.contains(now) ? { key: chosen, element: now } : null;
     }
-    setAsked({ key: chosen, asking: what, refusal: null });
+    setAsked({ key: chosen, asking: what, refusal: null, of: findingNow.current, reviews });
     if (what === 'resolve' || what === 'challenge') setNote('');
     if (what === 'challenge') {
       setEnding('fixed');
@@ -582,15 +628,27 @@ export function ReviewPanel({
   };
   /** Runs an action on the item chosen; a refusal is said beside it, and what was asked is done when it is not refused. */
   const chosenNow = useRef(chosen);
+  useEffect(() => onChosen?.(chosen), [onChosen, chosen]);
+  const running = useRef(new Set<string | null>());
   chosenNow.current = chosen;
-  const run = (action: () => Promise<string | null>, done?: () => void) => {
-    if (!acting) return;
-    barFocus.hold();
+  const run = (action: () => Promise<string | FindingRefusal | null>, done?: () => void) => {
     const key = chosen;
-    void action().then((why) => {
+    // Pressed twice, it is done once: the second would be of a finding decided since (#1800).
+    if (!acting || running.current.has(key)) return;
+    barFocus.hold();
+    running.current.add(key);
+    const over = () => running.current.delete(key);
+    const answer = action();
+    answer.then(over, over);
+    void answer.then((refused) => {
+      const why = typeof refused === 'string' ? refused : (refused?.text ?? null);
+      // Read again as it is: nobody said so with any other refusal.
+      const changed = typeof refused === 'object' && refused?.code === FINDING_CHANGED;
+      // No name was given (#1925): nothing was done, and what is asked stays as it was.
+      if (why === NOT_NAMED) return;
       // Said of the item it was done to, if that is still the one chosen.
       if (chosenNow.current !== key) return;
-      setAsked((before) => ({ key, asking: before.key === key && why !== null ? before.asking : null, refusal: why }));
+      setAsked((before) => ({ key, asking: before.key === key && before.reviews === reviews && why !== null ? before.asking : null, refusal: why, of: changed ? findingNow.current : before.of, reviews }));
       if (why === null) done?.();
     });
   };
@@ -669,7 +727,10 @@ export function ReviewPanel({
     for (const place of to === 'detail' ? [heading(), back()] : [chosenRow(), listRow()]) {
       if (!place) continue;
       place.focus();
-      if (document.activeElement === place) return;
+      if (document.activeElement !== place) continue;
+      // What is under the heading comes into sight with it, as an agent's reason: in a dock with room for little more (320 CSS px).
+      if (to === 'detail') place.nextElementSibling?.scrollIntoView?.({ block: 'nearest' });
+      return;
     }
   }, [pane]);
   /**
@@ -737,6 +798,7 @@ export function ReviewPanel({
     if (open === null || open === before || previewing.current > 0 || open === askedFor.current) return;
     askedFor.current = open;
     setOpenNext(null);
+    setConfirmNext(null);
     setChosen(itemKey('proposal', open));
   }, [open]);
 
@@ -758,6 +820,7 @@ export function ReviewPanel({
     // A choice forgets the row a removal was to choose, and the proposal to open after an accept.
     setChooseNext(null);
     setOpenNext(null);
+    setConfirmNext(null);
     setChosen(key);
     if (unseen.has(key)) onSeen?.(key);
     const node = select ? nodeOf(key) : null;
@@ -796,9 +859,10 @@ export function ReviewPanel({
   }, [review, chooseNext]);
   /**
    * Accept, or Reject, and open next (RT9): the proposal decided on, and the proposals
-   * listed as it was. `said` is null until that is answered. The next
-   * is chosen from the review read after it, once those that wait are made
-   * again on the case as it now is: before, one may be shown as it no longer is.
+   * listed as it was. `said` is null until that is answered. The next is
+   * chosen from the review read after it, and, if it waits to be made again
+   * on the case as it now is, made so before the others and then chosen:
+   * before, it may be shown as it no longer is (#1926).
    */
   const [openNext, setOpenNext] = useState<{ from: string; listed: string[]; said: ProposalDecided | null } | null>(null);
   // The one opened so, until it is shown: not accepted before it is seen.
@@ -807,13 +871,14 @@ export function ReviewPanel({
   const [underway, setUnderway] = useState(false);
   const listedProposals = () =>
     shownLists.current.flat(2).flatMap((key) => (key.startsWith('proposal:') ? [key.slice('proposal:'.length)] : []));
-  const decideAndOpenNext = (id: string, decide: (id: string) => Promise<ProposalDecided | null>) => {
+  const decideAndOpenNext = (id: string, decide: (id: string) => Promise<ProposalDecided | null>, onward = true) => {
     // A second click or press before the first is answered decides nothing more.
     if (deciding.current) return;
     deciding.current = true;
     setUnderway(true);
     const listed = listedProposals();
-    setOpenNext({ from: id, listed, said: null });
+    // Not onward, it is decided and stays chosen (#1949).
+    setOpenNext(onward ? { from: id, listed, said: null } : null);
     // The bar's button goes with what is decided: focus waits on its heading.
     heading()?.focus();
     void decide(id)
@@ -827,35 +892,101 @@ export function ReviewPanel({
         setUnderway(false);
       });
   };
+  /**
+   * Confirm and open next (#1929): the finding confirmed, and those to
+   * confirm listed as it was; `at` the review's revision then, and `done`
+   * once the core has said so. The next is chosen from the review read
+   * after it. The same for one said to still apply, which is no more to be
+   * confirmed.
+   */
+  const [confirmNext, setConfirmNext] = useState<{ from: string; listed: string[]; at: number; done: boolean } | null>(null);
+  const listedToConfirm = () =>
+    shownLists.current.flat(2).flatMap((key) => (key.startsWith('finding:') ? [key.slice('finding:'.length)] : []));
+  const decideOnWord = (from: ReviewFinding, decide: (finding: ReviewFinding) => Promise<FindingRefusal | null>, onward: boolean) => {
+    // A second click or press before the first is answered decides nothing more.
+    if (deciding.current) return;
+    run(async () => {
+      deciding.current = true;
+      setUnderway(true);
+      setConfirmNext(onward ? { from: from.id, listed: listedToConfirm(), at: review?.revision ?? 0, done: false } : null);
+      // The bar's button goes with what is decided: focus waits on its heading, never on Reopen in its place.
+      heading()?.focus();
+      let done = false;
+      try {
+        const refused = await decide(from);
+        done = refused === null;
+        return refused;
+      } finally {
+        // Unless another item was chosen meanwhile, which is then kept.
+        setConfirmNext((now) => (now?.from === from.id && done ? { ...now, done } : null));
+        deciding.current = false;
+        setUnderway(false);
+      }
+    });
+  };
+  useEffect(() => {
+    if (confirmNext === null || !confirmNext.done || !acting) return;
+    const from = findings.find((each) => each.id === confirmNext.from);
+    if (from && toConfirm(from)) {
+      // Not read again yet; or, read as changed again after it, taken back since.
+      if ((review?.revision ?? 0) > confirmNext.at + 1) setConfirmNext(null);
+      return;
+    }
+    // A proposal opened, or a text being written elsewhere: the user has gone on to something else.
+    if (open !== null || writingElsewhere()) {
+      setConfirmNext(null);
+      return;
+    }
+    const next = nextToConfirm(confirmNext.listed, confirmNext.from, findings);
+    if (next === null) {
+      setConfirmNext(null);
+      return;
+    }
+    const now = document.activeElement;
+    if (now === null || now === document.body || panelRoot.current?.contains(now)) nextHeading.current = itemKey('finding', next);
+    void choose(itemKey('finding', next), !selectedOnly);
+    // The confirmation answered, or the review read again, asks.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [review, confirmNext, acting]);
+  /** Whether a text is being written outside the tab. */
+  const writingElsewhere = () => {
+    const at = document.activeElement;
+    return at instanceof HTMLElement && at.matches('input:not([type="radio"], [type="checkbox"]), textarea') && !panelRoot.current?.contains(at);
+  };
+  // The item to focus the heading of once it is chosen, by its key.
   const nextHeading = useRef<string | null>(null);
   useEffect(() => {
     if (openNext === null || openNext.said === null || !acting) return;
     // The case edited or the accept undone since, another proposal opened, or
     // a text being written elsewhere: the user has gone on to something else.
     const made = openNext.said.kind === 'proposalAccepted' ? openNext.said.made : undefined;
-    const at = document.activeElement;
-    const writing = at instanceof HTMLElement && at.matches('input:not([type="radio"], [type="checkbox"]), textarea') && !panelRoot.current?.contains(at);
-    if ((made !== undefined && caseRevision !== null && caseRevision > made) || (open !== null && open !== openNext.from) || writing) {
+    if ((made !== undefined && caseRevision !== null && caseRevision > made) || (open !== null && open !== openNext.from) || writingElsewhere()) {
       setOpenNext(null);
       return;
     }
     const from = proposals.find((each) => each.id === openNext.from);
-    if ((from && proposalWaits(from)) || proposals.some((each) => proposalWaits(each) && each.checking)) return;
+    if (from && proposalWaits(from)) return;
+    // Which is next does not turn on whether any still applies.
     const next = nextProposal(openNext.listed, openNext.from, proposals);
     if (next === null) {
       setOpenNext(null);
       return;
     }
+    // The review read again with it asks here again.
+    if (proposals.some((each) => each.id === next && each.checking)) {
+      void actions.proposals.settle(next);
+      return;
+    }
     // Focus gone on elsewhere is not the tab's to take.
     const now = document.activeElement;
-    if (now === null || now === document.body || panelRoot.current?.contains(now)) nextHeading.current = next;
+    if (now === null || now === document.body || panelRoot.current?.contains(now)) nextHeading.current = itemKey('proposal', next);
     setArriving(next);
     void Promise.resolve(choose(itemKey('proposal', next), !selectedOnly, openNext.said)).finally(() => setArriving((each) => (each === next ? null : each)));
     // The accept answered, or the review read again, asks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [review, openNext, acting]);
   useEffect(() => {
-    if (nextHeading.current === null || chosen !== itemKey('proposal', nextHeading.current)) return;
+    if (nextHeading.current === null || chosen !== nextHeading.current) return;
     nextHeading.current = null;
     heading()?.focus();
     rowOf(chosen)?.scrollIntoView({ block: 'nearest' });
@@ -867,11 +998,30 @@ export function ReviewPanel({
     if (!reveal) return;
     const finding = reveal.kind === 'finding' ? findings.find((each) => each.id === reveal.id) : undefined;
     const proposal = reveal.kind === 'proposal' ? proposals.find((each) => each.id === reveal.id) : undefined;
-    if (finding || proposal) {
+    if ((finding || proposal) && reveal.inPlace) {
+      const key = itemKey(reveal.kind, reveal.id);
+      if (reveal.only) {
+        // Not previewed: the next Undo is still of the case (#1949).
+        setChooseNext(null);
+        setOpenNext(null);
+        setConfirmNext(null);
+        setChosen(key);
+      } else void choose(key, !selectedOnly);
+      // Undo's own button is gone with what it took back: focus goes on to the item.
+      const now = document.activeElement;
+      if (now === null || now === document.body || panelRoot.current?.contains(now)) {
+        if (chosen === key) heading()?.focus();
+        else nextHeading.current = key;
+      }
+    } else if (finding || proposal) {
       setFilter(reveal.filter ?? 'all');
       setSelectedOnly(false);
       if ((finding && !findingWaits(finding)) || (proposal && !proposalWaits(proposal))) setShowDone(true);
-      choose(itemKey(reveal.kind, reveal.id), reveal.select === true);
+      const key = itemKey(reveal.kind, reveal.id);
+      if (reveal.only) {
+        setChosen(key);
+        if (unseen.has(key)) onSeen?.(key);
+      } else void choose(key, reveal.select === true);
       setPane('detail');
     }
     onRevealed?.();
@@ -887,9 +1037,11 @@ export function ReviewPanel({
   const doneHere = rows.length === 0 && !showDone ? queue(review, { filter, showDone: true, order, nodeOrder, only }).length : 0;
   const covered = coverage(review, reviewable, passesOf, passesLoading);
   const checked = checkedByNode(covered, nodeOrder, only);
+  const differing = new Set(review?.coverage?.filter((each) => each.differentData).map((each) => each.node));
   // Unknown while a checked element's passes are not read yet (RP2): not guessed.
   const checkedCount = covered.checked ?? '–';
   const finding = chosen?.startsWith('finding:') ? (findings.find((each) => itemKey('finding', each.id) === chosen) ?? null) : null;
+  findingNow.current = finding;
   const proposal = chosen?.startsWith('proposal:') ? (proposals.find((each) => itemKey('proposal', each.id) === chosen) ?? null) : null;
   const checkedNode = chosen?.startsWith('node:') ? (checked.find((each) => `node:${each.node}` === chosen) ?? null) : null;
   const showFinding = (id: string) => {
@@ -908,7 +1060,7 @@ export function ReviewPanel({
     setSelectedOnly(false);
     if (filter === 'findings' || filter === 'challenges' || filter === 'checked' || (filter === 'agents' && picked.client === null)) setFilter('all');
     // The link followed goes with its detail: focus goes on to what it opened.
-    nextHeading.current = id;
+    nextHeading.current = itemKey('proposal', id);
     choose(itemKey('proposal', id), false);
     setPane('detail');
   };
@@ -931,8 +1083,10 @@ export function ReviewPanel({
    * its problem's first sentence, and its marks (id, element, guidelines,
    * kind of doubt, status, new); who filed it is in the detail.
    */
-  // By element, the rows stand under their element's heading (#1031).
-  const grouped = filter !== 'checked' && !(filter === 'challenges' && showDone) && order === 'node';
+  // By what they ask of the user while any is to be confirmed (#1929), whatever the order within.
+  const waitingRows = filter !== 'checked' && filter !== 'proposals' && !(filter === 'challenges' && showDone) ? waitingGroups(rows) : null;
+  // Else, by element, the rows stand under their element's heading (#1031).
+  const grouped = filter !== 'checked' && !(filter === 'challenges' && showDone) && order === 'node' && waitingRows === null;
   const rowItem = (row: QueueItem): ListItem<string> =>
     row.kind === 'finding'
       ? {
@@ -952,7 +1106,8 @@ export function ReviewPanel({
           meta: listed([
             fresh(itemKey('proposal', row.proposal.id)),
             proposalTag(row.proposal, open, t, proposalsChecking),
-            (row.level === 1 || filter === 'proposals') && row.proposal.answers ? t('proposalAnswersTag', { finding: row.proposal.answers }) : null,
+            // One that answers several is under the first alone: which the others are is said too (#1929).
+            row.level === 1 || filter === 'proposals' || row.proposal.answers.length > 1 ? answersTag(row.proposal.answers, t) : null,
             row.proposal.by,
             row.proposal.client ? t('reviewAgentTag', { client: agentName(row.proposal.client, t) }) : null,
           ]),
@@ -972,6 +1127,7 @@ export function ReviewPanel({
               each.check === 'being' ? t('reviewBeingCheckedTag') : null,
               notJudged > 0 ? t('reviewRowNotJudged', { count: notJudged }) : null,
               changedSince(each) ? t('reviewStaleTag') : null,
+              differing.has(each.node) ? t('reviewDifferentData') : null,
             ]),
           };
         })
@@ -980,8 +1136,9 @@ export function ReviewPanel({
   const groups = filter === 'challenges' && showDone ? challengeGroups(rows) : null;
   // By element, the rows stand under their element's heading, in one list (#1031).
   const elementRows = grouped ? elementGroups(rows, firstDrawn, findings) : null;
-  const byElement: ListGroup<string>[] | null =
-    elementRows
+  const listGroups: ListGroup<string>[] | null = waitingRows
+    ? waitingRows.map((group) => ({ id: group.kind, heading: t(WAITING_HEADINGS[group.kind], { count: group.rows.length }), items: group.rows.map(rowItem) }))
+    : elementRows
       ? elementRows.map((group) => ({
           id: group.node ?? '',
           heading: groupHeading(group.node, group.rows),
@@ -995,12 +1152,13 @@ export function ReviewPanel({
       ? [[items.map((item) => item.value)]]
       : groups
         ? groups.filter((group) => group.rows.length > 0).map((group) => [group.rows.map((row) => rowItem(row).value)])
-        : byElement
-          ? [byElement.map((group) => group.items.map((item) => item.value)).filter((group) => group.length > 0)]
+        : listGroups
+          ? [listGroups.map((group) => group.items.map((item) => item.value)).filter((group) => group.length > 0)]
           : [[items.map((item) => item.value)]];
   // What Export Findings… writes (CR9): the findings listed, in the order shown, groups and all.
   const listedFindings: ReviewFinding[] =
     filter === 'checked' ? [] : (groups ?? elementRows ?? [{ rows }]).flatMap((group) => group.rows).flatMap((row) => (row.kind === 'finding' ? [row.finding] : []));
+  const listedToConfirmNow = listedFindings.filter(toConfirm);
   // The filter as the bar names it, counting the findings written: with Show done, more than wait.
   const written = listedFindings.length;
   const filterLabels: Record<ReviewFilter, string> = {
@@ -1053,35 +1211,71 @@ export function ReviewPanel({
   const findingBar = (chosenFinding: ReviewFinding) => {
     const gone = chosenFinding.state.state === 'orphaned';
     const held = checking || paused;
+    const confirming = toConfirm(chosenFinding);
+    const toNext = confirming && nextToConfirm(listedToConfirm(), chosenFinding.id, findings) !== null;
+    // One confirmed is not confirmed again before the next is shown.
+    const waits = held || underway || confirmNext !== null;
+    // What is asked of it is answered or cancelled first: one way of ending it at a time.
+    const asked = asking !== null;
+    const confirmReason = heldReason ?? t(asked ? 'reviewAskedFirst' : 'checking');
+    const resolve = (from?: Element | null) => ask(isChallenge(chosenFinding) ? 'challenge' : 'resolve', from);
     return (
       <>
-        {findingOpen(chosenFinding) ? (
+        {confirming ? (
+          // An agent's word to confirm, or not (#1929): no question asked, as Undo takes it back.
+          // The next one's button is in the same place: a double click confirms one, not the next unread.
           <>
-            {/* A challenge ends one of three ways, asked in place (CR7). */}
+            {toNext && (
+              <Button
+                variant={asked ? undefined : 'primary'}
+                data-testid="review-confirm-next"
+                aria-keyshortcuts={applyKeyShortcuts()}
+                unavailable={waits || asked}
+                reason={confirmReason}
+                onClick={(event) => !waits && !asked && event.detail <= 1 && withName(() => decideOnWord(chosenFinding, actions.confirmNoLonger, true))}
+              >
+                {t('reviewConfirmNext')}
+              </Button>
+            )}
             <Button
-              variant="primary"
-              data-testid="review-resolve-start"
-              unavailable={held}
-              reason={heldReason}
-              onClick={() => !paused && ask(isChallenge(chosenFinding) ? 'challenge' : 'resolve')}
+              variant={toNext || asked ? undefined : 'primary'}
+              data-testid="review-confirm-gone"
+              aria-keyshortcuts={toNext ? undefined : applyKeyShortcuts()}
+              unavailable={waits || asked}
+              reason={confirmReason}
+              onClick={(event) => !waits && !asked && event.detail <= 1 && withName(() => decideOnWord(chosenFinding, actions.confirmNoLonger, false))}
             >
-              {t('reviewResolveStart')}
+              {t('reviewConfirmGone')}
             </Button>
+          </>
+        ) : findingOpen(chosenFinding) ? (
+          // None of them leads: which is right is the user's to judge.
+          <>
             {!gone && (
               <Button data-testid="review-propose" unavailable={held} reason={heldReason} onClick={() => acting && actions.propose?.(chosenFinding)}>
                 {t('reviewProposeFix')}
               </Button>
             )}
+            {/* A challenge ends one of three ways, asked in place (CR7). */}
+            <Button data-testid="review-resolve-start" unavailable={held} reason={heldReason} onClick={(event) => !paused && resolve(event.currentTarget)}>
+              {t('reviewResolveStart')}
+            </Button>
           </>
         ) : chosenFinding.status.status === 'withdrawn' ? null : (
-          <Button data-testid="review-reopen" unavailable={held} reason={heldReason} onClick={() => !paused && run(() => actions.reopen(chosenFinding.id))}>
+          <Button data-testid="review-reopen" unavailable={held} reason={heldReason} onClick={(event) => !paused && event.detail <= 1 && run(() => actions.reopen(chosenFinding.id))}>
             {t('reviewReopen')}
           </Button>
         )}
         {stillAppliesOffered(chosenFinding) && (
           // What it does is said once it is done (RV5). Also where an agent
           // said it no longer applies, for the person who disagrees (#832).
-          <Button data-testid="review-confirm" unavailable={held} reason={heldReason} onClick={() => !paused && run(() => actions.confirm(chosenFinding.id))}>
+          <Button
+            data-testid="review-confirm"
+            unavailable={waits || asked}
+            reason={confirmReason}
+            // One to confirm is then done with: the next of them is opened, as after confirming.
+            onClick={(event) => !waits && !asked && event.detail <= 1 && (confirming ? decideOnWord(chosenFinding, actions.confirm, toNext) : run(() => actions.confirm(chosenFinding)))}
+          >
             {t('reviewStillApplies')}
           </Button>
         )}
@@ -1093,10 +1287,22 @@ export function ReviewPanel({
           trigger={more('review-more', paused)}
           onAction={(id, anchor) => {
             if (!acting) return;
-            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding) });
+            if (id === 'resolve') resolve(anchor as Element | null);
+            if (id === 'propose') actions.propose?.(chosenFinding);
+            if (id === 'edit') setAsked({ key: chosen, asking: null, refusal: actions.edit(chosenFinding), reviews });
             if (id === 'remove') ask('remove', anchor as Element | null);
           }}
         >
+          {confirming ? (
+            <MenuItem id="resolve" unavailable={checking} reason={t('checking')}>
+              {t('reviewResolveOther')}
+            </MenuItem>
+          ) : null}
+          {confirming ? (
+            <MenuItem id="propose" unavailable={checking} reason={t('checking')}>
+              {t('reviewProposeFix')}
+            </MenuItem>
+          ) : null}
           <MenuItem id="edit" unavailable={checking} reason={t('checking')}>{t('reviewEdit')}</MenuItem>
           <MenuItem id="remove" danger unavailable={checking} reason={t('checking')}>
             {t('reviewRemoveMenu')}
@@ -1105,9 +1311,13 @@ export function ReviewPanel({
       </>
     );
   };
-  /** Whether the proposal chosen can be accepted alone and another opened: not a new pattern, which opens in place of the case. */
-  const acceptsToNext = (each: ReviewProposal) =>
-    proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0 && nextProposal(listedProposals(), each.id, proposals) !== null;
+  /** Whether the proposal chosen can be accepted alone, for Undo to take back: not a new pattern, which opens in place of the case. */
+  const acceptsAlone = (each: ReviewProposal) => proposalOffers(each, open).includes('accept') && each.pattern === null && each.after === null && each.changes.length > 0;
+  /** Whether Accept has the keys: of what is accepted alone, and of a new pattern where it is the last (#1948). */
+  const acceptsByKey = (each: ReviewProposal) =>
+    acceptsAlone(each) || (each.pattern !== null && each.after === null && proposalOffers(each, open).includes('accept') && nextProposal(listedProposals(), each.id, proposals) === null);
+  /** And another opened after it: not the last. */
+  const acceptsToNext = (each: ReviewProposal) => acceptsAlone(each) && nextProposal(listedProposals(), each.id, proposals) !== null;
   /**
    * Whether the proposal chosen can be rejected with no question and another
    * opened (#1649): not one others are built on, as its rejection leaves
@@ -1124,6 +1334,7 @@ export function ReviewPanel({
     // Being made again on the case: what needs it made waits for it.
     const waits = checking || (id !== open && proposalChecking(chosenProposal, proposalsChecking)) || arriving === id || openNext !== null || underway;
     const toNext = acceptsToNext(chosenProposal);
+    const byKey = acceptsByKey(chosenProposal);
     const rejectsNext = rejectsToNext(chosenProposal);
     const needed = offers.includes('accept') && after !== null ? acceptedWith(id, proposals, open) : null;
     // `detail`: the second press of a double click on an "open next" lands on
@@ -1133,25 +1344,27 @@ export function ReviewPanel({
         {toNext && (
           // No question asked, and the next one opened: for going through many (RT9).
           // The next one's button is in the same place: a double click accepts one, not the next unread.
-          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.acceptNow)}>
+          <Button variant="primary" data-testid="review-proposal-accept-next" aria-keyshortcuts={applyKeyShortcuts()} unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && withName(() => decideAndOpenNext(id, actions.proposals.acceptNow))}>
             {t('proposalAcceptNext')}
           </Button>
         )}
         {needed && (
-          // In Accept…'s place, which one built on another cannot have alone (#1649).
+          // In Accept's place, which one built on another cannot have alone (#1649).
           <Button variant="primary" data-testid="review-proposal-accept-needed" unavailable={waits} reason={t('checking')} onClick={(event) => event.detail <= 1 && !waits && actions.proposals.acceptNeeded(id)}>
             {acceptNeededWords(needed, t)}
           </Button>
         )}
         {offers.includes('accept') && !needed && (
-          // Not alone after another, nor with nothing to accept: unavailable,
-          // saying why when tried (RV6).
+          // At once too, the one accepted staying chosen (#1949). For the last it is the first button, where Accept
+          // and open next was, with its keys (#1948). Not alone after another, nor with nothing to accept:
+          // unavailable, saying why when tried (RV6).
           <Button
             variant={toNext ? undefined : 'primary'}
             data-testid="review-proposal-accept"
+            aria-keyshortcuts={byKey && !toNext ? applyKeyShortcuts() : undefined}
             unavailable={waits || after !== null || nothing}
             reason={after !== null ? t('proposalAcceptAfterFirst', { id: after }) : nothing ? t('proposalAcceptNothing') : t('checking')}
-            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && actions.proposals.accept(id)}
+            onClick={(event) => event.detail <= 1 && !waits && after === null && !nothing && withName(() => decideAndOpenNext(id, actions.proposals.acceptNow, false))}
           >
             {t('proposalAccept')}
           </Button>
@@ -1178,7 +1391,7 @@ export function ReviewPanel({
         )}
         {rejectsNext && (
           // Reject…, which asks why, is then under More: the bar keeps to one of the two.
-          <Button data-testid="review-proposal-reject-next" unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && decideAndOpenNext(id, actions.proposals.rejectNow)}>
+          <Button data-testid="review-proposal-reject-next" unavailable={waits} reason={t('checking')} onClick={(event) => !waits && event.detail <= 1 && withName(() => decideAndOpenNext(id, actions.proposals.rejectNow))}>
             {t('proposalRejectNext')}
           </Button>
         )}
@@ -1218,6 +1431,11 @@ export function ReviewPanel({
   const barFor = finding ? findingBar(finding) : proposal ? proposalBar(proposal) : null;
   const barId = finding?.id ?? proposal?.id ?? null;
 
+  /** `then`, once there is a name to record it as (#1925): asked for first, so that what `then` does with the focus is after the dialog. */
+  const withName = (then: () => void) => {
+    if (recording.now() !== null) then();
+    else void recording.ask().then((by) => by !== null && then());
+  };
   /** What is asked of the item chosen, and a refusal, at the top of its detail, where the bar's actions put them. */
   const asks = (
     <ItemAsks
@@ -1237,8 +1455,10 @@ export function ReviewPanel({
       checking={checking}
       onResolve={() => {
         if (!finding) return;
-        focusAfter.done();
-        run(() => actions.resolve(finding.id, note));
+        withName(() => {
+          focusAfter.done();
+          run(() => actions.resolve(asked.of ?? finding, note));
+        });
       }}
       ending={ending}
       onEnding={setEnding}
@@ -1247,14 +1467,17 @@ export function ReviewPanel({
       challengedNode={finding ? elementName(finding.node, language) : ''}
       onEnd={() => {
         if (!finding) return;
-        focusAfter.done();
-        run(() =>
-          ending === 'recorded'
-            ? actions.recordChallenge(finding.id, note)
-            : ending === 'refuted' && alsoRecord
-              ? actions.recordChallenge(finding.id, note, true)
-              : actions.resolveChallenge(finding.id, ending, note),
-        );
+        const of = asked.of ?? finding;
+        withName(() => {
+          focusAfter.done();
+          run(() =>
+            ending === 'recorded'
+              ? actions.recordChallenge(of, note)
+              : ending === 'refuted' && alsoRecord
+                ? actions.recordChallenge(of, note, true)
+                : actions.resolveChallenge(of, ending, note),
+          );
+        });
       }}
       onWhy={() => {
         if (!proposal) return;
@@ -1292,14 +1515,32 @@ export function ReviewPanel({
       data-pane={pane}
       data-testid="review-panel"
       onKeyDownCapture={(event) => {
+        // Enter held presses nothing more: the focus may have gone on to another button since.
+        if (event.repeat && event.key === 'Enter' && event.target instanceof Element && event.currentTarget.contains(event.target) && event.target.closest('button')) {
+          event.preventDefault();
+          return;
+        }
         // ⌘Enter or Ctrl+Enter anywhere in the tab, but where it applies text, or in a menu or dialog of the tab's.
         if (!isApplyShortcut(event.nativeEvent) || !(event.target instanceof Element) || !event.currentTarget.contains(event.target)) return;
         if (event.target.closest('textarea, select, [contenteditable], [role="menu"], [role="dialog"], input:not([type="radio"], [type="checkbox"])')) return;
-        if (!proposal || !acceptsToNext(proposal)) return;
+        const leads = proposal ? (acceptsToNext(proposal) ? 'review-proposal-accept-next' : acceptsByKey(proposal) ? 'review-proposal-accept' : null) : finding && toConfirm(finding) ? 'review-confirm' : null;
+        if (leads === null) return;
         // Not also a press of the button or row focused.
         event.preventDefault();
         event.stopPropagation();
-        if (!event.repeat) event.currentTarget.querySelector<HTMLElement>('[data-testid="review-proposal-accept-next"]')?.click();
+        // Nor a decision beside one being asked about.
+        if (event.repeat || asking !== null) return;
+        const button = (id: string) => event.currentTarget.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+        const lead = leads === 'review-confirm' ? (button('review-confirm-next') ?? button('review-confirm-gone')) : button(leads);
+        // On another action's button, or a link or button of the detail, it is not the one meant.
+        const other = event.target.closest('button, a, summary');
+        if (other && other !== lead && (barFocus.bar.current?.contains(other) || detailPane.current?.contains(other))) return;
+        // Only the list is shown: what is decided on is read first, and a second press decides.
+        if (listPane.current && detailPane.current && drawn(listPane.current) && !drawn(detailPane.current)) {
+          showPane('detail');
+          return;
+        }
+        lead?.click();
       }}
       onFocus={(event) => {
         if (event.target instanceof HTMLElement) focusHeld.current = event.target;
@@ -1314,6 +1555,7 @@ export function ReviewPanel({
       }}
     >
       <div className="af-glossary-bar">
+        <ReviewingAs name={reviewer} t={t} onChange={onName} />
         <SegmentedControl
           legend={t('reviewWhat')}
           showLegend={false}
@@ -1385,25 +1627,38 @@ export function ReviewPanel({
           <Button data-testid="review-propose-new" unavailable={paused} reason={heldReason} onClick={() => actions.propose?.(null)}>
             {t('proposalNew')}
           </Button>
-          {barFor && barId && (
-            <div
-              ref={barFocus.bar}
-              className="af-review-item-actions"
-              role="group"
-              aria-label={t('reviewActionsFor', { id: barId })}
-              data-testid="review-actions"
-              // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
-              }}
+          {listedToConfirmNow.length > 1 && (
+            // Those the list shows (#1929): what a filter hides is not confirmed unseen.
+            <Button
+              data-testid="review-confirm-all"
+              unavailable={checking || paused || asking !== null || underway || confirmNext !== null}
+              reason={heldReason ?? t(asking !== null ? 'reviewAskedFirst' : 'checking')}
+              onClick={() => !checking && acting && asking === null && !underway && confirmNext === null && actions.confirmAll(listedToConfirmNow)}
             >
-              <span className="af-review-item-id datum-mono" aria-hidden="true">
-                {t('reviewActionsId', { id: barId })}
-              </span>
-              {barFor}
-            </div>
+              {t('confirmAll')}
+            </Button>
           )}
         </div>
+        {barFor && barId && (
+          <div
+            ref={barFocus.bar}
+            className="af-review-item-actions"
+            role="group"
+            aria-label={t('reviewActionsFor', { id: barId })}
+            data-testid="review-actions"
+            // Decided one after another: its first button keeps its place (#1948).
+            data-leads={(proposal !== null && proposalWaits(proposal)) || (finding !== null && toConfirm(finding)) || undefined}
+            // The item's actions go with its detail: Escape there goes back to the list too (#1054), not what a menu of them closes.
+            onKeyDown={(event) => {
+              if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) showPane('list');
+            }}
+          >
+            <span className="af-review-item-id datum-mono" aria-hidden="true">
+              {t('reviewActionsId', { id: barId })}
+            </span>
+            {barFor}
+          </div>
+        )}
         <CheckingSlot freshness={freshness} t={t} />
       </div>
       {request}
@@ -1416,7 +1671,7 @@ export function ReviewPanel({
             className={checkingClass(freshness, 'af-glossary-list')}
             data-testid="review-list"
             onKeyDown={(event) => {
-              if (event.key !== 'Enter' || composing(event) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              if (event.key !== 'Enter' || composing(event.nativeEvent) || event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
               // The row Enter is on: one focused but not chosen yet, as the list's first stop is before any choice, or another group's, is chosen first.
               const focused = event.target instanceof Element ? event.target.closest('[role="option"]') : null;
               const key = (focused ? keyOf(focused) : null) ?? value;
@@ -1455,7 +1710,8 @@ export function ReviewPanel({
             ) : groups ? (
               // Each group with its count, a list of its own (CR10).
               groups.map((group) => {
-                const heading = t(GROUP_HEADINGS[group.state], { count: group.rows.length });
+                // Beside those to confirm, the open ones are those that need work (#1929).
+                const heading = t(group.state === 'open' && groups.some((each) => each.state === 'confirm') ? 'reviewGroupWork' : GROUP_HEADINGS[group.state], { count: group.rows.length });
                 const groupItems = group.rows.map(rowItem);
                 return (
                   <section key={group.state} className="af-review-group" data-testid="review-challenge-group" data-state={group.state} aria-label={heading}>
@@ -1466,8 +1722,8 @@ export function ReviewPanel({
                   </section>
                 );
               })
-            ) : byElement ? (
-              <ListBox label={t('review')} groups={byElement} value={value} onChange={(key) => choose(key, !selectedOnly)} />
+            ) : listGroups ? (
+              <ListBox label={t('review')} groups={listGroups} value={value} onChange={(key) => choose(key, !selectedOnly)} />
             ) : (
               <ListBox
                 label={t('review')}
@@ -1485,7 +1741,7 @@ export function ReviewPanel({
             data-testid="review-detail"
             onKeyDown={(event) => {
               const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-              if (event.key === 'Escape' && !composing(event) && pane === 'detail' && !typing) showPane('list');
+              if (event.key === 'Escape' && !composing(event.nativeEvent) && pane === 'detail' && !typing) showPane('list');
             }}
           >
             <Button variant="ghost" icon={<ChevronLeft />} className="af-glossary-back" onClick={() => showPane('list')}>
@@ -1518,11 +1774,15 @@ export function ReviewPanel({
                 findingKnown={(id) => findings.some((each) => each.id === id)}
                 onProposal={showProposal}
                 proposalKnown={(id) => proposals.some((each) => each.id === id)}
+                answered={actions.proposals.answeredOpen(proposal.id)}
+                left={actions.proposals.leftOpen(proposal.id)}
+                onLeave={(id, leave) => actions.proposals.leaveOpen(proposal.id, id, leave)}
+                allDecided={!proposals.some(proposalWaits)}
                 checking={proposalsChecking}
                 described={proposalDescribed(proposal, described)}
               />
             ) : checkedNode ? (
-              <CheckedDetail marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} passes={review?.coverage?.find((each) => each.node === checkedNode.node)?.passes ?? []} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
+              <CheckedDetail snapshots={review?.snapshots?.filter((snapshot) => snapshot.node === checkedNode.node)} marks={checkedNode.marks} findings={checkedNode.findings} assessments={checkedNode.assessments} covered={review?.coverage?.find((each) => each.node === checkedNode.node)} cited={checkedNode.cited} language={language} t={t} words={words} onShow={onShow} />
             ) : (
               <p className="datum-meta">{t('reviewChoose')}</p>
             )}
@@ -1574,8 +1834,8 @@ export function ItemAsks({
   onCancel: () => void;
   onResolve: () => void;
   /** How the challenge chosen ends (CR7). */
-  ending: ChallengeOutcome;
-  onEnding: (ending: ChallengeOutcome) => void;
+  ending: ChallengeEnd;
+  onEnding: (ending: ChallengeEnd) => void;
   /** A refutation is also recorded in the case (CR8): asked only while Refuted is chosen. */
   alsoRecord: boolean;
   onAlsoRecord: (also: boolean) => void;
@@ -1588,6 +1848,18 @@ export function ItemAsks({
   /** The review is being read again: what is asked waits for it (RS10). */
   checking: boolean;
 }) {
+  // How it was resolved is not written yet: asked for (#1929), of a person's own ending.
+  const unsaid = note.trim() === '';
+  // Tried without it: said at the field, until it is written.
+  const [tried, setTried] = useState(false);
+  useEffect(() => setTried(false), [asking, ending]);
+  const needsNote = (missing: MessageKey) => ({ 'aria-required': true, error: tried && unsaid ? t(missing) : undefined, errorLabel: t('severityError') });
+  /** Goes on where the note is written; else says so at the field, which has focus. */
+  const withNote = (go: () => void) => {
+    if (!unsaid) return go();
+    setTried(true);
+    noteField.current?.focus();
+  };
   const noteField = useRef<HTMLInputElement>(null);
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1609,7 +1881,7 @@ export function ItemAsks({
       ref={top}
       className="af-review-asks"
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || composing(event) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        if (event.key !== 'Escape' || composing(event.nativeEvent) || asking === null || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
         event.stopPropagation();
         onCancel();
@@ -1620,10 +1892,10 @@ export function ItemAsks({
           className="af-finding-resolve"
           onSubmit={(event) => {
             event.preventDefault();
-            onResolve();
+            withNote(onResolve);
           }}
         >
-          <Field ref={noteField} label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} data-testid="review-resolve-note" />
+          <Field ref={noteField} label={t('reviewResolveNote')} value={note} autoComplete="off" onChange={(event) => onNote(event.target.value)} {...needsNote('reviewResolveNoteNeeded')} data-testid="review-resolve-note" />
           <Button onClick={onCancel}>{t('cancel')}</Button>
           <Button type="submit" variant="primary" unavailable={checking} reason={t('checking')} data-testid="review-resolve">
             {t('reviewResolve')}
@@ -1637,10 +1909,11 @@ export function ItemAsks({
           data-testid="review-challenge-resolve"
           onSubmit={(event) => {
             event.preventDefault();
-            if (!(ending === 'refuted' && note.trim() === '')) onEnd();
+            if (ending === 'recorded') onEnd();
+            else withNote(onEnd);
           }}
         >
-          <RadioGroup<ChallengeOutcome>
+          <RadioGroup<ChallengeEnd>
             className="af-challenge-ending"
             legend={t('challengeEnding')}
             showLegend
@@ -1655,10 +1928,11 @@ export function ItemAsks({
           <Field
             ref={noteField}
             className="af-challenge-note"
-            label={t(ending === 'refuted' ? 'challengeRefutedNote' : 'reviewResolveNote')}
+            label={t(ending === 'refuted' ? 'challengeRefutedNote' : ending === 'recorded' ? 'reviewResolveNoteOptional' : 'reviewResolveNote')}
             value={note}
             autoComplete="off"
             onChange={(event) => onNote(event.target.value)}
+            {...(ending === 'recorded' ? {} : needsNote(ending === 'refuted' ? 'challengeRefutedNoteNeeded' : 'reviewResolveNoteNeeded'))}
             data-testid="review-resolve-note"
           />
           {/* A refutation worth showing in the argument is recorded too (CR8), chosen each time: the note becomes the second counter goal's statement, so it comes after it. */}
@@ -1673,14 +1947,8 @@ export function ItemAsks({
             />
           )}
           <Button onClick={onCancel}>{t('cancel')}</Button>
-          {/* A refutation without a reason is a doubt set aside (CR7): it waits for one, saying so when tried. */}
-          <Button
-            type="submit"
-            variant="primary"
-            unavailable={checking || (ending === 'refuted' && note.trim() === '')}
-            reason={t(ending === 'refuted' && note.trim() === '' ? 'challengeRefutedNoteNeeded' : 'checking')}
-            data-testid="review-challenge-end"
-          >
+          {/* A refutation without a reason is a doubt set aside (CR7), and one fixed says how (#1929): the field says so when tried. One recorded says it in the case. */}
+          <Button type="submit" variant="primary" unavailable={checking} reason={t('checking')} data-testid="review-challenge-end">
             {t(endLabel(ending, alsoRecord))}
           </Button>
           <RecordedAs name={reviewer} t={t} onChange={onName} />
@@ -1743,7 +2011,7 @@ function FindingDetail({
 }) {
   const gone = finding.state.state === 'orphaned';
   const statement = gone ? null : words.statement(finding.node.id);
-  const answering = (review?.proposals ?? []).filter((each) => each.answers === finding.id);
+  const answering = (review?.proposals ?? []).filter((each) => each.answers.includes(finding.id));
   const tag = findingTag(finding, t);
   const resolved = finding.status.status === 'resolved' ? finding.status : null;
   const recorded = resolved?.outcome === 'recorded' ? resolved.counterGoal : undefined;
@@ -1751,11 +2019,15 @@ function FindingDetail({
   // A refutation also recorded in the case (CR8): its counter goals, each a link, while the case draws both.
   const refutation = resolved?.outcome === 'refuted' && resolved.counterGoal && resolved.counteredBy ? { counterGoal: resolved.counterGoal, counteredBy: resolved.counteredBy } : null;
   const refutationShown = refutation ? refutationParts(t('challengeRefutationInCase'), refutation, words.nodeName ?? (() => null)) : null;
+  // An agent's word that it no longer applies (#832), to confirm or not, or that the user confirmed (#1929).
+  const word = noLongerAppliesShown(finding) || confirmedNoLonger(finding) ? finding.noLongerApplies : null;
+  // Focus comes to its heading as the one before is confirmed (#1929): what is decided on is then heard with it.
+  const ids = useId();
+  const deciding = word !== null && toConfirm(finding);
   const parts = problemParts(finding.problem);
   // The case's own nodes its problem and repair name, but its own (#1031).
   const named = alsoNames([finding.problem, finding.repair], gone ? null : finding.node.id, words.identifiers ?? new Map());
   const notices =
-    (finding.noLongerApplies !== null && noLongerAppliesShown(finding)) ||
     finding.state.state === 'stale' ||
     gone ||
     (finding.stillApplies !== null && stillAppliesShown(finding)) ||
@@ -1764,7 +2036,7 @@ function FindingDetail({
   return (
     <article className="af-finding" data-testid="review-finding" data-doubt={finding.doubt}>
       {/* Where focus goes when what is asked of it is done (#1043). */}
-      <h3 tabIndex={-1}>
+      <h3 tabIndex={-1} aria-describedby={deciding ? `${ids}-problem ${ids}-reason` : undefined}>
         {finding.id}{' '}
         {gone ? (
           t('reviewOnNode', { node: elementName(finding.node, language) })
@@ -1779,29 +2051,32 @@ function FindingDetail({
         {tag && <span className="af-finding-tag">{tag}</span>}
       </h3>
       {asks}
+      {word && (
+        // First, as what the user decides on (#1929): said as the agent's word, with why, never as a fact.
+        <div className="af-finding-notices" data-testid="review-finding-no-longer-applies" data-standing={word.standing}>
+          <p className="datum-meta">
+            {t(noLongerAppliesKey(word.by, word.client), {
+              reviewer: word.by ?? '',
+              client: agentName(word.client ?? '', t),
+              time: new Date(word.at).toLocaleString(language),
+            })}
+          </p>
+          <blockquote id={`${ids}-reason`} className="af-finding-text" data-testid="review-finding-no-longer-reason">
+            {word.reason}
+          </blockquote>
+          {word.standing !== 'current' && (
+            <p data-testid="review-finding-note-age">{t(word.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')}</p>
+          )}
+        </div>
+      )}
       {statement && (
-        <p className="datum-meta af-review-statement" data-testid="review-finding-statement">
-          {caseText(statement, words.statementLanguage?.(finding.node.id))}
+        <p className="datum-meta af-review-statement">
+          {t('reviewStatementNow')} <span data-testid="review-finding-statement">{caseText(statement, words.statementLanguage?.(finding.node.id))}</span>
         </p>
       )}
       {/* What a reader needs before the problem (#1031): whether it still holds, as an agent or the case says, and how it ended. */}
       {notices && (
         <div className="af-finding-notices" data-section="notices">
-          {finding.noLongerApplies && noLongerAppliesShown(finding) && (
-            // An agent's word and why, for the person to resolve (#832).
-            <div data-testid="review-finding-no-longer-applies">
-              <p className="datum-meta">
-                {t(noLongerAppliesKey(finding.noLongerApplies.by, finding.noLongerApplies.client), {
-                  reviewer: finding.noLongerApplies.by ?? '',
-                  client: agentName(finding.noLongerApplies.client ?? '', t),
-                  time: new Date(finding.noLongerApplies.at).toLocaleString(language),
-                })}
-              </p>
-              <blockquote className="af-finding-text" data-testid="review-finding-no-longer-reason">
-                {finding.noLongerApplies.reason}
-              </blockquote>
-            </div>
-          )}
           {finding.state.state === 'stale' && (
             <div className="af-finding-stale" data-testid="review-finding-stale">
               <h4>{t('reviewStaleHeading')}</h4>
@@ -1835,7 +2110,8 @@ function FindingDetail({
           )}
           {finding.status.status === 'resolved' && (
             <p data-testid="review-finding-resolved" data-outcome={finding.status.outcome}>
-              {t(resolvedKey(finding.status.outcome, finding.status.by !== null), {
+              {t(finding.status.together ? (finding.status.by ? 'reviewConfirmedTogetherBy' : 'reviewConfirmedTogetherAnonymous') : resolvedKey(confirmedNoLonger(finding) ? 'noLongerApplies' : finding.status.outcome, finding.status.by !== null), {
+                count: finding.status.together ?? 1,
                 reviewer: finding.status.by ?? '',
                 time: new Date(finding.status.at).toLocaleString(language),
               })}
@@ -1892,7 +2168,7 @@ function FindingDetail({
           </p>
         )}
         <p className="af-finding-text" data-testid="review-finding-problem">
-          <span className="af-finding-lead" data-testid="review-finding-summary">
+          <span id={`${ids}-problem`} className="af-finding-lead" data-testid="review-finding-summary">
             {parts.lead}
           </span>
           {parts.rest}
@@ -2028,7 +2304,7 @@ export function refutationParts(template: string, ids: { counterGoal: string; co
 }
 
 /** The label of the button that ends a challenge: as it ends, a refutation also recorded saying so (CR8). */
-export function endLabel(ending: ChallengeOutcome, alsoRecord: boolean): MessageKey {
+export function endLabel(ending: ChallengeEnd, alsoRecord: boolean): MessageKey {
   switch (ending) {
     case 'fixed':
       return 'challengeResolveFixed';
@@ -2048,6 +2324,8 @@ function resolvedKey(outcome: ChallengeOutcome | undefined, named: boolean): Mes
       return named ? 'challengeRefutedBy' : 'challengeRefutedAnonymous';
     case 'recorded':
       return named ? 'challengeRecordedBy' : 'challengeRecordedAnonymous';
+    case 'noLongerApplies':
+      return named ? 'reviewConfirmedBy' : 'reviewConfirmedAnonymous';
     default:
       return named ? 'reviewResolvedBy' : 'reviewResolvedAnonymous';
   }
@@ -2083,10 +2361,18 @@ function ProposalDetail({
   findingKnown,
   onProposal,
   proposalKnown,
+  answered,
+  left,
+  onLeave,
+  allDecided = false,
   checking = false,
   described = [],
 }: {
   proposal: ReviewProposal;
+  /** The open findings it answers, and those of them the user leaves open when it is accepted (#1929). */
+  answered: readonly ReviewFinding[];
+  left: readonly string[];
+  onLeave: (finding: string, leave: boolean) => void;
   /** The proposal previewed, if one is. */
   open: string | null;
   /** Whether the proposals being made again on the case say so (RS6). */
@@ -2100,6 +2386,8 @@ function ProposalDetail({
   findingKnown: (id: string) => boolean;
   onProposal: (id: string) => void;
   proposalKnown: (id: string) => boolean;
+  /** No proposal waits any more, which is why no other was opened (#1948). */
+  allDecided?: boolean;
   /** Previewed: the relationships it gives other premises that keep their description (#945). */
   described?: readonly string[];
 }) {
@@ -2108,6 +2396,8 @@ function ProposalDetail({
   const previewing = proposal.id === open;
   const remaking = proposalChecking(proposal, checking) && !previewing;
   const stale = status === 'open' && proposal.state === 'stale' && !previewing && !remaking;
+  const lines = proposal.pattern ? [] : proposalLines(proposal, t, words.termName);
+  const numbers = lines.map((line) => changeNumbers(line, t));
   return (
     <article className="af-finding" data-testid="review-proposal">
       <h3 tabIndex={-1}>
@@ -2130,18 +2420,25 @@ function ProposalDetail({
           </ReferenceLink>
         </p>
       )}
-      {proposal.answers && (
+      {proposal.answers.length > 0 && (
         <p data-testid="review-proposal-answers">
-          {t('proposalAnswers')}{' '}
-          {findingKnown(proposal.answers) ? (
-            <ReferenceLink mono onClick={() => onFinding(proposal.answers ?? '')}>
-              {proposal.answers}
-            </ReferenceLink>
-          ) : (
-            <span className="datum-mono">{proposal.answers}</span>
-          )}
+          {t(proposal.answers.length === 1 ? 'proposalAnswers' : 'proposalAnswersMany')}{' '}
+          {proposal.answers.map((id, index) => (
+            <Fragment key={id}>
+              {index > 0 && t('listSeparator')}
+              {findingKnown(id) ? (
+                <ReferenceLink mono onClick={() => onFinding(id)}>
+                  {id}
+                </ReferenceLink>
+              ) : (
+                <span className="datum-mono">{id}</span>
+              )}
+            </Fragment>
+          ))}
         </p>
       )}
+      {/* What accepting it resolves, seen and chosen before: Accept asks nothing (#1949, #1929). */}
+      {status === 'open' && !stale && <ResolveAnswered findings={answered} left={left} t={t} onLeave={onLeave} />}
       <p className="datum-meta">
         {t(madeKey(proposal.by, proposal.client), { reviewer: proposal.by ?? '', client: agentName(proposal.client ?? '', t), time: when(proposal.madeAt) })}
         {proposal.editedAt !== null && <> {t('proposalEdited', { time: when(proposal.editedAt) })}</>}
@@ -2155,7 +2452,7 @@ function ProposalDetail({
       )}
       {status === 'accepted' && proposal.status.status === 'accepted' && (
         <p data-testid="review-proposal-accepted">
-          {t(proposal.status.by ? 'proposalAcceptedBy' : 'proposalAcceptedAnonymous', { reviewer: proposal.status.by ?? '', time: when(proposal.status.at) })}
+          {acceptedWords(proposal.status, t, language)}
         </p>
       )}
       {proposal.status.status === 'rejected' && (
@@ -2169,6 +2466,7 @@ function ProposalDetail({
           )}
         </p>
       )}
+      {status !== 'open' && allDecided && <p data-testid="review-proposal-all-decided">{t('proposalAllDecided')}</p>}
       {remaking && (
         <p className="af-checking-note datum-meta" data-testid="review-proposal-checking">
           {t('proposalCheckingText')}
@@ -2176,8 +2474,8 @@ function ProposalDetail({
       )}
       {stale && (
         <p className="af-finding-stale" data-testid="review-proposal-stale">
-          {/* A linked file read otherwise is said alone: the case did not change (SF6). */}
-          {proposal.held?.code !== 'AF-REVIEW-044' && t('proposalStaleText')}
+          {/* A linked file read otherwise, or with no name from here, is said alone: the case did not change (SF6, SF8). */}
+          {staleTag(proposal) === 'proposalStaleTag' && t('proposalStaleText')}
           {proposalHeldWords(proposal, t, words.termName) && (
             <>
               {' '}
@@ -2205,10 +2503,10 @@ function ProposalDetail({
         <div data-testid="review-proposal-pattern">
           <h4>{t('proposalPatternHeading')}</h4>
           {/* Its name and intent in their language (#1190); an identifier in its name's place keeps the interface's. */}
-          <p lang={proposal.pattern.name !== null ? langOf(proposal.pattern.nameLanguage) : undefined}>{proposal.pattern.name ?? proposal.pattern.identifier}</p>
+          <p lang={proposal.pattern.name !== null ? langOf(proposal.pattern.nameLanguage) : undefined}>{newPatternName(proposal.pattern, proposal.id).text}</p>
           {proposal.pattern.identifier && (
             <p className="datum-meta">
-              {t('proposalPatternVersion', { identifier: proposal.pattern.identifier, version: proposal.pattern.version ?? '' })}
+              {newPatternVersion(proposal.pattern, t)}
             </p>
           )}
           {proposal.pattern.intent && (
@@ -2223,9 +2521,24 @@ function ProposalDetail({
       {proposal.pattern ? null : proposal.changes.length === 0 ? (
         <p className="datum-meta">{t('proposalNoChanges')}</p>
       ) : (
-        <ol className="af-proposal-changes" data-testid="review-proposal-changes">
-          {proposalLines(proposal, t, words.termName).map((line, index) => (
-            <li key={index}>
+        // Numbered by the changes each line says, as whatever else names one of them counts them; the indent
+        // holds the widest of one run, and a longer number is in the line (#1816).
+        <ol
+          className="af-proposal-changes"
+          data-testid="review-proposal-changes"
+          style={{ paddingInlineStart: `${Math.max(3, ...numbers.map(({ shown, apart }) => (apart ? 0 : shown.length + 2)))}ch` }}
+        >
+          {lines.map((line, index) => (
+            // No marker of the list's for several changes: its words say them, and `""`, unlike none, keeps it a list in Safari.
+            <li key={index} value={line.changes[0]} style={line.changes.length > 1 ? { listStyleType: '""' } : undefined}>
+              {line.changes.length > 1 && (
+                <>
+                  <span className={`af-proposal-number${numbers[index]?.apart ? '' : ' af-proposal-number-before'}`} aria-hidden="true">
+                    {numbers[index]?.shown}.{' '}
+                  </span>
+                  <span className="af-visually-hidden">{t('proposalChangesSaid', { numbers: numbers[index]?.said ?? '' })} </span>
+                </>
+              )}
               {line.parts.map((part, at) =>
                 typeof part === 'string' ? (
                   <span key={at}>{part}</span>
@@ -2241,9 +2554,13 @@ function ProposalDetail({
                 ),
               )}
               {line.quotes.map((quote, at) => (
-                <blockquote key={at} className="af-proposal-quote" data-testid="review-proposal-quote" lang={langOf(quote.language)}>
-                  {quote.text}
-                </blockquote>
+                <Fragment key={at}>
+                  {/* Which text it is, where a name and a statement are both there (#1779). */}
+                  {quote.field && <span className="datum-meta af-proposal-field">{quote.field}</span>}
+                  <blockquote className="af-proposal-quote" data-testid="review-proposal-quote" lang={langOf(quote.language)}>
+                    {quote.text}
+                  </blockquote>
+                </Fragment>
               ))}
             </li>
           ))}
@@ -2260,23 +2577,25 @@ function ProposalDetail({
  * finding that counts by being cited again, with who cited it and when.
  */
 function CheckedDetail({
+  snapshots,
   marks,
   findings,
   assessments,
-  passes,
+  covered,
   cited,
   language,
   t,
   words,
   onShow,
 }: {
+  snapshots: Review['snapshots'];
   marks: readonly ReviewMark[];
   /** The findings that count towards its check (RP2). */
   findings: readonly ReviewFinding[];
   /** Its guidelines assessed one by one that count (D3). */
   assessments: readonly ReviewAssessment[];
-  /** Its passes as the core has them, for how many guidelines each has. */
-  passes: readonly PassCoverage[];
+  /** Its passes as the core has them: how many guidelines each has, and whether they were judged on different data (#1834). */
+  covered: NodeCoverage | undefined;
   /** The ids of the findings that count by being cited again (MF18). */
   cited: ReadonlySet<string>;
   language: Language;
@@ -2284,6 +2603,7 @@ function CheckedDetail({
   words: ReviewWords;
   onShow: (node: string) => void;
 }) {
+  const passes = covered?.passes ?? [];
   const marked = marks.filter((mark) => !markReplaced(mark, assessments));
   const first = marks[0] ?? findings[0] ?? assessments[0];
   const who = (each: { by: string | null; client: string | null }) => (each.client ? t('reviewAgentTag', { client: agentName(each.client, t) }) : (each.by ?? t('reviewReviewerNone')));
@@ -2295,7 +2615,7 @@ function CheckedDetail({
     const last = these.reduce((latest, each) => (each.at > latest.at ? each : latest));
     // An open finding is its guideline's assessment too, as the core counts it.
     const guidelines = passes.find((each) => each.pass === pass)?.guidelines;
-    return [{ pass, last, who: [...new Set(these.map(who))].join(t('listSeparator')), assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
+    return [{ pass, last, who: [...new Set(these.map(who))].join(t('listSeparator')), assessed: guidelines?.filter((each) => each.assessed !== null).length ?? these.filter((each) => each.state.state === 'current').length, total: guidelines?.length ?? these.length, stale: these.some((each) => each.state.state === 'stale') }];
   });
   // A pass's guidelines that could not be judged, under its line; `said`: the line says already that the element changed since.
   const stoppedIn = (pass: string | null, said: boolean) => {
@@ -2318,6 +2638,34 @@ function CheckedDetail({
       <h3 tabIndex={-1}>
         <ReferenceLink onClick={() => onShow(first.node.id)}>{elementName(first.node, language)}</ReferenceLink>
       </h3>
+      {covered?.differentData && (
+        <p className="datum-meta" data-testid="review-different-data">
+          {t('reviewDifferentDataLine')}
+          <HelpTip label={t('reviewDifferentDataAbout')} text={t('reviewDifferentDataTip')} data-testid="review-different-data-tip" />
+        </p>
+      )}
+      {snapshots?.map((snapshot, index) => (
+        <details key={index} data-testid="review-availability">
+          <summary>
+            {[
+              t('mdPackageAvailability'),
+              ...(covered && snapshot.passes.length > 0 ? [snapshot.passes.map((pass) => words.passName(covered.profile, pass)).join(t('listSeparator'))] : snapshots.length > 1 ? [t('reviewNoPassNow')] : []),
+              `SCCG ${snapshot.sccgVersion}`,
+            ].join(' · ')}
+          </summary>
+          {snapshot.notPerformed && <p>{t('mdNotPerformed')} · {snapshot.notPerformed}</p>}
+          <ul>
+            {snapshot.packages.map((item) => (
+              <li key={item.id}>
+                <span lang="en">{words.packages?.find((p) => p.id === item.id)?.displayName ?? item.id}</span>
+                {' · '}{item.state === 'available' ? t('packetAvailable') : item.state === 'partial' ? t('packetPartial')
+                  : item.state === 'empty' ? t('packetEmpty') : item.state === 'not_implemented' ? t('packetNotImplemented') : item.state}
+                {Object.entries(item.omitted).map(([field, count]) => <span key={field}> ({field} × {count})</span>)}
+              </li>
+            ))}
+          </ul>
+        </details>
+      ))}
       <ul>
         {marked.map((mark) => (
           <li key={`${mark.profile ?? ''}:${mark.pass ?? ''}`}>
@@ -2358,10 +2706,10 @@ function CheckedDetail({
                 time: new Date(said ? said.at : finding.filedAt).toLocaleString(language),
               })}
               {/* Its tags, joined as a row's are. */}
-              {(said || finding.state.state === 'stale') && (
+              {(said || staleTagged(finding)) && (
                 <span className="af-finding-tag">
                   {' '}
-                  {[said ? t(finding.stillApplies ? 'reviewStillAppliesTag' : 'reviewNoLongerAppliesTag') : null, finding.state.state === 'stale' ? t('reviewStaleTag') : null]
+                  {[said ? t(finding.stillApplies ? 'reviewStillAppliesTag' : 'reviewNoLongerAppliesTag') : null, staleTagged(finding) ? t('reviewStaleFiledTag') : null]
                     .filter((tag): tag is string => tag !== null)
                     .join(' · ')}
                 </span>

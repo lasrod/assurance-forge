@@ -3,7 +3,7 @@
 
 import { challengeable } from '../review/challenges';
 import type { DiagramNode, Guidelines, MultiplicityChoices, MultiplicityKind } from '../core/Core';
-import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, heldAddItems, reasonPhrase } from './addMenu';
+import { acpGoalItems, acpItems, addItems, awayItems, awaySubItems, challengeItems, challengeSubItems, firstAddItems, moreAddItems, citerNames, heldAddItems, heldReason, reasonPhrase } from './addMenu';
 import { moveMenuReason } from '../modules/MoveToModuleDialog';
 import { referenceOffered } from '../panels/ReferenceDialog';
 import { edgeKey } from '../canvas/draw';
@@ -12,7 +12,7 @@ import type { MessageKey } from '../i18n/messages';
 import { shownKeys } from '../canvas/keys';
 import { isMac } from '../shell/shortcuts';
 import {
-  REMOVE, OPEN_ADDRESS, OPEN_NONE, ELEMENT_NOTHING, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT,
+  REMOVE, OPEN_ADDRESS, OPEN_NONE, ELEMENT_NOTHING, SHOW_ACP, REMOVE_ACP, REMOVE_ACP_ARGUMENT, REMOVE_LINE, LINK_ACP, MOVE, MOVE_HERE, MOVE_CANCEL, CONNECT,
   CONNECT_CHILD, CITE_EVIDENCE, MOVE_TO_MODULE, SELECT_LINE, UNDEVELOPED, NEW_MODULE, UNINSTANTIATED, ADD_CHOICE, REMOVE_CHOICE, PUBLIC, CONTRACT,
   MULTIPLICITY, MULTIPLICITY_CHOICE, CHALLENGE, DEFEAT, AWAY, MODULE_REFERENCE, ACP, ACP_NODE, ASK_REVIEW, ASK_CHALLENGE, USE_PATTERN, INSTANTIATE,
   ADD_MORE, CHALLENGE_MENU, type AddMenu,
@@ -275,8 +275,15 @@ export function selectionMenuItems({
       {addMenu?.line && !moving && (addMenu.acpsOn ?? []).length > 0 && (
         challengeItems(addMenu.challenges ?? [], t).length > 0 || addMenu.defeat || acpItems(addMenu.acps?.choices ?? [], t).length > 0 || addMenu.multiplicity
       ) && <MenuSeparator />}
+      {addMenu?.line && !moving && addMenu.acpsOn?.map((acp) => (
+        <MenuItem key={acp.claim} id={`${SHOW_ACP}${acp.claim}`}>
+          {t('showAcp', { label: acp.label })}
+        </MenuItem>
+      ))}
+      {addMenu?.line && !moving && !addMenu.reviewOnly && (addMenu.acpsOn ?? []).length > 0 && <MenuSeparator />}
       {addMenu?.line &&
         !moving &&
+        !addMenu.reviewOnly &&
         (addMenu.acpsOn ?? []).flatMap((acp) => [
           <MenuItem key={`${REMOVE_ACP}${acp.claim}`} id={`${REMOVE_ACP}${acp.claim}`} danger>
             {t('removeAcp', { label: acp.label })}
@@ -285,6 +292,13 @@ export function selectionMenuItems({
             ? [
                 <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} danger>
                   {t('removeAcpWithArgument', { label: acp.label, count: acp.argument })}
+                </MenuItem>,
+              ]
+            : []),
+          ...(acp.stays
+            ? [
+                <MenuItem key={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} id={`${REMOVE_ACP_ARGUMENT}${acp.claim}`} unavailable reason={heldReason(acp.stays, t)}>
+                  {t('removeAcpWithArgumentStays', { label: acp.label })}
                 </MenuItem>,
               ]
             : []),

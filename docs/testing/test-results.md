@@ -6,9 +6,13 @@ result that passed, not to the code of a test (decided by the maintainer on
 results are on pages made for a reader who does not know the code:
 [the development version](../assurance/results/main.md),
 [the weekly checks](../assurance/results/weekly.md),
-[release 0.7.0](../assurance/results/0.7.0.md), for what only a release can
-show, and [release 0.5.0](../assurance/results/0.5.0.md), for the evidence the
+[release 0.8.0](../assurance/results/0.8.0.md), for what only a release can
+show, and [release 0.10.0](../assurance/results/0.10.0.md), for the evidence the
 case holds to that release.
+
+Releases [0.5.0](../assurance/results/0.5.0.md) and
+[0.7.0](../assurance/results/0.7.0.md) were cited before, and their pages are
+kept.
 
 ## How a page is made
 
@@ -29,10 +33,14 @@ their words against the earlier file. What is found wrong with a result later is
 added to its page as a correction.
 When a check moves to another job, an older page can no longer be recorded again
 with it: the record already signed is what is kept.
+A check that is gone keeps its entry with `only = "retired"`, for the signed pages
+that have its result; no page recorded later has it.
 
 The record behind each page, `<page>.json` beside it, is made and signed on
-GitHub, not on a person's computer (#1666). When every run of the commit has
-ended:
+GitHub, not on a person's computer (#1666). The commit needs a CI run that was not
+cancelled: when merges come close together, only the newest has one
+([when CI runs what](../architecture/checks.md#when-ci-runs-what)). When every run of
+the commit has ended:
 
 1. Start the workflow **Test results** on `main`:
    `gh workflow run results.yml -f page=main -f commit=<commit>`. For a page
@@ -46,12 +54,45 @@ ended:
 4. Run `cargo xtask results`, which makes the page, and
    `cargo xtask results verify`. Commit and push them.
 5. Have the security case open the new pages:
-   `cargo run -p af-api --example security_case -- --link <that commit> --results <that commit>`,
-   then the same without either. A test fails while the case opens other
-   pages than these.
+   `cargo run -p af-api --example evidence_links -- <that commit>`.
+   A test fails while the case opens other pages than these.
 
 `cargo xtask results record <page> <commit>` does the first step on a person's
 computer, to see whether it would succeed. Its record is not signed.
+
+## How the security case changes
+
+`docs/assurance/security-1-0.sacm` is the case itself, not made from anything
+(the maintainer's decision of 30 December 2026). It is changed in Assurance
+Forge: an agent proposes, a person accepts or rejects, and the saved case and its
+review, `security-1-0.review.json`, are committed as they were saved.
+
+The one thing changed outside the application is where its evidence is:
+`evidence_links`, above, moves the addresses to another commit and touches
+nothing else. A digest in the review then no longer matches the case, so a
+proposal still open there reads as made on an earlier case. Moving evidence is
+to be done in Assurance Forge instead (#1375), and the command then goes.
+
+## Recording a weekly page
+
+A page holds results for **one commit**. The two weekly workflows run on
+different days. To include all three checks, use a Monday run of **Security**
+on `main` for the five fuzzing jobs. While that commit is still the tip of
+`main`, start **Properties** once on `main`. Check the full commit ID on
+both runs. Let every run finish, then use **Test results** as above with
+`page=weekly`, that commit and no selection of checks.
+
+The two Properties checks use `by_hand`. If Properties already ran on its
+schedule at that commit, the recorder refuses to substitute a manual run.
+If the commits differ or a second manual run was started, wait for a fresh
+scheduled Security run at a new commit. The previous signed page remains
+in place until its replacement is reviewed.
+
+The Windows check requires the monitor's control run and a run with the
+interface that ships. The idle test on the development page cannot supply
+either result. The Linux timing check covers work in the core. It does
+not measure when a window responds to the user. Adding a check to the
+list alone gives the security case no new evidence.
 
 ## Checking a page
 

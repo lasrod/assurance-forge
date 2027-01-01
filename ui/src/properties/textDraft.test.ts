@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { afterAnswer, followAnswer, followValue, standing, toSend } from './textDraft';
+import { followAnswer, followValue, standing, toSend } from './textDraft';
 
 describe('toSend', () => {
   it('sends nothing for a draft the user has not changed, though a single line would trim it', () => {
@@ -50,22 +50,6 @@ describe('followValue', () => {
   });
 });
 
-describe('afterAnswer', () => {
-  it('keeps the draft when the text was applied, or was that already', () => {
-    expect(afterAnswer('G1', 'G1', 'applied', 'G1', false)).toBe('G1');
-    expect(afterAnswer('G1', 'G1', 'unchanged', 'G0', false)).toBe('G1');
-  });
-
-  it('puts back a refused single line, unless the user has typed since', () => {
-    expect(afterAnswer('', '', 'refused', 'G1', false)).toBe('G1');
-    expect(afterAnswer('G2', 'G', 'refused', 'G1', false)).toBe('G2');
-  });
-
-  it('keeps refused prose, which would otherwise be lost', () => {
-    expect(afterAnswer('Three paragraphs', 'Three paragraphs', 'refused', 'Old', true)).toBe('Three paragraphs');
-  });
-});
-
 describe('followAnswer', () => {
   it('follows a newer answer with the same text when the text applied in between was never shown', () => {
     // Set to "B", then taken back before an answer holding "B" was read.
@@ -84,12 +68,5 @@ describe('followValue after a text applied', () => {
   it('follows another text when the draft is the one applied, whose answer was never shown', () => {
     expect(followValue('B', 'A', null, 'C', 'B')).toBe('C');
     expect(followValue('D', 'A', null, 'C', 'B')).toBe('D');
-  });
-});
-
-describe('afterAnswer after a text applied', () => {
-  it('shows the text applied, not the older one an answer still shows, when a single line is refused', () => {
-    // B applied while the answers show A; then D refused.
-    expect(afterAnswer('D', 'D', 'refused', standing(null, 'B', 'A'), false)).toBe('B');
   });
 });

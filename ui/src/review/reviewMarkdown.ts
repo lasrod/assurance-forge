@@ -4,13 +4,16 @@
 // sentences. The JSON report is the record; this is a view of it, never
 // read back.
 
-import type { ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
+import type { ChallengeOutcome, ChangeVerdict, GuidelinePackage, KeptDecision, ProblemElement, Review, ReviewAssessment, ReviewFinding, ReviewProposal } from '../core/Core';
 import { codeList } from '../shared/codeList';
+import { markdownText as plain } from '../shared/markdownText';
 import type { MessageKey } from '../i18n/messages';
-import { proposalWords, type TermName } from './proposalWords';
-import { noLongerAppliesShown, stillAppliesShown } from './reviewQueue';
+import { newPatternName, newPatternVersion, proposalWords, type TermName } from './proposalWords';
+import { confirmedNoLonger, confirmedTag, noLongerAppliesShown, noteOutOfDate, staleTagged, stillAppliesShown } from './reviewQueue';
 import { agentName, clientName } from '../agents/agentNames';
 import { findingOpen } from './challenges';
+import { notJudgedNow } from './reviewRequest';
+import { reviewersOf } from './reviewer';
 import { markReplaced, stoppedText } from './assessments';
 import { decidedWords, VERDICTS } from '../overview/ChangeView';
 
@@ -18,6 +21,14 @@ const DOUBT_TAGS: Record<NonNullable<ReviewFinding['doubt']>, MessageKey> = {
   rebutting: 'doubtRebuttingTag',
   undercutting: 'doubtUndercuttingTag',
   undermining: 'doubtUnderminingTag',
+};
+
+/** How a finding ended, in a word, as the Review tab tags it. */
+const ENDED_TAGS: Record<ChallengeOutcome, MessageKey> = {
+  fixed: 'challengeFixedTag',
+  refuted: 'challengeRefutedTag',
+  recorded: 'challengeRecordedTag',
+  noLongerApplies: 'reviewConfirmedTag',
 };
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
@@ -44,11 +55,6 @@ export interface MarkdownInput {
   t: T;
 }
 
-/** Text from the user, kept from starting Markdown of its own. */
-function plain(text: string): string {
-  return text.replace(/([\\`*_[\]#<>|])/g, '\\$1').replace(/\r?\n/g, ' ');
-}
-
 function named(element: ProblemElement | null | undefined, nodeText: (id: string) => string | null): string {
   if (!element) return '';
   const text = nodeText(element.id);
@@ -63,45 +69,29 @@ export function reviewMarkdown(input: MarkdownInput): string {
   // Each guideline assessed one by one (D3), but one with an open finding, which stands for it.
   const cited = new Set(review.findings.filter(findingOpen).flatMap((finding) => finding.guidelines.map((id) => `${finding.node.id}/${id}`)));
   const assessments = (review.assessments ?? []).filter((each) => !cited.has(`${each.node.id}/${each.guideline}`));
-  const notJudged = assessments.filter((each) => each.code === 'cannot_judge' && each.state.state !== 'orphaned');
+  // As the application counts them: not one of an element changed since (#1840).
+  const notJudged = assessments.filter(notJudgedNow);
   // A proposal started and not changed is dropped when it closes: not listed,
   // and so not counted among who reviewed.
   const kept = review.proposals.filter(
     (each) => !(each.id === review.open && each.status.status === 'open' && each.changes.length === 0),
   );
-  const reviewers = new Set<string>();
+  const reviewers = reviewersOf({ ...review, assessments, proposals: kept });
   // The agents that filed, marked or proposed (MF8), named apart from the
   // people: an agent's finding is said to be one (RA3).
   const agents = new Set<string>();
   for (const finding of review.findings) {
-    if (finding.reviewer) reviewers.add(finding.reviewer);
     if (finding.client) agents.add(finding.client);
-    if (finding.status.status === 'resolved' && finding.status.by) reviewers.add(finding.status.by);
-    // Who said it still applies (MF18) reviewed it, as the JSON report keeps.
-    if (finding.stillApplies?.by) reviewers.add(finding.stillApplies.by);
     if (finding.stillApplies?.client) agents.add(finding.stillApplies.client);
-    // And who said it no longer applies (#832).
-    if (finding.noLongerApplies?.by) reviewers.add(finding.noLongerApplies.by);
     if (finding.noLongerApplies?.client) agents.add(finding.noLongerApplies.client);
   }
-  for (const mark of [...review.marks, ...assessments]) {
-    if (mark.by) reviewers.add(mark.by);
-    if (mark.client) agents.add(mark.client);
-  }
-  for (const request of review.requests) if (request.by) reviewers.add(request.by);
-  for (const { decision } of review.decisions ?? []) {
-    if (decision.by) reviewers.add(decision.by);
-    if (decision.suggestedBy) agents.add(decision.suggestedBy);
-  }
+  for (const mark of [...review.marks, ...assessments]) if (mark.client) agents.add(mark.client);
+  for (const { decision } of review.decisions ?? []) if (decision.suggestedBy) agents.add(decision.suggestedBy);
   for (const { suggestion } of review.suggestions ?? []) agents.add(suggestion.client);
-  for (const proposal of kept) {
-    if (proposal.by) reviewers.add(proposal.by);
-    if (proposal.client) agents.add(proposal.client);
-    if (proposal.status.status !== 'open' && proposal.status.by) reviewers.add(proposal.status.by);
-  }
+  for (const proposal of kept) if (proposal.client) agents.add(proposal.client);
   lines.push(`# ${t('mdTitle', { name: plain(input.caseName) })}`, '');
-  lines.push(`${t('mdSccg', { version: review.sccgVersion })}  `);
-  const people = reviewers.size > 0 ? t('mdReviewers', { names: [...reviewers].sort().map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
+  lines.push(`${t('mdSccg', { version: plain(review.sccgVersion) })}  `);
+  const people = reviewers.length > 0 ? t('mdReviewers', { names: reviewers.map(plain).join(t('listSeparator')) }) : t('mdNoReviewers');
   if (agents.size > 0) {
     lines.push(`${people}  `, t('mdAgents', { names: [...agents].map((name) => clientName(name, t)).sort().map(plain).join(t('listSeparator')) }), '');
   } else {
@@ -135,6 +125,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const finding = (each: ReviewFinding) => {
     const said = stillAppliesShown(each) ? each.stillApplies : null;
     const notNow = noLongerAppliesShown(each) ? each.noLongerApplies : null;
+    // The word the user confirmed (#1929), as why it is resolved.
+    const confirmed = confirmedNoLonger(each) ? each.noLongerApplies : null;
     // A challenge says its kind of doubt and how it ended, open again once its counter goal is gone (CR7).
     const ended = each.status.status === 'resolved' ? each.status.outcome : undefined;
     const status = [
@@ -145,15 +137,17 @@ export function reviewMarkdown(input: MarkdownInput): string {
           : each.status.status === 'withdrawn'
             ? t('mdWithdrawn')
             : ended
-              ? t(ended === 'fixed' ? 'challengeFixedTag' : ended === 'refuted' ? 'challengeRefutedTag' : 'challengeRecordedTag')
+              ? ended === 'noLongerApplies'
+                ? confirmedTag(each, t)
+                : t(ENDED_TAGS[ended]) + (confirmed && ended === 'fixed' ? t('listSeparator') + confirmedTag(each, t) : '')
               : t('mdResolved'),
       ...(each.doubt ? [t(DOUBT_TAGS[each.doubt])] : []),
     ].join(t('listSeparator'));
-    const state = each.state.state === 'stale' ? ` ${t('mdStale')}` : '';
+    const state = staleTagged(each) ? t('listSeparator') + t('mdStaleFiled') : '';
     // Tagged as the Review tab's list tags it.
     const again =
       (said ? t('listSeparator') + t('mdCitedAgain') : '') +
-      (notNow ? t('listSeparator') + t('mdSaidNoLonger') : '') +
+      (notNow ? t('listSeparator') + t(noteOutOfDate(each) ? 'reviewNoteOutOfDateTag' : 'mdSaidNoLonger') : '') +
       // Several guidelines, saved before SCCG 0.12 (D2): tagged as the Review tab tags it.
       (each.guidelines.length > 1 ? t('listSeparator') + t('reviewSeveralTag') : '');
     const cited = each.guidelines.map((id) => {
@@ -164,7 +158,10 @@ export function reviewMarkdown(input: MarkdownInput): string {
     out.push(`  - ${t('mdProblem')}: ${plain(each.problem)}`);
     if (each.client) out.push(`  - ${byAgent('mdFiledByAgent', 'mdFiledByAgentFor', each.reviewer, each.client)}`);
     if (said) out.push(`  - ${stillApplies(said)}`);
-    if (notNow) out.push(`  - ${noLonger(notNow)}`);
+    const word = notNow ?? confirmed;
+    // One confirmed has no tag that says how old it is.
+    const age = confirmed === null || confirmed.standing === 'current' ? '' : ` (${t(confirmed.standing === 'outOfDate' ? 'reviewNoteOutOfDate' : 'reviewNoteAgeUnknown')})`;
+    if (word) out.push(`  - ${noLonger(word)}${age}`);
     if (each.repair) out.push(`  - ${t('mdRepair')}: ${plain(each.repair)}`);
     if (each.status.status === 'resolved' && each.status.note) out.push(`  - ${t('mdNote')}: ${plain(each.status.note)}`);
     // What it said before each amendment by its agent (#997).
@@ -177,15 +174,16 @@ export function reviewMarkdown(input: MarkdownInput): string {
   };
   const proposalLines = (proposal: ReviewProposal) => {
     const status = t(proposal.status.status === 'open' ? 'mdOpen' : proposal.status.status === 'accepted' ? 'mdAccepted' : 'mdRejected');
-    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers ? `${t('listSeparator')}${t('mdAnswers', { finding: plain(proposal.answers) })}` : ''}`];
+    const out = [`- **${plain(proposal.id)}** (${status})${proposal.answers.length > 0 ? `${t('listSeparator')}${t('mdAnswers', { finding: proposal.answers.map(plain).join(t('listSeparator')) })}` : ''}`];
     // A new pattern (T8): what its file says of itself, as the Review tab names it.
     if (proposal.pattern) {
-      const { name, identifier, version } = proposal.pattern;
-      out.push(`  - ${plain(t('proposalSummaryPattern', { name: name ?? identifier ?? proposal.id }))}`);
-      if (identifier) out.push(`  - ${plain(t('proposalPatternVersion', { identifier, version: version ?? '' }))}`);
+      out.push(`  - ${plain(t('proposalSummaryPattern', { name: newPatternName(proposal.pattern, proposal.id).text }))}`);
+      const version = newPatternVersion(proposal.pattern, t);
+      if (version !== null) out.push(`  - ${plain(version)}`);
     }
     // In order, each knowing what the ones before it added, as the Review tab says them.
-    for (const words of proposalWords(proposal, t, input.termName)) out.push(`  - ${plain(words)}`);
+    // Numbered: a later change names a node with no identifier by the one that adds it (#1779), with the number the Review tab gives it (#1816).
+    proposalWords(proposal, t, input.termName).forEach((words, index) => out.push(`  ${index + 1}. ${plain(words)}`));
     // Why, as whoever proposed it wrote it (AU8).
     if (proposal.why) out.push(`  - ${t('mdWhy')}: ${plain(proposal.why)}`);
     if (proposal.client) out.push(`  - ${byAgent('mdMadeByAgent', 'mdMadeByAgentFor', proposal.by, proposal.client)}`);
@@ -193,8 +191,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
     return out;
   };
 
+  // "Nothing else" of a mark of the element as it is goes by what could not be judged of it as it is.
   const mark = (each: Review['marks'][number]) =>
-    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass) ? 'mdNothingElse' : 'mdNothingFound', { pass: input.passName(each.profile, each.pass) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
+    `- ${t(assessments.some((one) => one.code === 'cannot_judge' && one.node.id === each.node.id && one.pass === each.pass && (each.state.state !== 'current' || one.state.state === 'current')) ? 'mdNothingElse' : 'mdNothingFound', { pass: plain(input.passName(each.profile, each.pass)) })}${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}${
       each.client ? ` (${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)})` : ''
     }`;
   // What was assessed one guideline at a time on a node: each that could not be judged, then its passes.
@@ -203,8 +202,8 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of these.filter((one) => one.code === 'cannot_judge')) {
       const title = input.guidelineTitle(each.guideline);
       const by = each.client ? `, ${byAgent('mdMarkedByAgent', 'mdMarkedByAgentFor', each.by, each.client)}` : '';
-      out.push(`- **${t('mdNotJudged')}**: ${each.guideline}${title ? ` ${plain(title)}` : ''} (${input.passName(each.profile, each.pass)}${by})${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`);
-      out.push(`  - ${stoppedText(each, input.packages ?? [], t)}`);
+      out.push(`- **${t('mdNotJudged')}**: ${plain(each.guideline)}${title ? ` ${plain(title)}` : ''} (${plain(input.passName(each.profile, each.pass))}${by})${each.state.state === 'stale' ? ` (${t('mdStale')})` : ''}`);
+      out.push(`  - ${plain(stoppedText(each, input.packages ?? [], t))}`);
       if (each.reason) out.push(`  - ${t('changesReason')}: ${plain(each.reason)}`);
     }
     for (const pass of new Set(these.map((one) => one.pass))) {
@@ -212,11 +211,29 @@ export function reviewMarkdown(input: MarkdownInput): string {
       const own = these.filter((one) => one.pass === pass);
       const covered = review.coverage?.find((one) => one.node === own[0].node.id)?.passes.find((one) => one.pass === pass);
       const total = covered?.guidelines.length ?? own.length;
-      const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.length;
-      out.push(`- ${t('mdAssessed', { assessed, total, pass: input.passName(own[0].profile, pass) })}`);
+      const assessed = covered?.guidelines.filter((one) => one.assessed !== null).length ?? own.filter((one) => one.state.state === 'current').length;
+      const stale = own.some((one) => one.state.state === 'stale') ? ` (${t('mdStale')})` : '';
+      out.push(`- ${t('mdAssessed', { assessed, total, pass: plain(input.passName(own[0].profile, pass)) })}${stale}`);
     }
     return out;
   };
+  const covering = new Map(review.coverage?.map((one) => [one.node, one]));
+  // The elements with more than one packet recorded: one no pass counts from now is said to be so.
+  const recorded = new Set<string>();
+  const several = new Set<string>();
+  for (const { node } of review.snapshots ?? []) (recorded.has(node) ? several : recorded).add(node);
+  for (const snapshot of review.snapshots ?? []) {
+    lines.push(`## ${t('mdPackageAvailability')} · ${plain(snapshot.node)} · SCCG ${plain(snapshot.sccgVersion)}`, '');
+    const profile = covering.get(snapshot.node)?.profile ?? null;
+    if (snapshot.passes.length > 0) lines.push(t('mdJudgedOn', { passes: snapshot.passes.map((pass) => plain(input.passName(profile, pass))).join(t('listSeparator')) }), '');
+    else if (several.has(snapshot.node)) lines.push(t('reviewNoPassNow'), '');
+    if (snapshot.notPerformed) lines.push(`${t('mdNotPerformed')} · ${plain(snapshot.notPerformed)}`, '');
+    for (const item of snapshot.packages) {
+      const omitted = Object.entries(item.omitted).map(([field, count]) => `${plain(field)} × ${count}`);
+      lines.push(`- ${plain(item.id)} · ${plain(item.state)}${omitted.length ? ` (${omitted.join(t('listSeparator'))})` : ''}`);
+    }
+    lines.push('');
+  }
   // A mark of the element as it was gives way to what is assessed of it now.
   const allMarks = review.marks.filter((each) => !markReplaced(each, assessments));
   // By node, in the argument's order; then what names no node shown.
@@ -234,6 +251,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     if (findings.length === 0 && marks.length === 0 && assessed.length === 0 && proposals.length === 0) continue;
     const node = findings[0]?.node ?? marks[0]?.node ?? assessed[0]?.node ?? { id, identifier: null, kind: null };
     lines.push(`## ${named(node, input.nodeText)}`, '');
+    if (covering.get(id)?.differentData) lines.push(`- **${t('reviewDifferentDataLine')}**`);
     for (const each of findings) lines.push(...finding(each));
     lines.push(...assessedLines(assessed, marks));
     for (const each of marks) lines.push(mark(each));
@@ -250,6 +268,9 @@ export function reviewMarkdown(input: MarkdownInput): string {
   const unplacedAssessed = assessments.filter((each) => each.state.state !== 'orphaned' && !placedNodes.has(each.node.id));
   if (unplacedFindings.length + unplacedMarks.length + unplacedAssessed.length + elsewhere.length > 0) {
     lines.push(`## ${t('mdOtherProposals')}`, '');
+    for (const node of new Map([...unplacedMarks, ...unplacedAssessed].map((each) => [each.node.id, each.node])).values()) {
+      if (covering.get(node.id)?.differentData) lines.push(`- **${t('reviewDifferentDataLine')}** — ${named(node, input.nodeText)}`);
+    }
     for (const each of unplacedFindings) lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${named(each.node, input.nodeText)}` : line)));
     for (const id of new Set(unplacedAssessed.map((each) => each.node.id))) {
       const these = unplacedAssessed.filter((each) => each.node.id === id);
@@ -268,7 +289,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of orphaned) {
       lines.push(...finding(each).map((line, index) => (index === 0 ? `${line} — ${plain(each.filedAgainst.identifier)}` : line)));
     }
-    for (const each of orphanedAssessed) lines.push(`- **${t('mdNotJudged')}**: ${each.guideline} — ${plain(each.node.identifier ?? each.node.id)}`);
+    for (const each of orphanedAssessed) lines.push(`- **${t('mdNotJudged')}**: ${plain(each.guideline)} — ${plain(each.node.identifier ?? each.node.id)}`);
     for (const each of orphanedMarks) lines.push(`${mark(each)} — ${plain(each.node.identifier ?? each.node.id)}`);
     lines.push('');
   }
@@ -293,7 +314,7 @@ export function reviewMarkdown(input: MarkdownInput): string {
     for (const each of review.suggestions) {
       lines.push(affected(each, each.suggestion.verdict));
       lines.push(`  - ${t('changesReason')}: ${plain(each.suggestion.reason)}`);
-      lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(each.suggestion.client, t) }))}${t('listSeparator')}${input.time(each.suggestion.at)}`);
+      lines.push(`  - ${plain(t('changesSuggestedBy', { client: clientName(each.suggestion.client, t) }))}${t('listSeparator')}${plain(input.time(each.suggestion.at))}`);
     }
     lines.push('');
   }

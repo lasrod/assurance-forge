@@ -85,6 +85,32 @@ const described = (element: HTMLElement) =>
 const testid = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
 
 describe('a pattern’s parameters (T3)', () => {
+  it('a definition undone before its answer is not put back by Escape (#1812)', async () => {
+    let answer: (outcome: 'applied') => void = () => {};
+    const sent: unknown[] = [];
+    actions.define = (term, text, _language, onMade) => {
+      sent.push([term, text, typeof onMade]);
+      onMade?.(2);
+      return new Promise((resolve) => (answer = resolve));
+    };
+    show([DECLARED]);
+    const field = host.querySelector<HTMLTextAreaElement>('[data-testid="pattern-parameter-0"]')!;
+    const type = (text: string) =>
+      act(async () => {
+        field.focus();
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(field, text);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    await type('Another.');
+    await act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+    expect(sent).toEqual([['term_command', 'Another.', 'function']]);
+    show([DECLARED], 3);
+    await act(async () => answer('applied'));
+    await type('A third.');
+    await act(async () => void field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(field.value).toBe('A command of the shell.');
+  });
+
   it('lists a declared parameter with its definition and where it is used, and offers nothing to repair', () => {
     show([DECLARED]);
     expect(testid('pattern-parameters-count')?.textContent).toBe('1 parameter');
@@ -236,6 +262,6 @@ describe('a pattern’s parameters (T3)', () => {
       field.dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
       field.dispatchEvent(new FocusEvent('blur'));
     });
-    expect(actions.define).toHaveBeenCalledWith('term_command', 'A command the shell offers.', 'en');
+    expect(actions.define).toHaveBeenCalledWith('term_command', 'A command the shell offers.', 'en', expect.any(Function));
   });
 });

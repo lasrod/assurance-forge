@@ -15,7 +15,7 @@
 
 use serde_json::Value;
 
-use crate::Refusal;
+use crate::{Refusal, codes};
 
 /// Each code an agent can meet, and what it means.
 pub const MEANINGS: &[(&str, &str)] = &[
@@ -86,7 +86,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-018",
-        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered: ask the user which to review before reviewing anything.",
+        "The review request named (the first argument) is not the user's active one in Assurance Forge: they asked again since, and the active one is the second argument, or, with none, they withdrew it or opened or closed a case and there is no request. Nothing was answered or recorded: ask the user which to review before reviewing anything; where another agent gave you the request, stop and tell it.",
     ),
     (
         "AF-MCP-019",
@@ -110,7 +110,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-024",
-        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first.",
+        "The user stopped this review in Assurance Forge: they cancelled the review request the first argument names, or asked again, the second argument being the new request. Stop now and file nothing more for it; tell the user what you filed. Review the new request only if the user asks you to, calling review_request first. The nodes of a cancelled request stay closed to you, a challenge asked for in the conversation too, until the user asks for a review or a challenge of them in Assurance Forge: tell them so.",
     ),
     (
         "AF-MCP-025",
@@ -127,14 +127,6 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-028",
         "The finding (the argument) is not one this session filed in the review under way: another client's or session's, an earlier review's, or one the user edited, confirmed or removed since. Only a finding this session filed is amended or withdrawn by it; to say an earlier one still applies, cite_finding it.",
-    ),
-    (
-        "AF-MCP-029",
-        "The finding has a kind of doubt (a challenge), the mark says the node was challenged with nothing found, or the finding cited or said no longer to apply is a challenge, and the user's setting for when an agent may challenge (the first argument) does not take it on this node (the second argument). With whenAsked, an agent challenges only when the user asks: on a node of their active review request of kind challenge, which review_request gives. With never, no agent challenges. Nothing was filed. File a problem that is no challenge without doubt, or tell the user; only they change the setting, in Assurance Forge.",
-    ),
-    (
-        "AF-MCP-030",
-        "The proposal challenges (its command at the place given by the second argument is challenge, a counter goal or counter evidence), and the user's setting for when an agent may challenge (the first argument) does not take a challenge while you build: with whenAsked, doubts are filed as findings when the user asks for a challenge, and with never, not at all. Nothing was proposed. Propose it without the challenge; leave a claim you cannot support undeveloped. Only the user changes the setting, in Assurance Forge.",
     ),
     (
         "AF-MCP-031",
@@ -206,7 +198,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-MCP-048",
-        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), counted for your client across its sessions, a new connection or af-mcp included: this finding was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
+        "You have filed as many findings on this case as the user lets an agent file before they are asked again (the second argument is the number filed), or those of this node would pass that number, counted for your client across its sessions, a new connection or af-mcp included: this finding, or nothing of this node, was not filed. The application is asking the user whether you may file another batch; the ask's id is the first argument. Wait for the answer with review_changes (it lists the ask among those answered) or outcome, or stop and tell the user what you filed so far. Allowed, file again. Refused, try the finding once more: AF-MCP-049 means the user answered Not now, and then file no more findings; if it is taken, the question was refused because the case was closed or opened again, which counts anew. What you filed stays in the review, and marking a pass as having found nothing is still taken.",
     ),
     (
         "AF-MCP-049",
@@ -215,6 +207,30 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-MCP-050",
         "The user has no change file open beside this case, so nothing says what changed. Ask them to open one in Assurance Forge, with Review, Open Change File, and call again. Do not guess what changed.",
+    ),
+    (
+        "AF-MCP-051",
+        "Only the Assurance Forge the user has open answers this tool, and none is reached, or this session holds a review of a file that is not saved yet: opening a file with open_case does not help. Save or finish the review of the file first, if there is one. Then ask the user to open the case in Assurance Forge, or, in a web browser, to give you a pairing code for pair, and call again.",
+    ),
+    (
+        "AF-MCP-052",
+        "This node's whole packet is too large for one answer, which some clients would cut or not show: nothing of it was sent. The first argument is its size in bytes, and the others are its passes. Call review_packet with pass once for each pass you review, and judge that pass from the packet you get: it holds all the node's data and the same reference to file from. With passes_only it says which guidelines each pass has.",
+    ),
+    (
+        "AF-MCP-053",
+        "These nodes hold nothing to judge, such as a goal with no text, so review_packets gives no packet of them and nothing is recorded on them; the argument is the data package missing and its state. Go on with the others, and tell the user which nodes could not be reviewed and why.",
+    ),
+    (
+        "AF-MCP-054",
+        "You gave more findings for this node in one record_reviews than the user lets an agent file at a time; the arguments are how many you gave and how many they let. Nothing of the node was recorded. File them one by one with file_finding, which asks the user where it must, then record the rest of the node with record_reviews and no findings.",
+    ),
+    (
+        "AF-MCP-055",
+        "The answer is larger than af-mcp sends in one, so nothing of it was sent; the arguments are its size and the limit, in bytes. Ask for less where the tool lets you: fewer rows with limit, less depth, one pass of a packet with pass, or one element by its id. For review_changes, take a new since from review with limit 1 and go on from it: it does not tell what was decided before, so read that with review, a few rows at a time. Where nothing makes it smaller, do not call again: tell the user what could not be read, as a very long text in the case is the usual cause.",
+    ),
+    (
+        "AF-MCP-056",
+        "The call was carried out, but its answer is larger than af-mcp sends in one, so it was not sent; the arguments are its size and the limit, in bytes. Do not make the call again: what it changed is changed. Read what is there now with status, review or case_overview, and tell the user that you did not see the whole answer.",
     ),
     // The review (milestone 4).
     (
@@ -257,11 +273,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-069",
-        "cannot_judge names the data package that stopped the assessment, as package, and that package's availability state in the packet, as state; no other code takes either. The guideline follows.",
+        "For cannot_judge give the supporting package and a non-blank reason. Other codes take neither. The guideline follows.",
     ),
     (
         "AF-REVIEW-070",
-        "The package is not a data package the SCCG catalogue publishes, or the state is not an availability state it names: give them as the packet does. The package and the state follow.",
+        "Give a supporting package from this review profile. The refused package follows.",
     ),
     (
         "AF-REVIEW-071",
@@ -281,8 +297,32 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The proposal was accepted and its change is in the case, or is not known to have been undone: it is not opened again. Its id follows.",
     ),
     (
+        "AF-REVIEW-076",
+        "The finding has changed since it was shown to who decided on it: read it as it is now, then decide. Its id follows.",
+    ),
+    (
+        "AF-REVIEW-077",
+        "The proposal (the first argument) cites a file (the second) that had no name from the folder the case was saved to. It is stale, and is not made again: ask the user to reject it, and propose the change again, citing the file as the case names it now.",
+    ),
+    (
+        "AF-REVIEW-078",
+        "The finding was filed on its element as another kind of element, reviewed by another profile, so it is not said to still apply: it is given another guideline, or resolved. Its id follows.",
+    ),
+    (
+        "AF-REVIEW-079",
+        "No agent's word that the finding no longer applies stands: none was given, or its element has changed since. The finding needs work, and only the user resolves it. Its id follows.",
+    ),
+    (
+        "AF-REVIEW-080",
+        "A finding is resolved only with how it was resolved. Its id follows.",
+    ),
+    (
+        "AF-REVIEW-081",
+        "The finding was confirmed as no longer applying, on what it said: it is changed only once the user has opened it again. Its id follows.",
+    ),
+    (
         "AF-REVIEW-010",
-        "Nothing is open to review, or the SCCG catalogue is not there.",
+        "Nothing is open to review, the SCCG catalogue is not there, or the packet could not be made.",
     ),
     ("AF-REVIEW-012", "No proposal has this id."),
     (
@@ -291,7 +331,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-014",
-        "Made again on the case as it is, one of the proposal's commands was refused or created a different number of elements.",
+        "Made again on the case as it is, one of the proposal's commands was refused, created a different number of elements, or names an element that the proposal it was built on makes no more, or that the user undid and whose id another element has now. For the last two, file it again.",
     ),
     (
         "AF-REVIEW-015",
@@ -334,7 +374,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-028",
-        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described) follow; for AF-EDIT-127, the language asked, English and the case's second language follow.",
+        "A command of the proposal was refused, so nothing was filed: its place in the list from 1 is the first argument, and the code of the rule that refused it, if any, the second; for AF-EDIT-068, the ids of the away elements that cite what the removal would delete follow; for AF-EDIT-015 refused for what a line holds, the relationship's id and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited, described or reasoning) follow, and for reasoning the id of the element the relationship names as its reasoning, which the diagram does not show there; for AF-EDIT-127, the language asked, English and the case's second language follow.",
     ),
     (
         "AF-REVIEW-029",
@@ -346,7 +386,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-031",
-        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements or change nothing. The proposal is stale; the user may make it again, or file another proposal on the case as it is now.",
+        "The case changed since the proposal (the first argument) was made, and one of its commands, by its place from 1 (the second argument), would now do what it did not: change or delete the element whose id follows (read it with element), or, with no element, create a different number of elements, change nothing, or set or remove a further description whose text changed in any language or whose identity at that place is uncertain. The proposal is stale. The user may make it again, but for a further description that is refused with this code too: file another proposal on the case as it is now.",
     ),
     (
         "AF-REVIEW-032",
@@ -354,11 +394,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-033",
-        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal. Once that one is removed, the proposal is built on none, and the user may make it again on the case as it is.",
+        "The proposal (the first argument) is built on another (the second argument) that is rejected, removed or stale, so it is stale too. If that one is made again it may be made again with it; else file it again, built on none or on another open proposal. Once that one is removed, the proposal is built on none, and the user may make it again on the case as it is, unless it names what that one made (AF-REVIEW-014) or a further description by its place (AF-REVIEW-031): then file it again.",
     ),
     (
         "AF-REVIEW-034",
-        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again.",
+        "The proposal (the first argument) is built on another (the second argument) that the user edited since it was made, so it is stale: it may be made again on that one as it is now, or filed again; it must be filed again if it names what the user took out of that one (AF-REVIEW-014) or a further description by its place (AF-REVIEW-031).",
     ),
     (
         "AF-REVIEW-041",
@@ -379,7 +419,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // The challenge round (docs/roadmap/challenge-round.md, CR3 to CR7).
     (
         "AF-REVIEW-045",
-        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says. If that is refused with AF-MCP-029, the user's setting lets no agent challenge there: file nothing more on the node, and tell the user.",
+        "The node is one of the challenge request active (the argument): the user asked for a challenge, so a finding filed on it says which kind of doubt it is, rebutting (the claim may be false), undercutting (the reasoning may not follow) or undermining (the evidence may not show what is claimed). Nothing was filed; file it again with doubt set to its kind, as the challenge_node prompt says.",
     ),
     (
         "AF-REVIEW-046",
@@ -423,11 +463,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-REVIEW-056",
-        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply or reopened. File a new finding if a problem remains.",
+        "The finding (the argument) was withdrawn by the reviewer that filed it, as filed by mistake: it is not amended, withdrawn, cited, said no longer to apply, resolved or reopened. File a new finding if a problem remains.",
     ),
     (
         "AF-REVIEW-057",
-        "The finding (the first argument) is answered by a proposal the user accepted (the second argument): the user acted on it, and it is not amended or withdrawn.",
+        "The finding (the first argument) was resolved as the user accepted a proposal that answers it (the second argument): it is theirs now, and it is not amended or withdrawn. One they left open when they accepted can be.",
     ),
     (
         "AF-REVIEW-058",
@@ -546,6 +586,22 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-REPORT-015",
         "The desktop saved the case on the user's accept (Save when I accept a proposal) but not its review: another file is where its report goes beside the case. The user saves the review with File ▸ Save, which asks where.",
     ),
+    (
+        "AF-REPORT-016",
+        "The review's report changed on disk since it was opened or saved in Assurance Forge, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Ask the user how to go on: they may save the review under another name or replace the report with Save Review As….",
+    ),
+    (
+        "AF-REPORT-017",
+        "The review's report could not be read, so whether another program changed it is not known: it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved, the case too. Another program may hold the file open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save Review As….",
+    ),
+    (
+        "AF-REPORT-018",
+        "The file for the review's report is the case, or a case file it links to, so it was not written over and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose another name with Save Review As…. An export the user makes is refused so too.",
+    ),
+    (
+        "AF-REPORT-020",
+        "The review's report beside the case is behind a link to another computer, which Assurance Forge does not follow, so nothing was read or written there and the review is still not saved. The files the answer names were written; save_state says what is still not saved. Ask the user to choose where to save the review with Save Review As….",
+    ),
     // A save an agent asks for (`save`, SG6 of the agent save plan) is
     // refused as the user's is.
     ("AF-SAVE-001", "Nothing is open, so nothing was saved."),
@@ -564,16 +620,16 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ("AF-SAVE-005", "The system refused to write the file."),
     (
         "AF-SAVE-006",
-        "The case changed while it was being saved, so it was not saved: save again.",
+        "The case changed while it was being saved, so it was not saved: save again. An export is refused so too once the case it was made of has changed.",
     ),
     // A save to another folder (modular-files plan SF8), in the desktop.
     (
         "AF-SAVE-008",
-        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference is not there from its folder now, or cannot be read, so the reference cannot be rewritten to name it from the new folder. Nothing was written.",
     ),
     (
         "AF-SAVE-009",
-        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive). Nothing was written.",
+        "The case was not saved to another folder: a file it cites by a relative reference cannot be named by a relative reference from the new folder (another drive, or a reference Assurance Forge does not read as a path). Nothing was written.",
     ),
     (
         "AF-SAVE-010",
@@ -587,6 +643,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-SAVE-012",
         "The case was not saved to another folder: a file it cites is also named by an interface's proxy or an expression, a reference no edit rewrites, so it would name another file from the new folder. Nothing was written.",
     ),
+    (
+        "AF-SAVE-016",
+        "The case was not saved: the file chosen is a link to one in another folder, where the relative references the case cites other files by would name other files. Nothing was written: choose the file itself.",
+    ),
+    (
+        "AF-SAVE-017",
+        "The case was not saved to another folder: a file it cites by a relative reference is reached through a link to another computer, which Assurance Forge does not follow. Nothing was written. The user can replace the link with a copy of the file or folder, or save in the case's own folder.",
+    ),
     // GSN Metamodel files, opened read-only (GSN Metamodel files plan, GF-1).
     (
         "AF-OPEN-005",
@@ -597,12 +661,24 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The file is a GSN Metamodel file, and one of its SupportedBy or InContextOf lines, whose ends all name elements, cannot be turned round to SACM's direction (as when it has two conclusions, where SACM's target is one): drawn as read it would say the premise supports the conclusion, so the file is not opened. In AF-MCP-003 the line's id and the reader's code of why follow this code.",
     ),
     (
+        "AF-OPEN-008",
+        "The file has more than 200,000 lines between its elements and assurance claim points on them (each source of each relationship is a line), more than Assurance Forge opens: drawing them would take minutes. Nothing is open. In AF-MCP-003 how many it has, and the most there may be, follow this code.",
+    ),
+    (
+        "AF-OPEN-009",
+        "The file's ids, or the text its diagram and lists would repeat, would take more than Assurance Forge opens: very long ids at each element or line, or a very long text at each element that cites or shares it. Nothing is open. In AF-MCP-003 how many bytes, and the most there may be, follow this code.",
+    ),
+    (
         "AF-EDIT-126",
         "The case is a GSN Metamodel file, open read-only: nothing is changed in it, and nothing is proposed to change it. File findings and marks instead.",
     ),
     (
         "AF-SAVE-013",
         "The case is a GSN Metamodel file, open read-only: it is never saved over.",
+    ),
+    (
+        "AF-SAVE-015",
+        "The case's file could not be read, so whether another program changed it is not known: it was not written over. Another program may hold it open, or the user may not be allowed to read it: save again later, or ask the user, who may replace it or choose another name with Save As….",
     ),
     // GSN well-formedness (milestone 1).
     (
@@ -669,7 +745,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-016",
-        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator. The argument module is the module's identifier. No repair is offered: the module's author either makes the element public (setPublic) or the citing argument cites something the module publishes.",
+        "The away element cites an element its module does not publish: the module has an interface, and with interfaces only what an interface publishes is cited (GSN v3 2:9.6.7), but no interface of it cites the element, so the diagram draws it without the public decorator; or a module inside it publishes the element and it does not promote it, so it is seen inside that module and not outside. The argument module is the identifier of the module that does not publish it; for a module of a linked file, file is that file's name as the case cites it. No repair is offered: the module's author either makes the element public (setPublic, with module for a module around the element's own; in its own file, for a module of a linked file) or the citing argument cites something the module publishes.",
     ),
     // Module and contract references (modular plan M8, MX17).
     (
@@ -723,7 +799,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A line part of its own confidence argument (#954).
     (
         "AF-GSN-035",
-        "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, or through the confidence argument of a line there in turn (a chain of ACPs). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
+        "The line from the second element to the third is part of its own confidence argument: the first element, the Claim of an assurance claim point (ACP) on that line, holds the line's upper end in its argument, below it by SupportedBy, InContextOf or neutral lines, through the confidence argument of a line there in turn (a chain of ACPs), or through another module (an away element, or a module or contract reference). The confidence would then rest on what it is about. GSN v3 1:5 does not say whether confidence may be circular; the editor refuses to make it (AF-EDIT-034, AF-EDIT-122), and a file from another tool may hold it. A warning; no repair is offered: the author removes the ACP (removeAcp) or a line that closes the circle.",
     ),
     // An away element joined to nothing (#1324).
     (
@@ -738,11 +814,11 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A pattern file's own checks (pattern templates plan, TP8; T3).
     (
         "AF-GSN-027",
-        "The token named (a word in curly brackets, such as {command}) is used in the names, statements or labels of the elements listed, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter.",
+        "The token named (a word in curly brackets, such as {command}) is used in the elements listed, in the name, statement or label of a node or in the description of a line, which is listed by its relationship, but no parameter of the pattern declares it. Repaired by declaring it: propose with declareParameter.",
     ),
     (
         "AF-GSN-028",
-        "The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern uses that token. Repaired by removing it: propose with removeTerm.",
+        "The element is a parameter of the pattern, an abstract term written as the token named, but no name, statement or label of the pattern, and no line's description, uses that token. Repaired by removing it: propose with removeTerm.",
     ),
     (
         "AF-GSN-029",
@@ -762,7 +838,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-GSN-033",
-        "The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3). Replace each with its value: setText. No repair is offered.",
+        "The element is an instance of a pattern element (its abstractForm names an element of a pattern package of the case), and its texts still hold the tokens named, which that pattern declares as parameters: a parameter left unfilled (GSN v3 1:3.1.3); or it is a line to or from such an instance, by its relationship, whose description does. Replace each with its value: setText. No repair is offered.",
     ),
     // SCCG's pre-checks (PK4): candidates only, for a reviewer to judge.
     (
@@ -788,6 +864,14 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "check-evidence-restated",
         "The evidence's text restates its work product's content instead of naming and locating it: it holds at least two of three signals, two or more distinct requirement-style identifiers (ABC-12), a file path, and four or more numbers. A candidate finding under EV.10, for a reviewer to judge.",
+    ),
+    (
+        "check-claim-requirement-phrasing",
+        "The claim's text holds a word of obligation in English: shall, must, is required to or needs to. A quotation inside the text is not read, unless the text is nothing else or its marks do not pair. A candidate finding under CL.1, for a reviewer to judge: a claim may state a fact with one of them, and a claim without them may still be no proposition.",
+    ),
+    (
+        "check-challenge-requirement-phrasing",
+        "The counter goal's text holds a word of obligation in English: shall, must, is required to or needs to. A quotation inside the text is not read, unless the text is nothing else or its marks do not pair. A candidate finding under CL.1, for a reviewer to judge: a challenge may state a fact with one of them, and one without them may still be no proposition.",
     ),
     // The evidence register.
     (
@@ -903,7 +987,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-015",
-        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited or described); element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
+        "Something in the file depends on the element or its line, such as an assurance claim point on the line or content the diagram does not show, so it is not changed. A removal, a move, a connection, an add under a strategy and a repair are also refused when a line they would take a premise out of, or add one to, is declared other than asserted (assumed, axiomatic, needsSupport, asCited), abstract or cited, or a move would carry a line's description to another conclusion: that is not carried to other premises unseen. A removal is refused too when a relationship it would delete is one the diagram does not draw, or names a reasoning the diagram does not show there, or also has a source, or its strategy, in another file: that would go unseen. A repair is refused too when no context line already there can keep the name of the support line it takes away: each has another name, or joins other elements as well. In a proposal, AF-REVIEW-028 then names the relationship and what it holds (assumed, axiomatic, needsSupport, asCited, abstract, cited, described or reasoning), and for reasoning the element it names; no command clears a reasoning, so tell the user which element and line it is. element gives a line's declaration. A declaration of assumed, axiomatic or needsSupport is cleared first with clearDeclaration on that relationship, if the user agrees the line no longer says it.",
     ),
     (
         "AF-EDIT-121",
@@ -923,12 +1007,12 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-018",
-        "An element cannot go under itself or under what is below it; for an away element, the element it would cite is above the place, directly or through an away element citing it, so the argument would go in a circle.",
+        "The argument would go in a circle: an element cannot go under itself or what is below it, nor in support under what supports it through another module, by an away element (supported by what it cites) or a module or contract reference (by the goals it stands for). For a new away element or module reference, what it cites or stands for is above the place, or rests on it through another module. Where only support closes the circle, the same element is taken as context.",
     ),
     ("AF-EDIT-019", "The element is there already."),
     (
         "AF-EDIT-122",
-        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. Remove the ACP first, if the line's confidence argument is to change.",
+        "The place is in the confidence argument of a line the element's own argument holds, through an assurance claim point (ACP) on that line, or a chain of them: under it, that line would be part of its own confidence argument, which would be circular. The same for an away element or a module reference added there, by what it cites or stands for. Remove the ACP first, if the line's confidence argument is to change.",
     ),
     (
         "AF-EDIT-123",
@@ -946,7 +1030,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // (LG7 of the languages plan, #837).
     (
         "AF-EDIT-127",
-        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's edit_languages; the language other than English its own texts hold, not those inside a pattern's copy, else the one the user chose in Assurance Forge for this session, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
+        "The text is to be written in a language that is neither of the two the case's texts are written in: English, and the case's second language (case_overview's edit_languages; the language other than English its own texts hold, not those inside a pattern's copy nor the names of packages, else the one the user chose in Assurance Forge for this session, else the one the case is read in when that is not English). In a proposal, AF-REVIEW-028 then gives the language asked (empty when it is not shaped as a language tag), English as the case holds it, and the second language when it has one. A name may also be written in the language it has, or with an empty language when it has none. Write the text in one of those: a statement in a language it does not hold is added beside the others, never in place of one.",
     ),
     // The case's texts with no language tagged (W92, #1195).
     (
@@ -960,7 +1044,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     // A connection that does not say its line (W47, W96; #1324).
     (
         "AF-EDIT-049",
-        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both.",
+        "The element is joined to nothing and takes either line, support or context (an away goal, or a module reference), the parent allows both, and the command does not say which: give asContext, true for context and false for support. Where the parent allows only one, that one is drawn without it. A goal of another module connected with connectChild, cited by a new away goal, needs it too where the parent allows both. A move does not take asContext: give such an element its first parent with connectNode.",
     ),
     (
         "AF-EDIT-020",
@@ -1141,7 +1225,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-073",
-        "The element's module has an interface, and no interface of it publishes the element, so no away element cites it (GSN v3 2:9.6.7): make it public first (setPublic), in its own module.",
+        "The element's module, or a module around it that the citing argument is not in, has an interface that does not publish the element, so no away element cites it (GSN v3 2:9.6.7): make it public there first (setPublic, with module for a module around its own).",
     ),
     // A module reference added, and what is refused near one (W68, W69;
     // modular plan M8), as propose's refusal names it.
@@ -1195,7 +1279,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-EDIT-085",
-        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface. Make it public in its module (setPublic), if that module takes part.",
+        "An away element of a contract module cites only what the interface of one of the modules it relates publishes (GSN v3 1:4.7.3): the element is in no participant's interface, or not in that of the `module` named. Make it public in its module (setPublic), if that module takes part; or leave `module` out, or name another that publishes it.",
     ),
     // A module holding modules (MX21 a): a package holds either an
     // argument or modules, as propose's refusal names it.
@@ -1259,12 +1343,20 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "The pattern holds what a use does not build: something other than Goals, Strategies, Solutions, Contexts, Assumptions, Justifications and choices joined by support and context lines under one top Goal, with the assurance claim points on those lines, such as an away element, a challenge, a second root, a ball the view does not draw, an expression or other reference in a node's texts, or a line into a ball's or an alternative's branch from outside it; or an assurance claim point whose confidence claim a line outside such a branch names too, or whose confidence argument has a package of its own that holds anything else (a module description among it); or a choice that is not between Goals below a Goal, has a Strategy above or below it, or whose label asks more alternatives than it has; or content Assurance Forge keeps without reading it that holds an id, or names an element the use gives another id (one the case has, or keeps for its review).",
     ),
     (
+        "AF-EDIT-145",
+        "A line of the pattern holds a text a use cannot build: a note, a tag or a description that names an element by reference, which would name the pattern's element from the case; or a description with a token that a solid ball's list below the line gives a value per instance, where the line, made once for all of them, keeps the token and no warning would say so. The token is kept with the warning AF-GSN-033, and not refused, where the pattern declares it and an end of the line that is always built, a choice aside, is uninstantiated in the pattern. In the pattern's file, write the reference as text, or take the token out of the line's description (setText on the line's relationship).",
+    ),
+    (
+        "AF-EDIT-146",
+        "The pattern has more than 200,000 lines between its elements or repeats more text than Assurance Forge opens, or would leave the case so. Nothing is changed.",
+    ),
+    (
         "AF-EDIT-101",
         "The answers given to usePattern are not those the pattern asks: each parameter asked once needs one non-empty value, each ball one answer by the id of the element it is on, and each solid ball's instance one non-empty value for each parameter that varies per instance; nothing the pattern does not ask. A ball inside a solid ball's branch is answered once per instance of it, `within` giving the index of that instance's row in the answer of each solid ball around it, outermost first (left out for a ball no solid ball holds), and only where each hollow ball around it is included. Each choice is answered in `choices`, by its element, with `chosen` the elements of the alternatives kept and `within` as for a ball; one inside an alternative's branch only where that alternative is chosen.",
     ),
     (
         "AF-EDIT-115",
-        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none.",
+        "A choice in usePattern's `choices` keeps a number of alternatives its label does not allow: exactly m for a label \"m of n\" (the pattern tool's `bound`), one at least for any other label or none. An alternative chosen but not built, its own ball answered as left out or with no instance, does not count.",
     ),
     (
         "AF-EDIT-102",
@@ -1393,6 +1485,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
         "AF-EVID-023",
         "The file records what this report covers together with other reports, or refers to that record, so it is not changed for this report alone.",
     ),
+    (
+        "AF-EVID-024",
+        "The case says another report covers this artifact, so its version is not given, changed or cleared: that would change what the other report examined. For evidence of a new version, cite a new artifact. When the Solution cites no other Artifact: stopCiting for this one, then setEvidenceArtifact with no artifact, which makes one; give its name, date, owner and status again. When it cites others, that would change one of them: stopCiting for each, setEvidenceArtifact for the new one, then citeEvidence for each of the others.",
+    ),
     // The glossary.
     (
         "AF-GLOS-001",
@@ -1475,7 +1571,7 @@ pub const MEANINGS: &[(&str, &str)] = &[
     ),
     (
         "AF-VIEW-019",
-        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns or leaves the module it publishes.",
+        "The element is a citation that is no away element, so it is drawn neutral: it cites nothing, an element the diagram does not draw, an element of a kind no away element repeats (a reference citing a goal, an assumption or a justification, or a claim citing a solution or a context; counter goals and counter evidence), an ordinary away element of another module, or a chain of interface citations that returns, leaves the module it publishes or goes through more than 100 interfaces.",
     ),
     // A file the case cites by href, read beside it (modular-files plan SF2).
     (
@@ -1509,6 +1605,10 @@ pub const MEANINGS: &[(&str, &str)] = &[
     (
         "AF-LINKED-008",
         "The file the case cites is the case's own file, which is never read beside it as another file.",
+    ),
+    (
+        "AF-LINKED-009",
+        "With the other files the case cites, this one has more bytes, lines, ids or repeated text than Assurance Forge opens. It is not read; the case is open without it.",
     ),
     (
         "AF-VIEW-020",
@@ -1683,11 +1783,34 @@ pub fn meaning(code: &str) -> Option<&'static str> {
         .map(|(_, meaning)| *meaning)
 }
 
+/// The fields of a packet reference, each named as `packet.` and it when an
+/// agent leaves it out (#1849).
+pub const PACKET_REF_FIELDS: [&str; 5] = ["digest", "node", "sccg_version", "state", "history"];
+
+/// What `packet` takes, said when what was given is not it.
+const PACKET_REFERENCE: &str = " Where the tool takes packet, it is the text of packet_ref in the answer of review_packet, copied whole and unchanged: do not write it anew or leave a field out. If that is what you gave, or you no longer have it, ask review_packet again and give the new one.";
+
 /// What a refusal means: its code's meaning, then the meaning of each of
 /// its arguments that is itself a code, such as the core's reason after
-/// AF-MCP-003's path.
+/// AF-MCP-003's path. After a packet reference that is not as it was given,
+/// what it is (#1849): an agent that wrote it anew, a field left out, sent
+/// the same again and lost what it had found.
 pub fn refusal_meaning(refusal: &Refusal) -> Option<String> {
     let mut said = meaning(&refusal.code)?.to_owned();
+    if refusal.code == codes::ARGUMENT
+        && let Some(argument) = refusal.arguments.first()
+    {
+        // The fields alone: another name is one the agent made up.
+        let field = argument
+            .strip_prefix("packet.")
+            .filter(|field| PACKET_REF_FIELDS.contains(field));
+        if let Some(field) = field {
+            said.push_str(&format!(" The reference has no {field}."));
+        }
+        if field.is_some() || argument == "packet" {
+            said.push_str(PACKET_REFERENCE);
+        }
+    }
     for argument in &refusal.arguments {
         if let Some(inner) = meaning(argument) {
             said.push_str(&format!(" {argument}: {inner}"));

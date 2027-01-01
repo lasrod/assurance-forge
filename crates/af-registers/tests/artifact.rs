@@ -69,6 +69,7 @@ fn named(
     let place = ArtifactPlace {
         artifact,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     set_artifact(document, &drawn, evidence, place, field, text, language)
 }
@@ -962,4 +963,175 @@ fn w112_an_owner_that_is_a_term_is_read_and_not_changed_as_text() {
         refusal(set(&mut document, "Sn1", None, ArtifactField::Owner, "")),
         Refusal::IsExpression
     );
+}
+
+/// W106, WC3 (#1772): `ART_report`, which evidence cites, is also what
+/// `ART_audit` is said to have covered, as another tool's file may have it.
+/// Its version is then what the other report examined, and is not changed
+/// under it: AF-EVID-024. All else of it still is.
+#[test]
+fn w106_the_version_another_report_covered_is_not_changed() {
+    let mut document = sample();
+    let link = edit::apply(
+        &mut document,
+        sacm::edit::CreateArtifactAssetRelationship::new(
+            "arp_evidence",
+            sacm::model::LangString::new("Covers"),
+            ["ART_audit"],
+            ["ART_report"],
+        ),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"))
+    .created_ids()[0]
+        .clone();
+    made(set(
+        &mut document,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Version,
+        "3",
+    ));
+    // Untagged, it says nothing of what is covered (WC3).
+    let mut other = document.clone();
+    made(set(
+        &mut other,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Version,
+        "9.9",
+    ));
+    edit::apply(
+        &mut document,
+        sacm::edit::SetTaggedValue::new(link, af_registers::covers::DEPENDS_ON_KEY, "true"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    let before = document.clone();
+    for text in ["9.9", ""] {
+        assert_eq!(
+            refusal(set(
+                &mut document,
+                "Sn1",
+                Some("ART_report"),
+                ArtifactField::Version,
+                text,
+            ))
+            .code(),
+            "AF-EVID-024"
+        );
+        assert!(document == before, "a refusal changed the document");
+    }
+    // The version it has already changes nothing.
+    assert!(matches!(
+        set(
+            &mut document,
+            "Sn1",
+            Some("ART_report"),
+            ArtifactField::Version,
+            "3",
+        ),
+        Ok(None)
+    ));
+    made(set(
+        &mut document,
+        "Sn1",
+        Some("ART_report"),
+        ArtifactField::Date,
+        "2026-12-26",
+    ));
+}
+
+/// The sample, where `ART_audit` is said to cover the target written `target`.
+fn covering(target: &str) -> Document {
+    let path = format!(
+        "{}/../../testdata/sacm/evidence.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let end = "</artifactPackage>";
+    assert_eq!(text.matches(end).count(), 1, "setup: one package");
+    let link = format!(
+        r#"<artifactElement xmi:type="sacm:ArtifactAssetRelationship" xmi:id="AR1"><name content="Covers"/><taggedValue xmi:id="TV1"><key><value content="{}"/></key><content><value content="true"/></content></taggedValue><source xmi:idref="ART_audit"/>{target}</artifactElement>"#,
+        af_registers::covers::DEPENDS_ON_KEY
+    );
+    read(text.replace(end, &format!("{link}{end}")).as_bytes())
+}
+
+fn version(document: &mut Document, text: &str) -> Result<Option<Dated>, LocationError> {
+    set(document, "Sn1", None, ArtifactField::Version, text)
+}
+
+/// A target held as an `href` is in no index of libSACM: one into this file
+/// is a report's all the same, and one of a form not read may be (#1772).
+#[test]
+fn w106_a_covered_artifact_named_by_an_href_keeps_its_version() {
+    let href = |value: &str| format!(r#"<target href="{value}"/>"#);
+    for (target, refused) in [
+        (r#"<target xmi:idref="ART_report"/>"#.to_owned(), true),
+        (href("#xpointer(id('ART_report'))"), true),
+        (href("#xpointer(id(&quot;ART_report&quot;))"), true),
+        (href("#xpointer(//*[@xmi:id='ART_report'])"), true),
+        (href("#xpointer(id('ART_rig'))"), false),
+        (href("parts.sacm.xmi#ART_report"), false),
+    ] {
+        let mut document = covering(&target);
+        let before = document.clone();
+        // It has no version: a first one is refused too, as it would say
+        // which one the audit examined (W106).
+        let set = version(&mut document, "3");
+        if refused {
+            assert_eq!(refusal(set), Refusal::VersionCovered, "{target}");
+            assert!(document == before, "a refusal changed the document");
+        } else {
+            made(set);
+        }
+    }
+}
+
+/// What AF-EVID-024 tells the user and the agent to do gives the evidence a
+/// new artifact, and changes no artifact it cites (#1772).
+#[test]
+fn w106_the_way_to_a_new_version_changes_no_artifact_cited() {
+    for others in [vec![], vec!["ART_rig"]] {
+        let mut document = covering(r#"<target xmi:idref="ART_report"/>"#);
+        let held = |document: &Document| {
+            ["ART_report", "ART_rig"].map(|id| {
+                let artifact = document.get(id).unwrap_or_else(|| panic!("{id} went"));
+                (
+                    artifact.version().map(str::to_owned),
+                    artifact.name().cloned(),
+                )
+            })
+        };
+        let drawn = view(&document, "en");
+        for other in &others {
+            af_registers::edit::cite(&mut document, &drawn, "Sn1", other)
+                .unwrap_or_else(|error| panic!("setup: {error}"));
+        }
+        let before = held(&document);
+        assert_eq!(
+            refusal(set(
+                &mut document,
+                "Sn1",
+                Some("ART_report"),
+                ArtifactField::Version,
+                "4",
+            )),
+            Refusal::VersionCovered
+        );
+        // With another cited, each is no longer cited first: the version
+        // would else be that one's.
+        for each in ["ART_report"].iter().chain(&others) {
+            af_registers::edit::stop_citing(&mut document, &drawn, "Sn1", each)
+                .unwrap_or_else(|error| panic!("{each}: {error}"));
+        }
+        let new = made(version(&mut document, "4")).artifact;
+        for other in &others {
+            af_registers::edit::cite(&mut document, &drawn, "Sn1", other)
+                .unwrap_or_else(|error| panic!("{other}: {error}"));
+        }
+        assert_eq!(held(&document), before);
+        assert!(cites(&document, "Sn1").contains(&new));
+        assert!(!cites(&document, "Sn1").contains(&"ART_report".to_owned()));
+        strict(&document);
+    }
 }

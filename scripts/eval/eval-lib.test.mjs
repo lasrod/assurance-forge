@@ -11,13 +11,17 @@ import {
   keyedNodes,
   keyedPlan,
   keysChanged,
+  recordMismatch,
   reuseProblems,
+  reusedFault,
   reusedUnits,
   argumentPins,
   expectedSccg,
   failedPasses,
   folderName,
   mergedPasses,
+  MANY_PACKETS,
+  onlyDigest,
   isFullModelId,
   parseAgentDefinition,
   parseArguments,
@@ -34,6 +38,7 @@ import {
   sccgMatches,
   planFailures,
   planNodes,
+  passesLeftOpen,
   resumeAction,
   earlierAttempts,
   slips,
@@ -296,6 +301,22 @@ test('an incomplete pass is run again when the run goes on, never kept as nothin
   assert.equal(passOutcome({ exitCode: 0, timedOut: false, spawnError: null, final: { subtype: 'success', is_error: false }, saved: true, covered: false }), 'incomplete');
 });
 
+test('a pass one finding closed before every guideline had to be assessed is checked again, with no new session (#1872)', () => {
+  const guidelines = ['CL.5', 'CL.6'];
+  const old = { pass: 'wording', outcome: 'completed', shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } };
+  assert.equal(resumeAction(old, guidelines), 'recheck');
+  assert.equal(unitDone([{ id: 'wording', guidelines }], { passes: [old] }), false);
+  // The run and the report count it, so neither passes over it.
+  const planned = [{ id: 'wording', guidelines }, { id: 'scope', guidelines }];
+  assert.equal(passesLeftOpen(planned, { passes: [old] }), 1);
+  assert.equal(passesLeftOpen(planned, { passes: [old, { ...old, pass: 'scope', coverage: { ...old.coverage, assessed: 2 } }] }), 1);
+  for (const whole of [
+    { ...old, coverage: { ...old.coverage, assessed: 2 } },
+    { ...old, coverage: { ...old.coverage, marked: true, assessed: 0 } },
+    { ...old, shape: 'pass-marks' },
+  ]) assert.equal(resumeAction(whole, guidelines), 'keep');
+});
+
 test('the attempts set aside are kept on the pass that replaces them, oldest first', () => {
   assert.deepEqual(earlierAttempts(null), []);
   const first = { outcome: 'incomplete', seconds: 9, turns: 4, costUsd: 0.04, findings: [] };
@@ -522,6 +543,14 @@ test('a node is planned with the passes its packet gives, and only a node with n
   // Named in --cases, a node with no packet stops the plan.
   await assert.rejects(planNodes({ path: 'c', wanted: ['S1'], rows, packet: packetOf({ s1: refusal('AF-REVIEW-021') }) }), /c S1: review_packet refused/);
   await assert.rejects(planNodes({ path: 'c', wanted: ['X9'], rows, packet: packetOf({}) }), /c has no node X9/);
+});
+
+test('an unavailable selection schedules no reviewer and keeps the reason', async () => {
+  const reason = 'SELECTED_CLAIM (withheld)';
+  const plan = (passes) => planNodes({ path: 'c', wanted: ['G1'], rows,
+    packet: packetOf({ g1: { packet: { status: 'not_performed', reason, passes } } }) });
+  assert.deepEqual(await plan([]), { nodes: [], skipped: [{ identifier: 'G1', why: 'not_performed', reason }] });
+  await assert.rejects(plan([{ id: null, guideline_ids: ['CL.1'] }]), /invalid not_performed/);
 });
 
 // A packet with no passes (#1415, fifth review): refused, never planned as
@@ -869,4 +898,51 @@ test('stage 2 runs a picked defect on every planned node that can credit it, nev
   assert.deepEqual(stageTwoNodes({ picks: ['c#D1'], key, plan, above }), ['I-G2', 'I-Sn1'], 'G2 above it, G1 clean');
   assert.deepEqual(stageTwoNodes({ picks: ['c#D2', 'c@I-K1', 'c#D1'], key, plan, above }), ['I-G3', 'I-Sn2', 'I-K1', 'I-G2', 'I-Sn1']);
   assert.throws(() => stageTwoNodes({ picks: ['c#D7'], key, plan, above }), /no defect of/);
+});
+
+test('a pass is of one packet: its digest, none recorded, or several', () => {
+  const of = (digest, node = 'G1') => ({ node, digest });
+  assert.equal(onlyDigest([of('a'), of('b', 'G2'), of('a')], 'G1'), 'a');
+  assert.equal(onlyDigest(undefined, 'G1'), null);
+  assert.equal(onlyDigest([of('a'), of('b')], 'G1'), MANY_PACKETS);
+});
+
+test('completed contract 5 passes all need the same packet digest, including saved runs', () => {
+  const pass = Object.fromEntries(PASS_FIELDS.map((name) => [name, null]));
+  Object.assign(pass, { pass: 'wording', outcome: 'completed', findings: [], refusals: [], marks: [], modelsUsed: [], toolsCalled: {}, timedOut: false });
+  const digest = 'a'.repeat(64);
+  const record = { case: 'c', casePath: 'c', node: 'G1', side: 'candidate', run: 1, dryRun: false, sccgVersion: '0.15.0' };
+  const first = { ...pass, pass: 'structure', packetDigest: digest };
+  for (const packetDigest of [undefined, null, '', ' ', 'b'.repeat(64), MANY_PACKETS]) {
+    assert.ok(!validRecord({ ...record, passes: [first, { ...pass, packetDigest }] }));
+  }
+  assert.ok(!validRecord({ ...record, sccgVersion: '0.14.0', passes: [pass] }));
+  assert.ok(!validRecord({ ...record, sccgVersion: '0.12.2', passes: [pass] }, '0.15.0'));
+  assert.ok(!validRecord({ ...record, passes: [{ ...pass, packetDigest: 'invalid' }] }));
+  assert.ok(validRecord({ ...record, sccgVersion: '0.12.2', passes: [pass] }));
+  assert.ok(validRecord({ ...record, passes: [first, { ...pass, packetDigest: digest }] }));
+  assert.ok(validRecord({ ...record, passes: [first, { ...pass, outcome: 'incomplete' }] }));
+});
+
+test('clean-report takes the same arguments as report', () => {
+  const args = ['out', '--baseline', A, '--candidate', B, '--dry-run', '--keyed-only'];
+  assert.deepEqual(parseArguments(['clean-report', ...args]), { ...parseArguments(['report', ...args]), stage: 'clean-report' });
+});
+
+test('a record taken from an earlier run is that run\'s, the first time and after (#1902)', () => {
+  assert.equal(reusedFault({ taken: 'a', pinned: undefined, source: 'a' }), null);
+  assert.match(reusedFault({ taken: 'a', pinned: undefined, source: 'b' }), /not the one of the run/);
+  assert.match(reusedFault({ taken: 'a', pinned: undefined, source: null }), /not the one of the run/);
+  // Once pinned, the source is not needed.
+  assert.equal(reusedFault({ taken: 'a', pinned: 'a', source: null }), null);
+  assert.match(reusedFault({ taken: 'a', pinned: 'b', source: 'a' }), /changed since/);
+});
+
+test('the guidelines assessed are a whole number within the pass (#1902)', () => {
+  const build = { sha: 's', sccgVersion: '0.12.0' };
+  const planned = { sacmId: 'g', passes: [{ id: 'wording', guidelines: ['CL.1', 'CL.2'] }] };
+  const why = (coverage) => recordMismatch({ ...build, dryRun: false, sacmId: 'g', passes: [{ pass: 'wording', coverage }] }, build, false, planned);
+  for (const assessed of [null, 0, 1, 2]) assert.equal(why({ assessed }), null, String(assessed));
+  assert.equal(why(null), null);
+  for (const assessed of [-1, 3, 1.5, '2', NaN, true]) assert.match(why({ assessed }), /guideline\(s\) were assessed/, String(assessed));
 });

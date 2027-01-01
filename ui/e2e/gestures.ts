@@ -544,7 +544,7 @@ export class Gestures {
       await expect(this.dialog()).toBeHidden();
     },
 
-    addAway: async ({ parent, kind, cites, asContext }) => {
+    addAway: async ({ parent, kind, cites, asContext, module }) => {
       const id = String(parent);
       const label = String(kind);
       if ((await this.row(id).count()) > 0) {
@@ -556,9 +556,13 @@ export class Gestures {
         await (await subItem(await this.nodeMenu(id), 'Add', `Away ${label}…`)).click();
       }
       const dialog = this.dialog();
-      const row = dialog.getByTestId('away-elements').locator(`tr[data-id="${String(cites)}"]`);
+      const table = dialog.getByTestId('away-elements');
+      // Where two participants publish it, the later one's row has its module's id too.
+      const row = table.locator(`tr[data-id="${String(cites)}"]${module ? `, tr[data-id="${String(cites)} ${String(module)}"]` : ''}`);
       await dialog.getByTestId('away-filter').waitFor();
-      if ((await row.count()) === 0) await this.option(dialog.getByTestId('away-module'), /^All modules/);
+      // A contract's participant, whose interface is cited (W72): its rows alone.
+      if (module) await this.option(dialog.getByTestId('away-module'), await this.packageName(String(module)));
+      else if ((await row.count()) === 0) await this.option(dialog.getByTestId('away-module'), /^All modules/);
       await row.click();
       await this.joined(dialog.getByTestId('away-join'), asContext);
       await dialog.getByTestId('away-confirm').click();
@@ -750,7 +754,9 @@ export class Gestures {
     },
     addTermContext: async ({ node, term }) => {
       await this.select(String(node));
-      await this.page.locator(`[data-term="${String(term)}"]`).getByTestId('term-add-context').click();
+      // A context need not be mentioned in the statement in either language (#1328).
+      await this.selectListed('t', String(term));
+      await this.page.getByTestId('glossary-add-context').click();
     },
     setCovers: async ({ artifact, key, name, version, language }) => {
       const evidence = this.citing.get(String(artifact));

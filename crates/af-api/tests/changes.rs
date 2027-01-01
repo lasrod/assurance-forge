@@ -1,11 +1,12 @@
 //! A change file held beside the open case (#1489, WC5 to WC7): refused
 //! with its reason, followed by edits, and gone with the case.
 
-use af_api::Core;
+use af_agent::{Answer, Request};
 use af_api::contract::{
-    ChangeDecision, ChangeState, ChangeVerdict, ChangesOpened, EditResult, FoundRecovery,
-    OpenResult, RecoveryCopy, ReviewResult,
+    ArtifactField, ChangeDecision, ChangeState, ChangeVerdict, ChangesOpened, EditResult,
+    ElementKind, FoundRecovery, OpenResult, ProposalState, RecoveryCopy, ReviewResult, TextField,
 };
+use af_api::{AgentContext, Core};
 use af_layout::Style;
 
 fn repository(path: &str) -> Vec<u8> {
@@ -215,4 +216,143 @@ fn wc8_a_decision_is_kept_in_the_review_and_another_version_asks_again() {
     let taken = core.undecide_change("ART_FIT", &shown);
     assert!(matches!(taken, ReviewResult::Done { .. }), "{taken:?}");
     assert_eq!(decision(&core, "ART_FIT"), None);
+}
+
+fn agent() -> AgentContext<'static> {
+    AgentContext {
+        answerer: "app-1",
+        case: "brake.sacm.xmi",
+        client: Some("Claude Code"),
+        session: "s1",
+        at: 4.0,
+        mode: af_agent::modes::APPLICATION,
+    }
+}
+
+fn case_state(core: &mut Core) -> String {
+    match core.answer(Request::CaseOverview, agent()) {
+        Ok(Answer::Overview(overview)) => overview.of.state,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An agent's proposal that gives `evidence` a report, outdated since: the
+/// ids of what it makes.
+fn outdated_with_a_report(core: &mut Core, evidence: &str) -> Vec<String> {
+    let state = case_state(core);
+    let commands = serde_json::json!([
+        { "command": "setText", "element": "G1", "field": "Statement", "text": "The agent's.",
+            "language": "en" },
+        { "command": "setEvidenceArtifact", "evidence": evidence, "artifact": null,
+            "newPackageName": "E", "field": "Version", "text": "A" },
+    ]);
+    let asked = af_agent::ProposeRequest {
+        commands: commands
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|command| command.as_object().cloned())
+            .map(af_agent::ProposedCommand)
+            .collect(),
+        answers: Vec::new(),
+        state,
+        preview: Some(false),
+        reviewer: None,
+        after: None,
+        new_pattern: None,
+        why: None,
+    };
+    let made = match core.answer(Request::Propose(asked), agent()) {
+        Ok(Answer::Proposed(proposed)) => proposed.created[1].clone(),
+        other => panic!("{other:?}"),
+    };
+    let edited = core.set_text("G1", TextField::Statement, "The user's.");
+    assert!(matches!(edited, EditResult::Applied { .. }), "{edited:?}");
+    let proposal = core.review().expect("review").proposals.remove(0);
+    assert_eq!(proposal.state, ProposalState::Stale, "setup");
+    made
+}
+
+/// #1753: a report decided on, or that an agent suggested a decision for,
+/// and taken away again: a report made after it is another, with an id of
+/// its own, and what was said stays said of the first. Also where a proposal
+/// outdated meanwhile makes a report of that id.
+#[test]
+fn issue_1753_a_new_report_does_not_show_the_decision_on_one_taken_away() {
+    for (suggested, outdated) in [(false, false), (true, false), (false, true), (true, true)] {
+        let which = format!("suggested {suggested}, outdated {outdated}");
+        let file = repository("changes/braking-baseline-4.3.changes.json");
+        let mut core = Core::without_fonts(Style::default(), "en");
+        open(&mut core);
+        core.open_changes(&file);
+        // A Solution with a report of its own, that covers what is changed.
+        let EditResult::Applied {
+            element: Some(evidence),
+            ..
+        } = core.add(Some("G1"), ElementKind::Solution, core.revision())
+        else {
+            panic!("setup: a Solution");
+        };
+        let its_own = if outdated {
+            outdated_with_a_report(&mut core, &evidence)
+        } else {
+            Vec::new()
+        };
+        let artifact = |core: &Core| -> Option<String> {
+            core.evidence()
+                .and_then(|evidences| evidences.rows.into_iter().find(|row| row.id == evidence))
+                .and_then(|row| row.artifacts.into_iter().next())
+                .map(|each| each.artifact)
+        };
+        let report = |core: &mut Core| -> String {
+            let field = ArtifactField::Version;
+            let made = core.set_evidence_artifact(&evidence, None, "E", field, "A", None);
+            assert!(matches!(made, EditResult::Applied { .. }), "{made:?}");
+            let artifact = artifact(core).unwrap_or_else(|| panic!("no report"));
+            let covers = core.set_covers(&artifact, "brake-control-unit", None, None, Some("4.2"));
+            assert!(matches!(covers, EditResult::Applied { .. }), "{covers:?}");
+            artifact
+        };
+        let first = report(&mut core);
+        assert_eq!(its_own.contains(&first), outdated, "setup: {which}");
+        let shown = question(&core, &first);
+        if suggested {
+            let asked = af_agent::change::SuggestDecision {
+                report: first.clone(),
+                question: shown,
+                verdict: af_agent::change::Verdict::StillValid,
+                reason: "Logging only.".to_owned(),
+            };
+            let filed = core.answer(Request::SuggestDecision(asked), agent());
+            assert!(filed.is_ok(), "{filed:?}");
+        } else {
+            let decided = core.decide_change(
+                &first,
+                &shown,
+                ChangeVerdict::StillValid,
+                Some("Logging only."),
+                None,
+                5.0,
+            );
+            assert!(matches!(decided, ReviewResult::Done { .. }), "{decided:?}");
+        }
+        for _ in 0..2 {
+            let undone = core.undo();
+            assert!(matches!(undone, EditResult::Applied { .. }), "{undone:?}");
+        }
+        assert_eq!(artifact(&core), None, "{which}");
+        let second = report(&mut core);
+        assert_ne!(first, second, "{which}");
+        assert_eq!(decision(&core, &second), None, "{which}");
+        // What was said is kept, of the first.
+        let review = core.review().expect("review");
+        let said: Vec<String> = if suggested {
+            let all = review.suggestions.unwrap_or_default().into_iter();
+            all.map(|each| each.report).collect()
+        } else {
+            let all = review.decisions.unwrap_or_default().into_iter();
+            all.map(|each| each.report).collect()
+        };
+        assert_eq!(said, [first], "{which}");
+    }
 }

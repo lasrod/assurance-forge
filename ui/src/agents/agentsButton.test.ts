@@ -10,6 +10,8 @@ const called = (at: number): Agents['clients'][number] => ({
   title: 'Claude Code',
   reads: true,
   files: false,
+  saves: false,
+  citedFiles: false,
   library: false,
   requests: [{ tool: 'review', at, code: null }],
 });
@@ -29,6 +31,10 @@ describe('the agents button (#1464)', () => {
     expect(state({ ...base, listening: false, failed: 'AF-MCP-001' })).toMatchObject({ key: 'agentsButtonFailed', tone: 'error' });
     expect(agentsButtonState(null, NOW, true)).toMatchObject({ key: 'agentsButtonFailed', tone: 'error', starting: false });
     expect(state({ ...base, listening: false })).toMatchObject({ key: 'agentsButtonStarting', starting: false });
+  });
+
+  it('says agents kept off for want of the user’s limit as not started, not as off (#1922)', () => {
+    expect(agentsButtonState({ ...base, on: false }, NOW, false, true)).toMatchObject({ key: 'agentsButtonFailed', tone: 'error', starting: false });
   });
 
   it('names the agent at work lately, and only lately', () => {

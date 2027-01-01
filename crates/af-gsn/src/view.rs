@@ -11,10 +11,12 @@
 //! [`Unplaced`] item.
 
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::sync::OnceLock;
 
 use sacm::model::{
-    AssertionDeclaration, Document, ElementKind as SacmKind, MetamodelPackage, ReferenceEnd,
-    SacmElement,
+    AssertionDeclaration, Document, ElementId, ElementKind as SacmKind, MetamodelPackage,
+    ReferenceEnd, SacmElement,
 };
 
 use crate::ElementKind;
@@ -427,6 +429,12 @@ pub struct Away {
     /// files. Empty in this file, where
     /// [`crate::wellformed::differing_texts`] reads them.
     pub differs: Vec<crate::wellformed::OwnText>,
+    /// For one read through to a linked file, the module identifier of the
+    /// module of that file that has an interface and does not publish the
+    /// element cited (AF-GSN-016, MX6 c): only the view has both files.
+    /// `None` when it may be cited, and in this file, where
+    /// [`crate::wellformed::unpublished_module`] reads it.
+    pub unpublished: Option<String>,
 }
 
 /// A term context (T4): a Context that names one term of the glossary.
@@ -615,6 +623,10 @@ pub const ACP_DESCRIPTION: &str = "description";
 /// removing the ACP may delete with it (W35, A10). The view draws it as any
 /// Goal: only `description` makes a Claim a description.
 pub const ACP_GOAL: &str = "goal";
+/// The same tag's value on a goal made as an ACP's confidence argument in a
+/// module of its own (W34's "goal in a separate module"; #1827). The view
+/// draws it as any Goal.
+pub const ACP_ARGUMENT: &str = "argument";
 /// R18: the tag of an element at the lower end of a line with a ball, and
 /// its two values.
 pub const MULTIPLICITY_KEY: &str = "assuranceForge.gsn.multiplicity";
@@ -655,13 +667,13 @@ const GSN_NAMESPACES: [&str; 3] = crate::metamodel::NAMESPACES;
 pub fn view(document: &Document, language: &str) -> View {
     let patterns = af_terms::scope::pattern_packages(document);
     if patterns.is_empty() {
-        return view_of(document, language, &Linked::default(), |_| true);
+        return whole(document, language, &Linked::default(), |_| true);
     }
     let patterns: HashSet<&str> = patterns
         .iter()
         .map(|package| package.id().as_str())
         .collect();
-    view_of(document, language, &Linked::default(), |element| {
+    whole(document, language, &Linked::default(), |element| {
         !element
             .ancestors()
             .any(|holder| patterns.contains(holder.id().as_str()))
@@ -674,6 +686,20 @@ pub fn view(document: &Document, language: &str) -> View {
 pub struct LinkedDocument<'d> {
     pub document: &'d Document,
     pub view: &'d View,
+    /// Which of its modules have an interface, and its modules' names,
+    /// found once for all the away elements that cite into it.
+    modules: OnceLock<(crate::interfaces::Interfaced, ModuleNames)>,
+}
+
+impl LinkedDocument<'_> {
+    fn modules(&self) -> &(crate::interfaces::Interfaced, ModuleNames) {
+        self.modules.get_or_init(|| {
+            (
+                crate::interfaces::Interfaced::of(self.document),
+                ModuleNames::new(self.document),
+            )
+        })
+    }
 }
 
 /// What the view knows of the files the case cites by `href`, by each
@@ -687,8 +713,14 @@ pub struct Linked<'d> {
 impl<'d> Linked<'d> {
     /// The file `part` names, read: away elements citing it read through.
     pub fn read(&mut self, part: &str, document: &'d Document, view: &'d View) {
-        self.files
-            .insert(part.to_owned(), Some(LinkedDocument { document, view }));
+        self.files.insert(
+            part.to_owned(),
+            Some(LinkedDocument {
+                document,
+                view,
+                modules: OnceLock::new(),
+            }),
+        );
     }
 
     /// The file `part` names, tried and not read (AF-VIEW-026).
@@ -733,7 +765,7 @@ pub fn view_linked(document: &Document, language: &str, linked: &Linked<'_>) -> 
         .iter()
         .map(|package| package.id().as_str())
         .collect();
-    view_of(document, language, linked, |element| {
+    whole(document, language, linked, |element| {
         patterns.is_empty()
             || !element
                 .ancestors()
@@ -750,20 +782,73 @@ pub fn pattern_view(document: &Document, package: &str, language: &str) -> Optio
     if outermost.id() != shown.id() {
         return None;
     }
-    Some(view_of(document, language, &Linked::default(), |element| {
-        element.ancestors().any(|holder| holder.id() == shown.id())
-    }))
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    Some(pattern_view_of(
+        document, shown, language, &names, &published,
+    ))
+}
+
+/// The view of each pattern package of `document`, in order, as
+/// [`pattern_view`] gives it: what they share is read once, as a case may
+/// hold thousands.
+pub fn pattern_views(document: &Document, language: &str) -> Vec<View> {
+    let packages = af_terms::scope::pattern_packages(document);
+    if packages.is_empty() {
+        return Vec::new();
+    }
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    packages
+        .into_iter()
+        .map(|package| pattern_view_of(document, package, language, &names, &published))
+        .collect()
+}
+
+fn pattern_view_of(
+    document: &Document,
+    package: SacmElement<'_>,
+    language: &str,
+    names: &ModuleNames,
+    published: &HashSet<String>,
+) -> View {
+    let held: Vec<SacmElement<'_>> = package.descendants().map(|(held, _)| held).collect();
+    let within = |element: SacmElement<'_>| {
+        let mut holders = element.ancestors();
+        holders.any(|holder| holder.id() == package.id())
+    };
+    let nothing = Linked::default();
+    view_of(document, language, &nothing, held, within, names, published)
 }
 
 /// The view of the argument elements of `document` that `kept` keeps.
-fn view_of<'d>(
+fn whole<'d>(
     document: &'d Document,
     language: &str,
     files: &Linked<'_>,
     kept: impl Fn(SacmElement<'d>) -> bool,
 ) -> View {
-    let elements: Vec<SacmElement<'_>> = document
-        .elements()
+    let names = ModuleNames::new(document);
+    let published = crate::interfaces::published(document);
+    let held = document.elements().collect();
+    view_of(document, language, files, held, kept, &names, &published)
+}
+
+/// The view of the argument elements among `held`, elements of `document` in
+/// its order, that `kept` keeps; with the names of its modules, and what its
+/// interfaces publish.
+#[allow(clippy::too_many_arguments)]
+fn view_of<'d>(
+    document: &'d Document,
+    language: &str,
+    files: &Linked<'_>,
+    held: Vec<SacmElement<'d>>,
+    kept: impl Fn(SacmElement<'d>) -> bool,
+    names: &ModuleNames,
+    published: &HashSet<String>,
+) -> View {
+    let elements: Vec<SacmElement<'_>> = held
+        .into_iter()
         .filter(|element| {
             is_argument_element(element.kind()) && !is_contract_module(*element) && kept(*element)
         })
@@ -875,6 +960,27 @@ fn view_of<'d>(
         }
     }
     builder.drop_challenges_of_nothing();
+    // R9: counter-evidence is a Solution: the source of a counter
+    // `AssertedEvidence` whose challenge is drawn, known once those of
+    // nothing are dropped. It reaches nothing else: the target of a
+    // challenge is not reached by it.
+    let counter_evidence: HashSet<&str> = builder
+        .edges
+        .iter()
+        .filter(|edge| {
+            edge.kind == EdgeKind::Challenge
+                && document
+                    .get(edge.relationship.as_str())
+                    .is_some_and(|challenge| challenge.kind() == SacmKind::AssertedEvidence)
+        })
+        .map(|edge| edge.from.as_str())
+        .collect();
+    for element in &elements {
+        let id = element.id().as_str();
+        if counter_evidence.contains(id) {
+            reach.entry(id).or_default().counter_evidence_source = true;
+        }
+    }
     // R17: a candidate is a description when an ACP is drawn for it, and
     // every relationship that names it draws one.
     let linked: HashSet<&str> = builder
@@ -898,7 +1004,6 @@ fn view_of<'d>(
             builder.unplaced(id, Code::AcpDescription);
         }
     }
-    let names = ModuleNames::new(document);
     // R12: the citations, read once every other node is (R19 to R23).
     let mut citations: Vec<usize> = Vec::new();
     for element in &elements {
@@ -908,13 +1013,13 @@ fn view_of<'d>(
             if element.is_citation() {
                 citations.push(builder.nodes.len());
             }
-            node(document, &names, *element, reached, language, &mut builder);
+            node(document, names, *element, reached, language, &mut builder);
         } else if descriptions.contains(id) {
             // R17: built as a Goal is, and kept apart, not drawn. What the
             // building finds is said: it is about the element.
             node(
                 document,
-                &names,
+                names,
                 *element,
                 Reach::default(),
                 language,
@@ -925,11 +1030,16 @@ fn view_of<'d>(
             }
         }
     }
+    // GF-1: the marks a cited element's GSN attributes give are set before
+    // the away element repeats them (R19).
+    if gsn_file {
+        gsn_marks(document, &mut builder);
+    }
+    let mut places = Places::default();
     for index in citations {
-        away(document, files, &names, index, &mut builder);
+        away(document, files, names, &mut places, index, &mut builder);
     }
     // R26: what an interface publishes is public (MX16).
-    let published = crate::interfaces::published(document);
     if !published.is_empty() {
         for node in &mut builder.nodes {
             node.public = published.contains(&node.id);
@@ -972,7 +1082,7 @@ fn view_of<'d>(
     if gsn_file {
         gsn_attributes(document, &mut builder);
     }
-    acps(document, &names, &mut builder);
+    acps(document, names, &mut builder);
     // What the view places as something else, a placeholder (R16) or an
     // assurance claim point's description (R17), already has its code: no
     // line is drawn into it to decorate.
@@ -987,7 +1097,7 @@ fn view_of<'d>(
     );
 
     let mut view = builder.finish(&order);
-    tell_apart(document, &names, &mut view.nodes);
+    tell_apart(document, names, &mut view.nodes);
     view
 }
 
@@ -1042,6 +1152,8 @@ fn multiplicities(
     language: &str,
     builder: &mut Builder,
 ) {
+    // The lines that may carry a ball, by the element each reaches.
+    let mut into: Option<HashMap<String, Vec<usize>>> = None;
     for element in elements {
         let id = element.id().as_str();
         if hidden.contains(id) || elsewhere.contains(id) {
@@ -1071,18 +1183,19 @@ fn multiplicities(
             _ => None,
         }
         .filter(|_| values.iter().all(|value| *value == values[0]));
-        let lines: Vec<usize> = builder
-            .edges
-            .iter()
-            .enumerate()
-            .filter(|(_, edge)| {
-                edge.to == id
-                    && !edge.to_relationship
+        let into = into.get_or_insert_with(|| {
+            let mut into: HashMap<String, Vec<usize>> = HashMap::new();
+            for (index, edge) in builder.edges.iter().enumerate() {
+                if !edge.to_relationship
                     && matches!(edge.kind, EdgeKind::SupportedBy | EdgeKind::InContextOf)
-            })
-            .map(|(index, _)| index)
-            .collect();
-        let (Some(kind), [line]) = (kind, lines.as_slice()) else {
+                {
+                    into.entry(edge.to.clone()).or_default().push(index);
+                }
+            }
+            into
+        });
+        let lines = into.get(id).map_or(&[][..], Vec::as_slice);
+        let (Some(kind), [line]) = (kind, lines) else {
             let code = if kind.is_some() && lines.len() > 1 {
                 Code::MultiplicityAmbiguous
             } else {
@@ -1127,34 +1240,42 @@ fn multiplicities(
 /// E11: each `metaClaim` of a drawn live relationship that names a `Claim`
 /// is an ACP; one naming anything else is not drawn.
 fn acps(document: &Document, names: &ModuleNames, builder: &mut Builder) {
-    let mut unnamed: Vec<(String, String)> = Vec::new();
-    for (relationship, claim) in std::mem::take(&mut builder.acp_links) {
+    let links = std::mem::take(&mut builder.acp_links);
+    if links.is_empty() {
+        return;
+    }
+    let mut unnamed: HashSet<(String, String)> = HashSet::new();
+    let ids =
+        |nodes: &[Node]| -> HashSet<String> { nodes.iter().map(|node| node.id.clone()).collect() };
+    let (nodes, descriptions) = (ids(&builder.nodes), ids(&builder.descriptions));
+    // The ends of each relationship's first edge.
+    let mut first: HashMap<String, (String, String)> = HashMap::new();
+    for edge in &builder.edges {
+        if !first.contains_key(&edge.relationship) {
+            let ends = (edge.from.clone(), edge.to.clone());
+            first.insert(edge.relationship.clone(), ends);
+        }
+    }
+    for (relationship, claim) in links {
         // A Claim the view draws, or keeps as a description; one it hides,
         // such as one inside an interface (R15), has no ACP to open.
-        let shown = builder.nodes.iter().any(|node| node.id == claim)
-            || builder.descriptions.iter().any(|node| node.id == claim);
+        let description = descriptions.contains(&claim);
+        let shown = nodes.contains(&claim) || description;
         let named = document
             .get(claim.as_str())
             .filter(|element| element.kind() == SacmKind::Claim && shown);
         let Some(named) = named else {
             // The one it names, which is not drawn, while others may be.
             let pair = (relationship.clone(), claim.clone());
-            if !unnamed.contains(&pair) {
+            if unnamed.insert(pair) {
                 builder.finding(Code::MetaClaimNotDrawn, &relationship, Some(&claim));
-                unnamed.push(pair);
             }
             continue;
         };
         let (label, elsewhere) = label_of(document, names, &relationship, named);
-        let Some((from, to)) = builder
-            .edges
-            .iter()
-            .find(|edge| edge.relationship == relationship)
-            .map(|edge| (edge.from.clone(), edge.to.clone()))
-        else {
+        let Some((from, to)) = first.get(&relationship).cloned() else {
             continue;
         };
-        let description = builder.descriptions.iter().any(|node| node.id == claim);
         builder.acps.push(Acp {
             description,
             relationship,
@@ -1319,8 +1440,17 @@ impl Builder {
     /// with nothing, so this runs until none is left.
     fn drop_challenges_of_nothing(&mut self) {
         self.drop_challenge_edges_of_nothing();
-        for (id, target) in std::mem::take(&mut self.edgeless_challenges) {
-            if !self.edges.iter().any(|edge| edge.relationship == target) {
+        let edgeless = std::mem::take(&mut self.edgeless_challenges);
+        if edgeless.is_empty() {
+            return;
+        }
+        let drawn: HashSet<&str> = self
+            .edges
+            .iter()
+            .map(|edge| edge.relationship.as_str())
+            .collect();
+        for (id, target) in edgeless {
+            if !drawn.contains(target.as_str()) {
                 self.findings.push(Finding {
                     code: Code::EndNotPlaced,
                     element: id,
@@ -1331,42 +1461,61 @@ impl Builder {
     }
 
     fn drop_challenge_edges_of_nothing(&mut self) {
-        loop {
-            let drawn: HashSet<&str> = self
-                .edges
-                .iter()
-                .map(|edge| edge.relationship.as_str())
-                .collect();
-            let dropped: Vec<Edge> = self
-                .edges
-                .iter()
-                .filter(|edge| edge.to_relationship && !drawn.contains(edge.to.as_str()))
-                .cloned()
-                .collect();
-            if dropped.is_empty() {
-                return;
+        // How many edges each relationship has left, and the challenges that
+        // point at each: a chain of them may be as long as the file, so each
+        // edge is looked at once.
+        let mut left: HashMap<&str, usize> = HashMap::new();
+        let mut challenging: HashMap<&str, Vec<usize>> = HashMap::new();
+        for (at, edge) in self.edges.iter().enumerate() {
+            *left.entry(edge.relationship.as_str()).or_default() += 1;
+            if edge.to_relationship {
+                challenging.entry(edge.to.as_str()).or_default().push(at);
             }
-            self.edges
-                .retain(|edge| !(edge.to_relationship && dropped.contains(edge)));
+        }
+        let mut dropped = vec![false; self.edges.len()];
+        let mut next: Vec<usize> = challenging
+            .iter()
+            .filter(|(challenged, _)| !left.contains_key(*challenged))
+            .flat_map(|(_, edges)| edges.iter().copied())
+            .collect();
+        let mut nothing: Vec<Finding> = Vec::new();
+        let mut unplaced: Vec<Unplaced> = Vec::new();
+        while !next.is_empty() {
+            // Those that point at nothing now, in the order they were made.
+            next.sort_unstable();
+            let now = std::mem::take(&mut next);
+            for &at in &now {
+                dropped[at] = true;
+                if let Some(left) = left.get_mut(self.edges[at].relationship.as_str()) {
+                    *left -= 1;
+                }
+            }
             let mut reported: HashSet<&str> = HashSet::new();
-            for edge in &dropped {
+            for &at in &now {
+                let edge = &self.edges[at];
                 let id = edge.relationship.as_str();
                 if !reported.insert(id) {
                     continue;
                 }
-                self.findings.push(Finding {
+                nothing.push(Finding {
                     code: Code::EndNotPlaced,
                     element: id.to_owned(),
                     end: Some(edge.to.clone()),
                 });
-                if !self.edges.iter().any(|kept| kept.relationship == id) {
-                    self.unplaced.push(Unplaced {
+                if left.get(id) == Some(&0) {
+                    unplaced.push(Unplaced {
                         id: id.to_owned(),
                         code: Code::EndNotPlaced,
                     });
+                    let of_it = challenging.get(id).into_iter().flatten();
+                    next.extend(of_it.copied().filter(|&at| !dropped[at]));
                 }
             }
         }
+        let mut dropped = dropped.into_iter();
+        self.edges.retain(|_| !dropped.next().unwrap_or(false));
+        self.findings.extend(nothing);
+        self.unplaced.extend(unplaced);
     }
 
     fn finish(mut self, order: &HashMap<&str, usize>) -> View {
@@ -1405,18 +1554,16 @@ fn confidence_of(nodes: &[Node], edges: &[Edge], acps: &[Acp]) -> Vec<Confidence
         }
     }
     let mut of: HashMap<&str, Vec<(String, String)>> = HashMap::new();
+    let mut walked: HashSet<(&str, &str)> = HashSet::new();
     for acp in acps {
-        if !drawn.contains(acp.claim.as_str()) {
+        if !drawn.contains(acp.claim.as_str()) || !walked.insert((&acp.relationship, &acp.claim)) {
             continue;
         }
         let pair = (acp.relationship.clone(), acp.claim.clone());
         let mut seen: HashSet<&str> = HashSet::from([acp.claim.as_str()]);
         let mut todo = vec![acp.claim.as_str()];
         while let Some(at) = todo.pop() {
-            let listed = of.entry(at).or_default();
-            if !listed.contains(&pair) {
-                listed.push(pair.clone());
-            }
+            of.entry(at).or_default().push(pair.clone());
             for &to in down.get(at).into_iter().flatten() {
                 if seen.insert(to) {
                     todo.push(to);
@@ -1487,6 +1634,73 @@ pub fn confidence_modules(document: &Document, whole: &View) -> Vec<String> {
                 && all_named.get(element.id().as_str()) == Some(&true)
         })
         .map(|element| element.id().as_str().to_owned())
+        .collect()
+}
+
+/// The top goals that are an ACP's own, and so none of the goals a module
+/// reference stands for (V16; decided by the maintainer on 27 December 2026,
+/// #1827): a goal W34 made for its ACP, by the tag it gives it, for as long
+/// as an ACP names it, one made in its line's package only while it is in
+/// the package of a line whose ACP names it: moved elsewhere (W105), it is
+/// that module's as any other. A goal linked to an ACP is the module's as before
+/// (W36), and so is one made in a module of its own before W34 marked those.
+pub(crate) struct AcpsOwn<'v> {
+    /// The relationships whose ACPs name each goal.
+    named: HashMap<&'v str, Vec<&'v str>>,
+}
+
+impl<'v> AcpsOwn<'v> {
+    /// As `whole` draws the ACPs but those `released`, each as its
+    /// relationship and its Claim: as they would be read once those ACPs, or
+    /// the marks of the goals they name, go.
+    pub(crate) fn of(whole: &'v View, released: &HashSet<(&str, &str)>) -> Self {
+        let mut named: HashMap<&str, Vec<&str>> = HashMap::new();
+        for acp in &whole.acps {
+            let (relationship, claim) = (acp.relationship.as_str(), acp.claim.as_str());
+            if !released.contains(&(relationship, claim)) {
+                named.entry(claim).or_default().push(relationship);
+            }
+        }
+        AcpsOwn { named }
+    }
+
+    /// Whether the top goal `goal`, held in `package`, is not one of
+    /// `module`'s, where `line_package` answers the package of a
+    /// relationship. A reference to the confidence argument's own module
+    /// stands for its goal.
+    pub(crate) fn excludes(
+        &self,
+        document: &Document,
+        goal: &Node,
+        package: Option<&str>,
+        module: &str,
+        line_package: impl Fn(&str) -> Option<String>,
+    ) -> bool {
+        let Some(lines) = self.named.get(goal.id.as_str()) else {
+            return false;
+        };
+        match document
+            .get(goal.id.as_str())
+            .and_then(|goal| tagged_value(goal, ACP_KEY))
+        {
+            Some(ACP_GOAL) => {
+                package.is_some()
+                    && lines
+                        .iter()
+                        .any(|line| line_package(line).as_deref() == package)
+            }
+            Some(ACP_ARGUMENT) => package != Some(module),
+            _ => false,
+        }
+    }
+}
+
+/// The names in `ids`, each once, in order.
+fn each_once(ids: &[ElementId]) -> Vec<&str> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    ids.iter()
+        .map(ElementId::as_str)
+        .filter(|id| seen.insert(id))
         .collect()
 }
 
@@ -1651,12 +1865,8 @@ fn relationship<'a>(
                 .edgeless_challenges
                 .push((id.to_owned(), target.to_owned()));
         }
-        let mut named: Vec<&str> = Vec::new();
-        for claim in element.meta_claims() {
-            if !named.contains(&claim.as_str()) {
-                named.push(claim.as_str());
-                builder.finding(Code::MetaClaimNotDrawn, id, Some(claim.as_str()));
-            }
+        for claim in each_once(element.meta_claims()) {
+            builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
         }
         builder.unplaced(id, Code::EndNotPlaced);
         return;
@@ -1664,13 +1874,7 @@ fn relationship<'a>(
     // E11: an ACP on a line GSN puts one on (Table 1:5-1); on a challenge or
     // a line drawn neutral, the link is not drawn.
     if !element.meta_claims().is_empty() {
-        let mut named: Vec<&str> = Vec::new();
-        for claim in element.meta_claims() {
-            if !named.contains(&claim.as_str()) {
-                named.push(claim.as_str());
-            }
-        }
-        for claim in named {
+        for claim in each_once(element.meta_claims()) {
             if style == Style::Live {
                 builder.acp_links.push((id.to_owned(), claim.to_owned()));
             } else {
@@ -1679,14 +1883,8 @@ fn relationship<'a>(
         }
     }
 
-    // R9: counter-evidence is a Solution. It reaches nothing else: the
-    // target of a challenge is not reached by it.
-    if style == Style::Counter && kind == SacmKind::AssertedEvidence {
-        for source in &sources {
-            reach.entry(source).or_default().counter_evidence_source = true;
-        }
-    }
-    // Reached: only live relationships count.
+    // Reached: only live relationships count (a counter-evidence's source is
+    // read once the challenges drawn are known, R9).
     if style == Style::Live {
         if let Some(target) = target {
             reach.entry(target).or_default().target = true;
@@ -1707,7 +1905,9 @@ fn relationship<'a>(
 /// a conclusion, to the target, a premise, as GSN gives them (v2.2
 /// §2.1.1), each end a node or an element kept whole (a Context, a Choice,
 /// an away context). An end that is neither cannot be placed (E7); a
-/// reasoning is not linked (E8). Its ends are reached as a live line's are.
+/// reasoning is not linked (E8). Its ends are reached as a live line's are,
+/// but for a cited one's, drawn `neutral` (E9), which carries no ACP either
+/// (E11).
 fn gsn_direction<'a>(
     element: SacmElement<'a>,
     foreign: &HashSet<&'a str>,
@@ -1734,11 +1934,7 @@ fn gsn_direction<'a>(
         builder.finding(Code::EndNotPlaced, id, None);
     }
     let mut conclusions: Vec<&'a str> = Vec::new();
-    for source in element.sources() {
-        let source = source.as_str();
-        if conclusions.contains(&source) {
-            continue;
-        }
+    for source in each_once(element.sources()) {
         if placed(source) {
             conclusions.push(source);
         } else {
@@ -1764,17 +1960,20 @@ fn gsn_direction<'a>(
     for edge in &mut builder.edges[before..] {
         edge.defeated = defeated;
     }
-    let mut named: Vec<&str> = Vec::new();
-    for claim in element.meta_claims() {
-        if !named.contains(&claim.as_str()) {
-            named.push(claim.as_str());
-        }
-    }
+    let named = each_once(element.meta_claims());
     if builder.edges.len() == before {
         for claim in named {
             builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
         }
         builder.unplaced(id, Code::EndNotPlaced);
+        return;
+    }
+    // A cited line (E9): drawn neutral, it carries no ACP (E11), and it
+    // reaches nothing.
+    if neutral {
+        for claim in named {
+            builder.finding(Code::MetaClaimNotDrawn, id, Some(claim));
+        }
         return;
     }
     for claim in named {
@@ -1841,15 +2040,14 @@ fn kept_node(kept: &crate::metamodel::Kept<'_>, builder: &mut Builder) {
     });
 }
 
-/// GF-1 (GM3): the GSN attributes held with each element read as a GSN
-/// class, drawn as the mapping record's attribute table reads them: a
-/// Goal's `undeveloped` as R3's decorator, its `toBeSupportedByContract` as
-/// R29's, which excludes it; a Strategy's `undeveloped` as R39's;
-/// `uninstantiated` as R13's,
-/// `isPublic` as R26's; a line's `isMany` or `isOptional` as R18's ball on
-/// its lines, both at once as no ball (AF-VIEW-016). An away element shows
-/// what it cites (R19), and a ball R18 drew is kept.
-fn gsn_attributes(document: &Document, builder: &mut Builder) {
+/// GF-1 (GM3): the marks the GSN attributes held with each element read as
+/// a GSN class give, drawn as the mapping record's attribute table reads
+/// them: a Goal's `undeveloped` as R3's decorator, its
+/// `toBeSupportedByContract` as R29's, which excludes it; a Strategy's
+/// `undeveloped` as R39's; `uninstantiated` as R13's. Set before the
+/// citations are read, so that an away element, whose own are not read,
+/// shows those of what it cites (R19).
+fn gsn_marks(document: &Document, builder: &mut Builder) {
     for node in &mut builder.nodes {
         let Some(element) = document.get(node.id.as_str()) else {
             continue;
@@ -1869,7 +2067,21 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
             _ => {}
         }
         node.uninstantiated |= held.uninstantiated;
-        node.public |= held.public;
+    }
+}
+
+/// GF-1 (GM3): the other GSN attributes, read as [`gsn_marks`] reads those:
+/// `isPublic` as R26's decorator, and a line's `isMany` or `isOptional` as
+/// R18's ball on its lines, both at once as no ball (AF-VIEW-016). A ball
+/// R18 drew is kept.
+fn gsn_attributes(document: &Document, builder: &mut Builder) {
+    for node in &mut builder.nodes {
+        if let Some(element) = document
+            .get(node.id.as_str())
+            .filter(|element| !element.is_citation())
+        {
+            node.public |= crate::metamodel::attributes(element).public;
+        }
     }
     let mut lines: Vec<&str> = Vec::new();
     for edge in &builder.edges {
@@ -1916,9 +2128,13 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 
 /// The goals of the argument package `module` that a module reference
 /// naming it stands for, in the view's order, where `view` is the whole
-/// case's view of `document`: with an interface (MX6 c, M7), the goals an
-/// interface publishes; otherwise its top goals, those held in it at any
-/// depth that no `SupportedBy` line from another of its nodes reaches. A
+/// case's view of `document`: with an interface of its own (MX6 c, M7), the
+/// goals that one publishes, those it promotes from a module inside among
+/// them (W107), and not a goal only a module inside publishes; with none
+/// but held in a module that has one, the goals of it that an interface of a
+/// module around it publishes (#1755); otherwise its top goals, those held in it at any
+/// depth that no `SupportedBy` line from another of its nodes reaches, but
+/// not an ACP's own goal ([`AcpsOwn`], #1827). A
 /// counter goal is neither, and nor is a goal of a contract module held in
 /// it, which is a module of its own. For a contract module (R30) that a contract
 /// reference names, its top goals alike: the away goals that no node of it
@@ -1929,6 +2145,24 @@ fn gsn_attributes(document: &Document, builder: &mut Builder) {
 /// contract module's (decided by the user on 6 December 2026, with the
 /// contracts plan's K2).
 pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v str> {
+    crate::across::goals_of(document, view, [module])
+        .remove(module)
+        .unwrap_or_default()
+}
+
+/// GF-1: whether a GSN Metamodel file marks the goal `node` of `module`
+/// itself public in it, by `isPublic`.
+pub(crate) fn marked_public(document: &Document, node: &Node, module: &str) -> bool {
+    node.module.as_deref() == Some(module)
+        && document
+            .get(node.id.as_str())
+            .is_some_and(|goal| crate::metamodel::attributes(goal).public)
+}
+
+/// The goals a module reference naming `module` may stand for, in the
+/// view's order: each Goal held in it at any depth that is no counter goal,
+/// nor of a contract module held in it.
+pub(crate) fn goals_in<'v>(document: &Document, view: &'v View, module: &str) -> Vec<&'v Node> {
     // Held in it at any depth, but not in a contract module inside it, which
     // is a module of its own (R30), named by a contract reference.
     let held = |id: &str| crate::wellformed::within(document, id, module);
@@ -1943,28 +2177,14 @@ pub fn referenced_goals<'v>(document: &Document, view: &'v View, module: &str) -
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let goals = view.nodes.iter().filter(|node| {
-        node.kind == NodeKind::Goal
-            && !counter.contains(node.id.as_str())
-            && own(node)
-            && held(&node.id)
-    });
-    let contract = document.get(module).is_some_and(is_contract_module);
-    if !contract && crate::interfaces::Interfaced::of(document).covers(document, module) {
-        return goals
-            .filter(|node| node.public)
-            .map(|node| node.id.as_str())
-            .collect();
-    }
-    let supported: HashSet<&str> = view
-        .edges
+    view.nodes
         .iter()
-        .filter(|edge| edge.kind == EdgeKind::SupportedBy && held(&edge.from))
-        .map(|edge| edge.to.as_str())
-        .collect();
-    goals
-        .filter(|node| !supported.contains(node.id.as_str()))
-        .map(|node| node.id.as_str())
+        .filter(|node| {
+            node.kind == NodeKind::Goal
+                && !counter.contains(node.id.as_str())
+                && own(node)
+                && held(&node.id)
+        })
         .collect()
 }
 
@@ -1984,9 +2204,10 @@ pub fn module_identifier(document: &Document, module: &str) -> Option<String> {
 pub(crate) struct ModuleNames {
     /// The names of the case's modules (`None`), and of each pattern
     /// package's, by its id.
-    scopes: HashMap<Option<String>, Scope>,
-    /// Each module's and contract module's scope, by its id.
-    scope_of: HashMap<String, Option<String>>,
+    scopes: HashMap<Option<Rc<str>>, Scope>,
+    /// Each module's and contract module's scope, by its id. A pattern
+    /// package's id is held once, however many modules it has.
+    scope_of: HashMap<String, Option<Rc<str>>>,
     /// No names: the scope of a case with no module.
     none: Scope,
 }
@@ -2011,15 +2232,18 @@ struct Scope {
 
 impl ModuleNames {
     pub(crate) fn new(document: &Document) -> Self {
-        let mut scopes: HashMap<Option<String>, Scope> = HashMap::new();
+        let mut scopes: HashMap<Option<Rc<str>>, Scope> = HashMap::new();
         let mut scope_of = HashMap::new();
+        let mut packages: HashMap<&str, Rc<str>> = HashMap::new();
         for module in document.elements() {
             let contract = module.kind() == SacmKind::ArgumentPackageBinding;
             if !contract && !is_module(module.kind()) {
                 continue;
             }
-            let held = af_terms::scope::pattern_package_of(document, module)
-                .map(|package| package.id().as_str().to_owned());
+            let held = af_terms::scope::pattern_package_of(document, module).map(|package| {
+                let id = package.id().as_str();
+                Rc::clone(packages.entry(id).or_insert_with(|| Rc::from(id)))
+            });
             let scope = scopes.entry(held.clone()).or_default();
             scope_of.insert(module.id().as_str().to_owned(), held);
             let (counted, ids) = if contract {
@@ -2048,7 +2272,7 @@ impl ModuleNames {
             None => {
                 let held = std::iter::once(module)
                     .chain(module.ancestors())
-                    .map(|holder| Some(holder.id().as_str().to_owned()))
+                    .map(|holder| Some(Rc::from(holder.id().as_str())))
                     .find(|held| self.scopes.contains_key(held));
                 self.scopes.get(&held.flatten())
             }
@@ -2123,6 +2347,32 @@ fn module_name(module: SacmElement<'_>) -> Option<&str> {
         .filter(|name| !name.is_empty())
 }
 
+/// Where each node of the views cited into is, and which of them challenge:
+/// this file's (`None`) and each linked file's, by its part. A case may cite
+/// as many elements as it has.
+#[derive(Default)]
+struct Places(HashMap<Option<String>, Place>);
+
+#[derive(Default)]
+struct Place {
+    nodes: HashMap<String, usize>,
+    challenging: HashSet<String>,
+}
+
+impl Places {
+    fn of(&mut self, part: Option<&str>, nodes: &[Node], edges: &[Edge]) -> &Place {
+        self.0.entry(part.map(str::to_owned)).or_insert_with(|| {
+            let mut place = Place::default();
+            for (at, node) in nodes.iter().enumerate() {
+                place.nodes.entry(node.id.clone()).or_insert(at);
+            }
+            let challenges = edges.iter().filter(|edge| edge.kind == EdgeKind::Challenge);
+            place.challenging = challenges.map(|edge| edge.from.clone()).collect();
+            place
+        })
+    }
+}
+
 /// R19 to R23 and R25: reads the citation drawn as `builder.nodes[index]`,
 /// which `node` drew neutral, as an away goal, assumption or justification
 /// (a `Claim`), or an away solution or context (an `ArtifactReference`), or
@@ -2134,6 +2384,7 @@ fn away(
     document: &Document,
     linked: &Linked<'_>,
     names: &ModuleNames,
+    places: &mut Places,
     index: usize,
     builder: &mut Builder,
 ) {
@@ -2161,16 +2412,15 @@ fn away(
     };
     // The cited element as the view draws it; one it does not draw (a
     // placeholder, a description, a hidden element) is no away element's.
-    let Some(repeated) = nodes.iter().find(|node| node.id == cited_id).cloned() else {
+    let place = places.of(file.as_ref().map(|(part, _)| *part), nodes, edges);
+    let Some(repeated) = place.nodes.get(cited_id).map(|at| nodes[*at].clone()) else {
         builder.finding(Code::NotAway, &id, None);
         return;
     };
     // MX7: which kinds repeat which. A counter goal or counter evidence
     // challenges; repeated as support it would argue for what it argues
     // against.
-    let counter = edges
-        .iter()
-        .any(|edge| edge.kind == EdgeKind::Challenge && edge.from == cited_id);
+    let counter = place.challenging.contains(cited_id);
     // An element of its own module, argument package or contract module, is
     // not away (R22). One of a linked file is always another module's.
     let Some(home) = package_of(cited) else {
@@ -2231,10 +2481,7 @@ fn away(
     // MX5 names a linked file's module as that file names it; its ids are
     // that file's, behind its document part.
     let (module_name, qualified) = match &file {
-        Some((part, read)) => (
-            ModuleNames::new(read.document).identifier(module),
-            Some(*part),
-        ),
+        Some((part, read)) => (read.modules().1.identifier(module), Some(*part)),
         None => (names.identifier(module), None),
     };
     let qualify = |id: &str| match qualified {
@@ -2265,11 +2512,21 @@ fn away(
         package: qualify(home.id().as_str()),
         file: qualified.map(str::to_owned),
         differs: Vec::new(),
+        unpublished: None,
     });
     if let Some((_, read)) = &file {
         let differs = crate::wellformed::differing(document, element, read.document, cited, node);
+        // Cited through an interface, it is published by it (R20).
+        let (interfaced, names) = read.modules();
+        let unpublished = interface
+            .is_none()
+            .then(|| interfaced.withholds(read.document, cited_id, None))
+            .flatten()
+            .and_then(|module| read.document.get(module.as_str()))
+            .map(|module| names.identifier(module));
         if let Some(away) = node.away.as_mut() {
             away.differs = differs;
+            away.unpublished = unpublished;
         }
     }
 }
@@ -2277,10 +2534,10 @@ fn away(
 /// What a citation repeats, read through: the element, the first interface
 /// it goes through, which is the module it names, and the linked file that
 /// holds them when the citation names one by `href`.
-struct Through<'d, 'l> {
-    cited: SacmElement<'d>,
-    interface: Option<SacmElement<'d>>,
-    file: Option<(&'l str, &'l LinkedDocument<'d>)>,
+pub(crate) struct Through<'d, 'l> {
+    pub(crate) cited: SacmElement<'d>,
+    pub(crate) interface: Option<SacmElement<'d>>,
+    pub(crate) file: Option<(&'l str, &'l LinkedDocument<'d>)>,
 }
 
 /// R20, R21, R22: the element a citation repeats, read through citations
@@ -2291,9 +2548,10 @@ struct Through<'d, 'l> {
 /// repeats none: an `href` into a file not read (AF-VIEW-020), into one
 /// tried and not read (AF-VIEW-026), or of an id the file does not hold
 /// (AF-VIEW-027); or a citation that names nothing, a citation of a
-/// citation outside an interface, a chain that returns, or an interface
-/// that does not implement a package holding what it cites (AF-VIEW-019).
-fn cited_through<'d, 'l>(
+/// citation outside an interface, a chain that returns or goes through more
+/// than [`crate::interfaces::PROMOTED_MAX`] interfaces, or an interface that
+/// does not implement a package holding what it cites (AF-VIEW-019).
+pub(crate) fn cited_through<'d, 'l>(
     document: &'d Document,
     linked: &'l Linked<'d>,
     element: SacmElement<'d>,
@@ -2367,6 +2625,9 @@ fn cited_through<'d, 'l>(
             .parent()
             .filter(|parent| parent.kind() == SacmKind::ArgumentPackageInterface)
             .ok_or(Code::NotAway)?;
+        if interfaces.len() == crate::interfaces::PROMOTED_MAX {
+            return Err(Code::NotAway);
+        }
         interfaces.push(interface);
         citing = cited;
     }
@@ -2850,6 +3111,59 @@ fn recorded_type(element: SacmElement<'_>) -> Recorded {
     }
 }
 
+/// What a file says a node drawn neutral is ([`stated_type`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StatedType {
+    /// A GSN Metamodel file's Context or AwayContext, kept whole (GM3).
+    Context,
+    /// Its Choice.
+    Choice,
+    /// A type that is none of GSN's elements as they are drawn: another
+    /// notation's, or a GSN class R1 does not draw: a class as
+    /// `{namespace}Name`, a tag's value without the spaces around it.
+    Other(String),
+}
+
+/// The type the file states for the element `id`, which the view draws
+/// neutral (V40): the GSN class it is kept whole as, the class it was read
+/// as, a subclass of its SACM class, or its `sacm.import.extensionType`.
+/// `None` when it states none, two that differ, or one R1 draws, which it
+/// has then refused.
+pub fn stated_type(document: &Document, id: &str) -> Option<StatedType> {
+    use crate::metamodel::Foreign;
+    if let Some(class) = document
+        .preserved_element(id)
+        .as_ref()
+        .and_then(crate::metamodel::foreign)
+    {
+        return Some(match class {
+            Foreign::Context | Foreign::AwayContext => StatedType::Context,
+            Foreign::Choice => StatedType::Choice,
+        });
+    }
+    let element = document.get(id)?;
+    let declared = element
+        .subclass()
+        .map(|class| format!("{{{}}}{}", class.namespace(), class.name()));
+    let tagged = element
+        .tagged_values()
+        .filter(|tag| first_content(tag.key()) == Some(EXTENSION_TYPE_KEY))
+        .filter_map(|tag| first_content(tag.content()))
+        .map(|value| value.trim().to_owned());
+    let mut found: Vec<String> = declared
+        .into_iter()
+        .chain(tagged)
+        .filter(|value| !value.is_empty())
+        .collect();
+    found.dedup();
+    match found.as_slice() {
+        [one] if !matches!(extension_type(one), Some(Some(_))) => {
+            Some(StatedType::Other(one.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// A GSN class's local name as R1 draws it: `None` for one this step does
 /// not draw, such as an Away Goal or a Module reference.
 fn gsn_kind(local: &str) -> Option<ElementKind> {
@@ -3094,6 +3408,19 @@ fn first_content(text: Option<&sacm::model::MultiLangString>) -> Option<&str> {
 /// The content of the tagged value with `key`, if the element has one.
 pub(crate) fn tagged_value<'a>(element: SacmElement<'a>, key: &str) -> Option<&'a str> {
     tagged(element, key).and_then(|tag| first_content(tag.content()))
+}
+
+/// What an element the view draws nowhere is called: its identifier (T1),
+/// else its name (T2), else its SACM id, which tells it apart as it does a
+/// node with no identifier.
+pub fn undrawn_name(element: SacmElement<'_>) -> String {
+    tagged_value(element, crate::commands::GSN_IDENTIFIER_KEY)
+        .into_iter()
+        .chain(element.name().and_then(sacm::model::LangString::content))
+        .map(str::trim)
+        .find(|name| !name.is_empty())
+        .unwrap_or_else(|| element.id().as_str())
+        .to_owned()
 }
 
 /// The tagged value with `key`, if the element has one.

@@ -35,6 +35,26 @@ the check says so.
 node ui/scripts/new-versions.mjs
 ```
 
+The same holds for the Rust compiler, for a workflow's actions and tools and for
+the website's Python packages. The check asks Rust's own server, GitHub,
+crates.io and PyPI; `GH_TOKEN` is any token of
+GitHub's:
+
+```bash
+GH_TOKEN=$(gh auth token) python -I .github/scripts/new_tools.py
+```
+
+wasm-bindgen's command, which must be the crate's version, and wasm-opt are
+fetched by the digests in `ui/scripts/wasm-tools.mjs`. When `Cargo.lock` takes
+another wasm-bindgen, `pnpm --dir ui wasm` stops and says so: put its version
+and its files' digests there, as that file's first lines tell.
+
+`requirements-docs.txt` is made again with the command at its head, the date
+after `--exclude-newer` being seven days ago. The crates only the fuzz targets
+need are in `fuzz/own.lock`, written by hand from the `fuzz/Cargo.lock` that
+Cargo makes after `sh fuzz/seed.sh`; `node ui/scripts/new-versions.mjs fuzz` says
+which are missing. An action's exception names its commit, not its version.
+
 ## Characters and files that are not text
 
 A character that is not shown or looks like another is written as an escape
@@ -205,5 +225,4 @@ CI fails while one of these is not what its source makes:
 | `crates/af-api/bindings/api.ts` | `af-api`'s contract | `AF_UPDATE_BINDINGS=1 cargo test -p af-api --test bindings` |
 | `docs/af/` | The viewer, the drawing, the export's words, the samples, the version | `node ui/website/files.mjs` |
 | `docs/assurance/results/` | `docs/assurance/checks.toml` and what CI said, in each page's `.json` there | `cargo xtask results`. What CI said of a commit of `main`, or of a release, is recorded and signed on GitHub within 90 days ([how](../testing/test-results.md#how-a-page-is-made)); `cargo xtask results record <page> <commit>` tries it here, unsigned |
-| `docs/assurance/links.json` | Where the case's evidence is at a commit that stays in the repository, needed when evidence is added or renamed | `cargo run -p af-api --example security_case -- --link <commit>`, then the row below |
-| `docs/assurance/security-1-0.sacm` | Its generator | `cargo run -p af-api --example security_case` |
+| `docs/assurance/links.json`, and the addresses of the evidence in `docs/assurance/security-1-0.sacm` | Where the case's evidence is at a commit that stays in the repository, needed when evidence is added, renamed or recorded anew | `cargo run -p af-api --example evidence_links -- <commit>`; `--add <path#name>` gives the address of new or renamed evidence, for a proposal that cites it, and is given again once the saved case has it. Nothing else in the case is made: it is edited in Assurance Forge ([how](../testing/test-results.md#how-the-security-case-changes)) |

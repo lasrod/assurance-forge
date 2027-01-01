@@ -19,6 +19,18 @@ codex plugin marketplace add lasrod/assurance-forge-agents
 codex plugin add assurance-forge@assurance-forge
 ```
 
+**Gemini CLI** (best effort)
+
+From the root of a local copy of this marketplace, install the plugin's
+server directory. It includes the three skills and omits the agent
+definitions specific to Claude Code. Check the local server
+command and permissions before agreeing. If you already configured
+af-mcp manually in Gemini CLI, remove that entry before installing.
+
+```
+gemini extensions install ./plugins/assurance-forge/server
+```
+
 Then start a new session. It runs on Windows and Linux (x86_64), and on
 macOS (Apple silicon).
 
@@ -31,6 +43,8 @@ install it.
 Open your case in Assurance Forge, choose Review ▸ Agents… and turn on
 **Let my agents reach this case**. Then ask your agent, for example:
 
+- "Build an argument for the selected goal from the brake test report.
+  Leave any unsupported claims undeveloped."
 - "Review the selected node in Assurance Forge."
 - "Challenge this goal."
 
@@ -41,8 +55,12 @@ decide.
 ## What it holds
 
 - **af-mcp**, Assurance Forge's MCP server, for each system.
+- The **build** skill offers small proposals based on the sources you
+  choose. Open or create a case in the application first. Only changes
+  you accept enter the argument.
 - The skills **review** and **challenge**. In Claude Code, each works through
-  agents of its own, **pass-reviewer** and **challenger**.
+  agents of its own, **pass-reviewer**, **batch-reviewer** and
+  **challenger**.
 
 Assurance Forge holds no API key and calls no AI service. What your agent
 reads of the case goes to the model you use it with.

@@ -13,6 +13,7 @@ import { createWebPatterns } from './webPatterns';
 import { StartError, type FontBytes } from './start';
 import { errorOf, startCause, type StartCause } from './startCause';
 import type { Forwarded, WasmCalls, Written } from './wasmCalls';
+import { holdTab } from './tabLock';
 import { createLink, type CoreDownload, type Port } from './workerLink';
 import { facesOnDemand, type createFacesWait } from './facesOnDemand';
 
@@ -78,11 +79,15 @@ const FORWARDED: Record<Forwarded, true> = {
   guidelines: true,
   review: true,
   rebaseNext: true,
+  settleProposal: true,
   fileFinding: true,
   editFinding: true,
   resolveFinding: true,
   reopenFinding: true,
   confirmFinding: true,
+  confirmNoLonger: true,
+  confirmTogether: true,
+  takeBackFinding: true,
   removeFinding: true,
   packet: true,
   markNothingFound: true,
@@ -131,6 +136,9 @@ const FORWARDED: Record<Forwarded, true> = {
   removeModule: true,
   removePattern: true,
   problems: true,
+  find: true,
+  connections: true,
+  findInProblems: true,
   addChoices: true,
   challengeChoices: true,
   challenge: true,
@@ -322,10 +330,11 @@ export async function createWasmCore(
   make: () => Port = newWorker,
 ): Promise<Core> {
   // The browser tests' build slows a text's answer, every derived read (P6), or each phase of an open (P7), when the page asks.
-  const slowed = (name: string) => (import.meta.env.MODE === 'e2e' ? Number(new URLSearchParams(location.search).get(name) ?? 0) || 0 : 0);
-  const slowTexts = slowed('slowTexts');
-  const slowChecks = slowed('slowChecks');
-  const slowOpen = slowed('slowOpen');
+  // The mode is asked where each switch is named, so that the bundler leaves the name itself out of any other build (check-dist).
+  const slowed = (name: string) => Number(new URLSearchParams(location.search).get(name) ?? 0) || 0;
+  const slowTexts = import.meta.env.MODE === 'e2e' ? slowed('slowTexts') : 0;
+  const slowChecks = import.meta.env.MODE === 'e2e' ? slowed('slowChecks') : 0;
+  const slowOpen = import.meta.env.MODE === 'e2e' ? slowed('slowOpen') : 0;
   // loadingWorker's port is the first worker, and any after are new ones; another port given is every worker.
   let first = typeof port === 'object' && firstWorkers.has(port) ? port : null;
   const early = first ? failedEarly.get(first) : undefined;
@@ -351,6 +360,9 @@ export async function createWasmCore(
   // given up for another (RS9).
   let opens = 0;
   const starting = ports();
+  // Held for as long as this core runs, in whichever worker: a copy it keeps
+  // is not offered in another tab meanwhile (#1828).
+  const tab = holdTab();
   const link = createLink(
     starting,
     (phase, open) => {
@@ -361,6 +373,7 @@ export async function createWasmCore(
       spoke.add(starting);
       heard?.(download);
     },
+    tab.letGo,
   );
   // The link hears that its worker failed; how, where the worker never spoke, is kept here.
   let silent: StartCause | null = null;
@@ -370,7 +383,7 @@ export async function createWasmCore(
     linked?.(event);
   };
   // The fonts are copied to the worker: the page draws with the same bytes.
-  const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen] };
+  const start = { method: 'start', args: [fonts, language, slowTexts, slowChecks, slowOpen, tab.id] };
   try {
     await link.call(start.method, start.args);
   } catch (error) {
@@ -383,7 +396,7 @@ export async function createWasmCore(
   // in place of one stopped (RS8), before anything else reaches it.
   const settings = new Map<string, unknown[]>();
   const setting =
-    (method: 'setLanguage' | 'setStyle' | 'setSharedLeaves' | 'setAgents' | 'setAgentChallenges' | 'setAgentFindingsCap' | 'tellAgentsPatterns' | 'addJapanese') =>
+    (method: 'setLanguage' | 'setStyle' | 'setSharedLeaves' | 'setAgents' | 'setAgentFindingsCap' | 'tellAgentsPatterns' | 'addJapanese') =>
     (...args: unknown[]) => {
       settings.set(method, args);
       return link.call(method, args);
@@ -410,9 +423,8 @@ export async function createWasmCore(
       await worker('withdrawAgentAlways')(client);
     },
     // Given again to a core started in place of one stopped, as a setting is.
-    setChallenges: setting('setAgentChallenges') as WasmCalls['setAgentChallenges'],
-    // Given again to a core started in place of one stopped, as a setting is.
     setFindingsCap: setting('setAgentFindingsCap') as WasmCalls['setAgentFindingsCap'],
+    sessionEnded: worker('agentSessionEnded'),
     tell: worker('tellAgents'),
     // Given again to a core started in place of one stopped, as a setting is.
     tellPatterns: setting('tellAgentsPatterns') as WasmCalls['tellAgentsPatterns'],
@@ -552,17 +564,17 @@ export async function createWasmCore(
             open: async () => null,
           }
         : null,
-    saveReviewMarkdown: async (caseName, text): Promise<SaveResult> => {
+    saveReviewMarkdown: async (caseName, _revision, text): Promise<SaveResult> => {
       const name = reviewName(caseName, 'md');
       download(text, name, MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
-    saveFindings: async (caseName, text, format): Promise<SaveResult> => {
+    saveFindings: async (caseName, _revision, text, format): Promise<SaveResult> => {
       const name = findingsName(caseName, format);
       download(text, name, format === 'csv' ? 'text/csv;charset=utf-8' : MARKDOWN);
       return { result: 'saved', revision: 0, name };
     },
-    saveClaimsEvidence: async (caseName, text): Promise<SaveResult> => {
+    saveClaimsEvidence: async (caseName, _revision, text): Promise<SaveResult> => {
       const name = claimsEvidenceName(caseName);
       download(text, name, 'text/csv;charset=utf-8');
       return { result: 'saved', revision: 0, name };
@@ -606,6 +618,7 @@ export async function createWasmCore(
       found: worker('recoveryFound'),
       restore: worker('recoveryRestore'),
       discard: worker('recoveryDiscard'),
+      next: worker('recoveryNext'),
       keep: worker('recoveryKeep'),
     },
     // So is the report the case's Save hands over (SG5).

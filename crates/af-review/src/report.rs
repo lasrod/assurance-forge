@@ -14,7 +14,7 @@
 //! findings and marks by the text they were filed against, as ever (FI4),
 //! and a proposal by the digest of the case it was made against.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use af_sccg::catalogue::Profile;
 use af_sccg::{Catalogue, Role};
@@ -100,6 +100,8 @@ struct File {
     /// absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     assessments: Vec<AssessmentOut>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    snapshots: Vec<crate::availability::Snapshot>,
     /// What was decided of the reports a change to the product
     /// affects (WC9, #1489); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -127,13 +129,17 @@ struct AssessmentOut {
     filed_against: AgainstOut,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The number of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CannotJudgeOut {
     package: String,
-    state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    state: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
 }
@@ -230,6 +236,16 @@ enum FindingStatusOut {
             skip_serializing_if = "Option::is_none"
         )]
         countered_by: Option<String>,
+        /// Whether a person confirmed an agent's word that it no longer
+        /// applies (#1929), a challenge then being `fixed`; absent for any
+        /// other. A field of its own and not a word of `outcome`, so that an
+        /// earlier build names it as what it does not know.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+        /// How many were confirmed together, this one with them (#1929), at
+        /// least two; absent for one decided alone.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        together: Option<u32>,
     },
     /// Withdrawn by its reviewer (#997).
     Withdrawn { at: f64 },
@@ -320,6 +336,10 @@ struct NoLongerAppliesOut {
     by: Option<String>,
     client: Option<String>,
     reason: String,
+    /// The element as it was when this was said (#1929); absent from a word
+    /// an earlier build recorded, of which it is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    said_against: Option<AgainstOut>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -334,6 +354,9 @@ struct MarkOut {
     /// The MCP client that filed it, absent for a person's (MF8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     client: Option<String>,
+    /// The number of the packet it was judged from (#1834).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    packet: Option<u32>,
 }
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
@@ -357,6 +380,7 @@ enum ProposalStatusOut {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ProposalOut {
     id: String,
+    /// The finding it answers, the first of them; null for none.
     answers: Option<String>,
     by: Option<String>,
     made_at: f64,
@@ -385,6 +409,26 @@ struct ProposalOut {
     /// (SF6); absent for none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     linked: Vec<LinkedDigest>,
+    /// The files its commands cite that had no name from a folder
+    /// the case was saved to (SF8); absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    unnamed: Vec<String>,
+    /// The other findings it answers, in order (#1929); absent for one that
+    /// answers none or one.
+    #[serde(
+        default,
+        deserialize_with = "given",
+        skip_serializing_if = "Option::is_none"
+    )]
+    also_answers: Option<Vec<String>>,
+}
+
+/// A field that is there: one given as null is refused, as a value of
+/// another kind is.
+fn given<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
 }
 
 /// `document` as XMI: by the strict save, or, when that refuses content SACM
@@ -410,12 +454,26 @@ pub fn written(document: &Document) -> Result<String, WriteError> {
 /// documents are taken for one.
 pub fn digest(document: &Document) -> Option<String> {
     let written = written(document).ok()?;
-    let hash = Sha256::digest(written.as_bytes());
+    Some(hex(&Sha256::digest(written.as_bytes())))
+}
+
+/// The digest of `parts` in their order, each with its length: no two lists
+/// of other parts are taken for one.
+pub(crate) fn digest_of(parts: &[&str]) -> String {
+    let mut hash = Sha256::new();
+    for part in parts {
+        hash.update((part.len() as u64).to_le_bytes());
+        hash.update(part.as_bytes());
+    }
+    hex(&hash.finalize())
+}
+
+fn hex(hash: &[u8]) -> String {
     let mut out = String::from("sha256:");
     for byte in hash {
         out.push_str(&format!("{byte:02x}"));
     }
-    Some(out)
+    out
 }
 
 /// A JSON object whose keys are each given once: a key given twice is
@@ -552,6 +610,7 @@ pub fn write(
             .collect(),
         requests: kept.requests.iter().map(request_out).collect(),
         challenged: kept.challenged.iter().map(challenged_out).collect(),
+        snapshots: kept.snapshots.clone(),
         assessments: kept.assessments.iter().map(assessment_out).collect(),
         decisions: kept.decisions.clone(),
         suggestions: kept.suggestions.clone(),
@@ -626,13 +685,49 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             vec![format!("{} noLongerApplies", finding.id)],
         ));
     }
-    // An assessment names a package and its state for `cannot_judge`, and
+    // A packet is named by the number of a snapshot of the same node and
+    // SCCG version that a review was made from, each number once, and by what
+    // an agent filed only (#1834).
+    let mut packets = HashMap::new();
+    for snapshot in file.snapshots.iter().filter(|each| each.number > 0) {
+        if snapshot.number > crate::ID_MAX {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} number", snapshot.node)],
+            ));
+        }
+        if packets.insert(snapshot.number, snapshot).is_some() {
+            return Err(Refusal::new(ID_TWICE, vec![snapshot.number.to_string()]));
+        }
+    }
+    let marks =
+        (file.marks.iter()).map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    let assessments = (file.assessments.iter())
+        .map(|each| (&each.node, each.packet, &each.client, &each.sccg_version));
+    for (node, packet, client, version) in marks.chain(assessments) {
+        let Some(number) = packet else { continue };
+        let known = packets.get(&number).is_some_and(|held| {
+            held.node == *node && held.sccg_version == *version && held.not_performed.is_none()
+        });
+        if client.is_none() || !known {
+            return Err(Refusal::new(MALFORMED, vec![format!("{node} packet")]));
+        }
+    }
+    // An assessment names a package and a reason for `cannot_judge`, and
     // only then, neither blank.
     for assessment in &file.assessments {
         let cannot_judge = assessment.code == AssessmentCode::CannotJudge;
         let blank = assessment.cannot_judge.as_ref().is_some_and(|stopped| {
             stopped.package.trim().is_empty()
-                || stopped.state.trim().is_empty()
+                || stopped
+                    .state
+                    .as_ref()
+                    .is_some_and(|state| state.trim().is_empty())
+                || if gives_state(&assessment.sccg_version) {
+                    stopped.state.is_none()
+                } else {
+                    stopped.state.is_some() || stopped.reason.is_none()
+                }
                 || stopped
                     .reason
                     .as_ref()
@@ -657,6 +752,8 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             outcome,
             counter_goal,
             countered_by,
+            confirmed,
+            together,
             ..
         } = &finding.status
         {
@@ -668,6 +765,19 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             if (recorded || refuted_recorded) != counter_goal.is_some()
                 || (countered_by.is_some() && !refuted_recorded)
                 || (outcome.is_some() && finding.doubt.is_none())
+                // No outcome but `fixed` is given beside it.
+                || (*confirmed
+                    && (!matches!(outcome, None | Some(OutcomeOut::Fixed))
+                        || !crate::confirm::confirmation_holds(
+                            outcome.is_some(),
+                            finding.doubt.is_some(),
+                            (finding.no_longer_applies.as_ref()).map(|word| word.reason.as_str()),
+                        )))
+                || !crate::confirm::together_holds(
+                    *together,
+                    *confirmed,
+                    file.next.finding.saturating_sub(1),
+                )
                 || blank(counter_goal)
                 || blank(countered_by)
             {
@@ -794,15 +904,11 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
                     .contains(&assessment.guideline)
                 });
             let known = assessment.cannot_judge.as_ref().is_none_or(|stopped| {
-                case.catalogue
-                    .data_packages
+                ROLES
                     .iter()
-                    .any(|each| each.id == stopped.package)
-                    && case
-                        .catalogue
-                        .availability_states
-                        .iter()
-                        .any(|each| each.id == stopped.state)
+                    .find(|each| each.as_str() == assessment.filed_against.role)
+                    .and_then(|each| af_sccg::profile_of(case.catalogue, *each))
+                    .is_some_and(|profile| profile.supports(case.catalogue, &stopped.package))
             });
             if !of_pass || !known {
                 return Err(Refusal::new(MALFORMED, vec![at]));
@@ -837,9 +943,27 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
             .enumerate()
             .map(|(index, command)| step_in(&proposal.id, index, command.0))
             .collect::<Result<Vec<Step>, Refusal>>()?;
+        // The others only with a first, and each once: anything else is not
+        // written, and saying what it means would be a guess.
+        let answers: Vec<String> = proposal
+            .answers
+            .iter()
+            .chain(proposal.also_answers.iter().flatten())
+            .cloned()
+            .collect();
+        let once: std::collections::BTreeSet<&String> = answers.iter().collect();
+        if once.len() != answers.len()
+            || (proposal.also_answers.as_ref())
+                .is_some_and(|also| also.is_empty() || proposal.answers.is_none())
+        {
+            return Err(Refusal::new(
+                MALFORMED,
+                vec![format!("{} alsoAnswers", proposal.id)],
+            ));
+        }
         let mut made = Proposal::kept_as(
             proposal.id,
-            proposal.answers,
+            answers,
             steps,
             proposal.by,
             proposal.made_at,
@@ -861,6 +985,7 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
         made.pattern = proposal.pattern;
         made.why = proposal.why;
         made.linked = proposal.linked;
+        made.unnamed = proposal.unnamed;
         // A case strict writing refuses has no digest: no proposal is
         // current on it.
         made.current = now.is_some() && proposal.against == now;
@@ -871,6 +996,14 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.findings = file.findings.into_iter().map(finding_in).collect();
     review.marks = file.marks.into_iter().map(mark_in).collect();
     review.challenged = file.challenged.into_iter().map(challenged_in).collect();
+    if file
+        .snapshots
+        .iter()
+        .any(|snapshot| !snapshot.is_valid(case.catalogue))
+    {
+        return Err(Refusal::new(MALFORMED, vec!["snapshots".to_owned()]));
+    }
+    review.snapshots = file.snapshots;
     review.assessments = file.assessments.into_iter().map(assessment_in).collect();
     review.decisions = file.decisions;
     if let Some(report) = review.decision_not_written() {
@@ -903,6 +1036,9 @@ pub fn read_saved(bytes: &[u8], case: Case<'_>) -> Result<(Review, f64), Refusal
     review.last = file.next.finding.saturating_sub(1);
     review.last_proposal = file.next.proposal.saturating_sub(1);
     review.last_request = file.next.request.saturating_sub(1);
+    if let Some(misnumbered) = review.misnumbered() {
+        return Err(Refusal::new(MALFORMED, vec![misnumbered]));
+    }
     Ok((review, file.saved_at))
 }
 
@@ -985,7 +1121,7 @@ fn left_out(given: &Value, again: &Value, path: &str) -> Option<String> {
     }
 }
 
-const ROLES: [Role; 7] = [
+pub(crate) const ROLES: [Role; 7] = [
     Role::Claim,
     Role::Strategy,
     Role::Evidence,
@@ -1180,6 +1316,7 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by: said.by.clone(),
                 client: said.client.clone(),
                 reason: said.reason.clone(),
+                said_against: said.said_against.as_ref().map(against_out),
             }),
         status: match &finding.status {
             Status::Open => FindingStatusOut::Open {},
@@ -1188,15 +1325,19 @@ fn finding_out(finding: &Finding) -> FindingOut {
                 by,
                 note,
                 outcome,
+                together,
             } => FindingStatusOut::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
-                outcome: outcome.as_ref().map(|outcome| match outcome {
-                    Outcome::Fixed => OutcomeOut::Fixed,
-                    Outcome::Refuted { .. } => OutcomeOut::Refuted,
-                    Outcome::Recorded { .. } => OutcomeOut::Recorded,
+                outcome: outcome.as_ref().and_then(|outcome| match outcome {
+                    Outcome::Fixed { .. } => Some(OutcomeOut::Fixed),
+                    Outcome::Refuted { .. } => Some(OutcomeOut::Refuted),
+                    Outcome::Recorded { .. } => Some(OutcomeOut::Recorded),
+                    Outcome::NoLongerApplies => None,
                 }),
+                confirmed: finding.confirmed(),
+                together: *together,
                 counter_goal: outcome
                     .as_ref()
                     .and_then(Outcome::counter_goal)
@@ -1250,6 +1391,7 @@ fn finding_in(finding: FindingOut) -> Finding {
             by: said.by,
             client: said.client,
             reason: said.reason,
+            said_against: said.said_against.map(against_in),
         }),
         status: match finding.status {
             FindingStatusOut::Open {} => Status::Open,
@@ -1260,25 +1402,30 @@ fn finding_in(finding: FindingOut) -> Finding {
                 outcome,
                 counter_goal,
                 countered_by,
+                confirmed,
+                together,
             } => Status::Resolved {
                 at,
                 by,
                 note,
+                together,
                 // Read checks a recorded one names its counter goal, and a
                 // refuted one recorded in the case both its counter goals.
-                outcome: outcome.map(|outcome| match outcome {
-                    OutcomeOut::Fixed => Outcome::Fixed,
-                    OutcomeOut::Refuted => Outcome::Refuted {
-                        recorded: counter_goal.clone().zip(countered_by).map(
-                            |(counter_goal, countered_by)| crate::Refutation {
-                                counter_goal,
-                                countered_by,
-                            },
-                        ),
-                    },
-                    OutcomeOut::Recorded => Outcome::Recorded {
-                        counter_goal: counter_goal.unwrap_or_default(),
-                    },
+                outcome: outcome.map_or(confirmed.then_some(Outcome::NoLongerApplies), |outcome| {
+                    Some(match outcome {
+                        OutcomeOut::Fixed => Outcome::Fixed { confirmed },
+                        OutcomeOut::Refuted => Outcome::Refuted {
+                            recorded: counter_goal.clone().zip(countered_by).map(
+                                |(counter_goal, countered_by)| crate::Refutation {
+                                    counter_goal,
+                                    countered_by,
+                                },
+                            ),
+                        },
+                        OutcomeOut::Recorded => Outcome::Recorded {
+                            counter_goal: counter_goal.unwrap_or_default(),
+                        },
+                    })
                 }),
             },
             FindingStatusOut::Withdrawn { at } => Status::Withdrawn { at },
@@ -1319,6 +1466,7 @@ fn challenged_in(mark: ChallengedOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: None,
     }
 }
 
@@ -1331,6 +1479,7 @@ fn mark_out(mark: &Mark) -> MarkOut {
         sccg_version: mark.sccg_version.clone(),
         filed_against: against_out(&mark.filed_against),
         client: mark.client.clone(),
+        packet: mark.packet,
     }
 }
 
@@ -1343,6 +1492,7 @@ fn mark_in(mark: MarkOut) -> Mark {
         sccg_version: mark.sccg_version,
         filed_against: against_in(mark.filed_against),
         client: mark.client,
+        packet: mark.packet,
     }
 }
 
@@ -1365,6 +1515,7 @@ fn assessment_out(assessment: &Assessment) -> AssessmentOut {
         sccg_version: assessment.sccg_version.clone(),
         filed_against: against_out(&assessment.filed_against),
         client: assessment.client.clone(),
+        packet: assessment.packet,
     }
 }
 
@@ -1384,6 +1535,7 @@ fn assessment_in(assessment: AssessmentOut) -> Assessment {
         sccg_version: assessment.sccg_version,
         filed_against: against_in(assessment.filed_against),
         client: assessment.client,
+        packet: assessment.packet,
     }
 }
 
@@ -1428,7 +1580,9 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         .and_then(|against| digests.of(against));
     ProposalOut {
         id: proposal.id.clone(),
-        answers: proposal.answers.clone(),
+        answers: proposal.answers.first().cloned(),
+        also_answers: Some(proposal.answers.iter().skip(1).cloned().collect())
+            .filter(|also: &Vec<String>| !also.is_empty()),
         by: proposal.by.clone(),
         made_at: proposal.made_at,
         edited_at: proposal.edited_at,
@@ -1450,10 +1604,19 @@ fn proposal_out<'a>(proposal: &'a Proposal, digests: &mut Digests<'a>) -> Propos
         pattern: proposal.pattern.clone(),
         why: proposal.why.clone(),
         linked: proposal.linked.clone(),
+        unnamed: proposal.unnamed.clone(),
         commands: proposal
             .steps
             .iter()
             .map(|step| StrictMap(step_out(step)))
             .collect(),
     }
+}
+
+/// Whether an assessment made against SCCG `version` gives the state of the
+/// package that stopped it, as contract 4 (SCCG before 0.14.0) had it, and
+/// not the reviewer's reason.
+fn gives_state(version: &str) -> bool {
+    let mut parts = version.split('.').map(str::parse::<u32>);
+    matches!((parts.next(), parts.next()), (Some(Ok(0)), Some(Ok(minor))) if minor < 14)
 }

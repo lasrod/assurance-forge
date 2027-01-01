@@ -1,5 +1,6 @@
 import { defineConfig, devices, webkit } from '@playwright/test';
 import { releaseExitedBrowserPipes } from './e2e/browserPipes';
+import { reviewerSet } from './e2e/reviewer';
 import { expectTimeout, testTimeout } from './e2e/waits';
 
 // The port and the workers can be set from outside, as the nightly run does
@@ -54,7 +55,8 @@ export default defineConfig({
   // A failure keeps its trace, which `pnpm verify` puts in its report. Its
   // own folder: the capture run empties another.
   outputDir: 'test-results/e2e',
-  use: { baseURL: `http://${HOST}:${port}`, trace: 'retain-on-failure' },
+  // A review asks for a name before anything is recorded (#1925): the tests have one.
+  use: { baseURL: `http://${HOST}:${port}`, trace: 'retain-on-failure', storageState: reviewerSet(`http://${HOST}:${port}`, `http://${HOST}:${headersPort}`) },
   // Chromium, Firefox and WebKit (the nearest stand-in for Tauri on macOS and Linux): plan decision D1.
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
@@ -76,16 +78,20 @@ export default defineConfig({
     },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
   ],
+  // Vite refuses a second preview of one project, whatever its port, unless
+  // told it is meant (--bypass-lock): these two run together, and the capture
+  // run's (playwright.capture.config.ts) may run beside them. Each still
+  // fails on a port that is taken (--strictPort).
   webServer: [
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort`,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${port} --strictPort --bypass-lock`,
       url: `http://${HOST}:${port}/`,
       reuseExistingServer: false,
     },
     // The same build with the web application's headers (deploy/web/_headers,
     // #562), as the hosting sends them: e2e/csp.spec.ts runs on it.
     {
-      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${headersPort} --strictPort`,
+      command: `pnpm exec vite preview --outDir dist-e2e --host ${HOST} --port ${headersPort} --strictPort --bypass-lock`,
       url: `http://${HOST}:${headersPort}/`,
       reuseExistingServer: false,
       env: { ...withoutUndefined(process.env), AF_PREVIEW_HEADERS: '1' },

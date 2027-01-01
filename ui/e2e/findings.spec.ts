@@ -5,7 +5,7 @@
 // warning in the Problems list.
 
 import { expect, test, type Page } from '@playwright/test';
-import { copies } from './recovery-copies';
+import { copies, crash } from './recovery-copies';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 
@@ -185,7 +185,7 @@ test('a finding alone is kept by the recovery copy, and restored with it (FI12)'
   await page.getByTestId('finding-file').click();
   // No change of the document: the copy is for the finding.
   await expect.poll(() => copies(page)).toEqual([SAMPLE]);
-  await page.close({ runBeforeUnload: false });
+  await crash(page);
 
   const again = await context.newPage();
   await opened(again);

@@ -40,7 +40,9 @@ pub struct Finding {
     pub doubt: Option<String>,
     /// For a challenge the user ended (CR7): `fixed` (the case was changed),
     /// `refuted` (it does not hold; the note says why) or `recorded` (it
-    /// holds and stays, as the counter goal `counter_goal`).
+    /// holds and stays, as the counter goal `counter_goal`). For any other
+    /// finding, `no_longer_applies` when the user confirmed an agent's word
+    /// that it no longer applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A
@@ -86,6 +88,11 @@ pub struct Mark {
     /// The MCP client that filed it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `number` of one of the review's
+    /// `snapshots`. Absent for a person's, and where it was not recorded.
+    /// `different_data` of `review` says of which nodes the packets differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
     /// True for a challenge that found nothing (CR6), which has no pass.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub challenge: bool,
@@ -104,8 +111,8 @@ pub struct Assessment {
     pub guideline: String,
     /// `no_finding`, `not_applicable` or `cannot_judge`.
     pub code: String,
-    /// For `cannot_judge`: the data package that stopped it, its state,
-    /// and why, if the reviewer said.
+    /// For `cannot_judge`: the supporting package and reason.
+    /// Older assessments may have only the package and state.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cannot_judge: Option<CannotJudge>,
     /// `current`, `stale` or `orphaned` (FI4), as a mark's: a stale one
@@ -114,6 +121,11 @@ pub struct Assessment {
     /// The MCP client that recorded it, if an agent did (MF8); null for a
     /// person's.
     pub client: Option<String>,
+    /// The packet it was judged from: the `number` of one of the review's
+    /// `snapshots`. Absent for a person's, and where it was not recorded.
+    /// `different_data` of `review` says of which nodes the packets differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packet: Option<u32>,
 }
 
 /// What stopped a `cannot_judge`.
@@ -121,8 +133,9 @@ pub struct Assessment {
 pub struct CannotJudge {
     /// The data package's id, as the catalogue names it.
     pub package: String,
-    /// Its availability state, as the catalogue names it.
-    pub state: String,
+    /// Only for assessments saved before contract 5.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<String>,
     /// Why, as the reviewer wrote it: the case's content, data.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
@@ -133,8 +146,9 @@ pub struct CannotJudge {
 pub struct Proposal {
     /// Its id in the review, `P1`, `P2`, …: never reused in it.
     pub id: String,
-    /// The id of the finding it answers; null when it answers none.
-    pub answers: Option<String>,
+    /// The ids of the findings it answers; empty when it answers none.
+    #[serde(default)]
+    pub answers: Vec<String>,
     /// `open`, `accepted` or `rejected`.
     pub status: String,
     /// While it waits, `current` or `stale` (PP2); `decided` once accepted
@@ -148,10 +162,12 @@ pub struct Proposal {
     pub client: Option<String>,
     /// The ids its commands created, in order, as they are now: made again
     /// after the case changed, they may differ from those `propose` gave
-    /// (AU3).
+    /// (AU3). An element with no id until the proposal is made again is
+    /// left out.
     pub created: Vec<String>,
     /// Each element it created that has another id or identifier now than
-    /// when it was filed (AU3): name it by `is` in a later proposal.
+    /// when it was filed (AU3): name it by `is` in a later proposal. One
+    /// with no id now is left out, as of `created`.
     pub renamed: Vec<Renamed>,
     /// Why the case's last change left it stale (AU2), when it did:
     /// AF-REVIEW-014, AF-REVIEW-017, AF-REVIEW-030, AF-REVIEW-031,
@@ -204,6 +220,14 @@ pub struct Reason {
 /// `review`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Review {
+    /// Packet snapshots of the reviewed elements, including every package.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub snapshots: Vec<Value>,
+    /// The nodes whose results that count now were judged on different
+    /// data: what their packets hold changed during the review. Each result
+    /// still counts. All of them on every page; absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub different_data: Vec<NodeRef>,
     pub of: Of,
     /// The version of the Safety Case Core Guidelines catalogue built in.
     pub sccg_version: String,
@@ -265,7 +289,9 @@ pub struct Resolved {
     pub by: Option<String>,
     /// How it was resolved, if they said; null otherwise.
     pub note: Option<String>,
-    /// For a challenge (CR7): `fixed`, `refuted` or `recorded`.
+    /// For a challenge (CR7): `fixed`, `refuted` or `recorded`. For any
+    /// other finding, `no_longer_applies` when the user confirmed an agent's
+    /// word that it no longer applies.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub outcome: Option<String>,
     /// For a challenge recorded in the case, the counter goal's SACM id. A
@@ -285,17 +311,192 @@ pub struct Packet {
     /// The reference `file_finding`, `mark_nothing_found`, `cite_finding`
     /// and `no_longer_applies` take as `packet`: of the node, the
     /// catalogue's version and the case's `state`, opaque. Given after the
-    /// case changed, it is refused (AF-MCP-006).
+    /// case changed, it is refused (AF-MCP-006). Absent with `passes_only`,
+    /// which holds no data to review on.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub packet_ref: String,
     /// The packet as SCCG's contract shapes it, each guideline with only
     /// the fields of `guideline_fields`: with `pass`, only that pass and its
     /// guidelines; with `passes_only`, only `sccg_version`,
     /// `schema_version`, the node (`element`), `profile`, `passes`,
-    /// `review_pass_merge` and `review_result`.
+    /// `review_pass_merge` and `review_result`. Its `element` also says what
+    /// SCCG names no field for: the node's `name`, `context_names`,
+    /// `challenges`, `challenges_unplaced`, `undeveloped_below` and
+    /// `findings_of_another_role`.
+    /// Their texts are the case's content, as the packages' are.
     pub packet: Value,
     /// The fields each guideline of the packet has; the whole guideline is
     /// the answer of `guidelines` with its id.
     pub guideline_fields: Vec<String>,
+}
+
+/// `review_packets`: the packets of several nodes, what they share given
+/// once (#1924). A node's packet is what its entry in `nodes` holds, with
+/// what `catalogue` says of its profile and what `shared` holds of the
+/// elements, terms and packages it names: the same as `review_packet`
+/// gives of the node.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Packets {
+    pub of: Of,
+    /// The version of SCCG the packets are of: give it with `have`.
+    pub sccg_version: String,
+    /// The texts of SCCG that every node of a profile shares, but for those
+    /// of the profiles given in `have`; absent when that leaves none.
+    /// `profiles` holds each profile by its id: `profile`, its `passes`, its
+    /// `guideline_ids`, and which of its `data_packages` are required, with
+    /// when_absent, what an empty or not implemented one means.
+    /// `guidelines` and `prechecks` are given once each, by id, and what
+    /// every packet says (review_result, review_pass_merge,
+    /// when_unavailable, when_partial, availability_states) beside them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub catalogue: Option<Value>,
+    pub shared: SharedData,
+    pub nodes: Vec<NodePacket>,
+    /// The nodes this answer passes over, by why, as the code says: one too
+    /// large (AF-MCP-052) is still to review, with `review_packet`.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    /// How many of the request's nodes are passed over in all and not
+    /// assessed, those in `skipped` among them. Absent for none, and with
+    /// `nodes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
+    /// Once `left` is 0, the first of the request's nodes passed over that
+    /// this answer has no room to name: ask for the rest with it as
+    /// `skipped_from`. Absent when there is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_skipped: Option<String>,
+    /// How many nodes of the request have no profile, and so no packet:
+    /// `review_request` with `all_nodes` says which. Absent for none, and
+    /// with `nodes`.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub no_profile: u32,
+    /// How many more nodes `review_packets` has to give after these: of the
+    /// request, or of the `nodes` named. The nodes passed over are not
+    /// among them.
+    pub left: u32,
+    /// The first of those left; null for none.
+    pub next: Option<String>,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's shape
+fn is_zero(count: &u32) -> bool {
+    *count == 0
+}
+
+/// What several nodes of one answer of `review_packets` hold alike.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct SharedData {
+    /// Elements that several places name, by SACM id: an object with
+    /// `shared_element` in a node's data is the element of that id here,
+    /// with its own fields added.
+    pub elements: serde_json::Map<String, Value>,
+    /// Glossary terms that several places hold, each with its `term` and
+    /// `definition`: a term given as a text alone in a node's data is the
+    /// one here. A list, as a term is the case's text and never a key.
+    pub terms: Vec<Value>,
+    /// Data packages with nothing in them, by id: one given by its id alone
+    /// in a node's `data_packages` is the one here.
+    pub packages: serde_json::Map<String, Value>,
+}
+
+/// One node of `review_packets`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct NodePacket {
+    /// The node's own reference, as `review_packet` gives it: what
+    /// `record_reviews`, `file_finding`, `assess` and the rest take as
+    /// `packet`.
+    pub packet_ref: String,
+    /// The id of its review profile.
+    pub profile: String,
+    /// The node, as `review_packet` gives it: with its `name`, challenges
+    /// and what is undeveloped below it.
+    pub element: Value,
+    /// Its data packages, in the profile's order, each with its state and
+    /// data: judge the node on these. One given by its id alone holds
+    /// nothing: `shared.packages` says why.
+    pub data_packages: Vec<Value>,
+    /// Each pre-check's result, with `missing_fields` when it names any.
+    pub prechecks: Vec<Value>,
+}
+
+/// Nodes `review_packets` gives no packet of, for one reason.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Skipped {
+    /// Why, as a refusal's code.
+    pub code: String,
+    pub nodes: Vec<SkippedNode>,
+}
+
+/// A node `review_packets` passes over.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SkippedNode {
+    /// Its SACM id.
+    pub node: String,
+    /// The code's arguments for it.
+    pub arguments: Vec<String>,
+}
+
+/// `record_reviews`: what was recorded of each node, in the order given
+/// (#1924).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Recorded {
+    pub of: Of,
+    pub reviews: Vec<RecordedNode>,
+    /// How many nodes of the user's active review request are still to
+    /// assess and to be had from `review_packets`; absent on a file and
+    /// where no review request is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<u32>,
+    /// How many of the request's nodes `review_packets` passed over and
+    /// that are still not assessed: not in `left`, and not done.
+    /// `review_packets` names them once `left` is 0. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub skipped_total: u32,
+    /// How many warnings are left out of `reviews`, the last ones, as the
+    /// answer has no room for them; absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub warnings_left_out: u32,
+}
+
+/// What `record_reviews` recorded of one node, or why nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct RecordedNode {
+    /// The node's SACM id, cut where it is very long; null when the packet
+    /// reference cannot be read. The nodes are in the order given.
+    pub node: Option<String>,
+    /// Why nothing of it was recorded; absent when it was.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<Warning>,
+    /// The ids of its findings filed, in the order given.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub findings: Vec<String>,
+    /// How many of its guidelines were assessed here beside the findings.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub assessed: u32,
+    /// The guidelines nothing in this review has judged yet: assess them,
+    /// or cite a prior finding that states a problem under one. One still
+    /// here once its prior findings are judged is to be assessed itself.
+    /// Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unassessed: Vec<String>,
+    /// The ids of the node's open prior findings that nobody has cited or
+    /// said no longer to apply in this review, whether or not their
+    /// guidelines are judged: call cite_finding or no_longer_applies on
+    /// each, with the pass its packet gives it. The node is not done
+    /// before. Absent for none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub prior_findings: Vec<String>,
+    /// How many of them are left out, as the answer has no room for them:
+    /// read them in the node's packet. Absent for none.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub prior_findings_left_out: u32,
+    /// The marks its findings took away, as `file_finding` gives them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unmarked: Vec<String>,
+    /// What may be a slip in its findings, as `file_finding` gives it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<Warning>,
 }
 
 /// `file_finding`, `mark_nothing_found`, `cite_finding`,
@@ -362,8 +563,11 @@ pub struct Proposed {
     /// module with no interface public gives the module one, and from then
     /// on it publishes only its public elements (GSN v3 2:9.6.7;
     /// `setPublic`, MX16). The application's menu asks the user before it
-    /// does this; an agent is told here instead. An away element the
-    /// proposal adds that cites what is not published is listed too.
+    /// does this; an agent is told here instead. A `moveToModule` leaves
+    /// away elements so too, where the module it moves into does not
+    /// publish what they cite: tell the user which, as the application asks
+    /// before that move. An away element the proposal adds that cites what
+    /// is not published is listed too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unpublished: Vec<String>,
     /// The relationships (lines, by relationship id) it gives other
@@ -436,8 +640,15 @@ pub struct Requested {
     /// first node is the element the user chose.
     pub scope: String,
     /// The nodes to review, in the argument's order. A node removed since
-    /// has no identifier or kind.
+    /// has no identifier or kind. Absent when they are more than 50 and
+    /// `all_nodes` was not given: `review_packets` gives them to review.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub nodes: Vec<RequestedNode>,
+    /// How many nodes it is of, listed or not.
+    pub count: u32,
+    /// How many of them each review profile is for, by its id. Those of
+    /// none have no packet.
+    pub profiles: std::collections::BTreeMap<String, u32>,
     /// When the user asked, in milliseconds since 1970.
     pub at: u64,
 }

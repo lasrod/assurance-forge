@@ -98,8 +98,8 @@ pub struct Overview {
     pub languages: Vec<String>,
     /// The languages `propose` writes a text in (LG4, LG7): English, then
     /// the case's second language when it has one: the language other than
-    /// English its own texts hold, not those inside a pattern's copy, by
-    /// primary subtag (`ja` and `ja-JP` one); of several, the one the user
+    /// English its own texts hold, not those inside a pattern's copy nor
+    /// the names of packages, by primary subtag (`ja` and `ja-JP` one); of several, the one the user
     /// chose, else the one read, when they hold it, else the one most
     /// texts are held in, the first used on a tie; when they hold none,
     /// the one the user chose in Assurance Forge for this session, else
@@ -216,7 +216,8 @@ pub struct TableElement {
     /// The element's GSN kind, such as `goal` or `solution`, as the away
     /// element draws it.
     pub kind: String,
-    /// The module that declares it.
+    /// The participant module it is cited through, or else the one that
+    /// holds it.
     pub module: Names,
 }
 
@@ -274,7 +275,9 @@ pub struct NodeToken {
 /// A node as an agent reads it: its texts are the case's, data.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NodeRef {
-    /// The SACM id of the node, or of an ACP's description.
+    /// The SACM id of the node, or of an ACP's description. One that ends
+    /// in `!gone` and a number is of an element the user undid, whose id
+    /// another element has now: it names no element of the case.
     pub id: String,
     /// Its GSN identifier as the whole case shows it: `[Module]G1` where a
     /// node of another module has the same identifier, which each module
@@ -681,9 +684,10 @@ pub struct TreeRow {
     /// lines, by id (#1026): what is under it is not settled. A proposal
     /// changes the node it edits, or whose support or context it changes
     /// (the parent of what it adds, connects or cites, a line's parent
-    /// end), never a child it connects or a node it cites. A challenge made
-    /// While it builds skips such a node, for a later round. Absent when
-    /// none waits.
+    /// end), never a child it connects or a node it cites. A round of
+    /// challenges over a case still being built skips such a node, for a
+    /// later round; a node the user named by itself is challenged all the
+    /// same. Absent when none waits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub proposals_waiting: Vec<String>,
 }

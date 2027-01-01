@@ -10,47 +10,46 @@
     "build": "tsc --noEmit -p tsconfig.app.json && vite build && node scripts/check-dist.mjs dist",
     "build:connect": "tsc --noEmit -p tsconfig.app.json && vite build --config vite.connect.config.ts && node scripts/check-dist.mjs dist-connect",
     "build:e2e": "vite build --mode e2e --outDir dist-e2e && vite build --mode e2e --config vite.connect.config.ts",
-    "check": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.node.json && tsc -p tsconfig.contract.json && eslint . --max-warnings 0 && vitest run && node --test scripts/woff2.test.mjs eslint/boundaries.test.mjs scripts/changelog.test.mjs contract/compare.test.mjs",
+    "check": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.node.json && tsc -p tsconfig.contract.json && eslint . --max-warnings 0 && vitest run && node --test scripts/woff2.test.mjs scripts/viewer.test.mjs scripts/icons.test.mjs scripts/wasm-tools.test.mjs eslint/boundaries.test.mjs scripts/changelog.test.mjs contract/compare.test.mjs",
     "e2e": "pnpm build:e2e && playwright test",
     "verify": "node scripts/verify.mjs",
     "package": "node scripts/package.mjs",
     "icons": "node scripts/icons.mjs"
   },
   "dependencies": {
-    "@assurance-forge/datum-charts": "0.6.2",
-    "@assurance-forge/datum-css": "0.6.2",
-    "@assurance-forge/datum-fonts": "0.6.2",
-    "@assurance-forge/datum-quantity": "0.6.2",
-    "@assurance-forge/datum-react": "0.6.2",
-    "@assurance-forge/datum-tokens": "0.6.2",
+    "@assurance-forge/datum-charts": "0.6.7",
+    "@assurance-forge/datum-css": "0.6.7",
+    "@assurance-forge/datum-fonts": "0.6.7",
+    "@assurance-forge/datum-quantity": "0.6.7",
+    "@assurance-forge/datum-react": "0.6.7",
+    "@assurance-forge/datum-tokens": "0.6.7",
     "@tauri-apps/api": "2.12.4",
-    "lucide-react": "^0.511.0",
+    "lucide-react": "^1.96.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "@eslint/js": "^9.30.0",
-    "@playwright/test": "1.61.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "1.66.1",
     "@tauri-apps/cli": "2.12.6",
-    "@types/node": "^22.15.0",
-    "@types/react": "^19.1.0",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
-    "@vitejs/plugin-react": "^4.5.2",
-    "@vitest/coverage-v8": "4.1.12",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitest/coverage-v8": "5.1.2",
     "axe-core": "4.14.1",
-    "binaryen": "132.0.0",
-    "eslint": "^9.30.0",
-    "eslint-plugin-react-hooks": "^5.2.0",
-    "globals": "^16.2.0",
+    "binaryen": "134.0.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.1",
     "happy-dom": "21.0.4",
-    "typescript": "~5.8.3",
-    "typescript-eslint": "^8.35.0",
-    "vite": "^6.3.5",
-    "vitest": "^4.1.12"
+    "marked": "18.4.4",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
   },
   "pnpm": {
-    "onlyBuiltDependencies": [
-      "esbuild"
-    ]
+    "onlyBuiltDependencies": []
   }
 }

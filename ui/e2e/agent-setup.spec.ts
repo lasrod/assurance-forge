@@ -1,4 +1,4 @@
-// The setup of each client in View ▸ Agents (MCP)… (milestone 5, step 4;
+// The setup of each client in Review ▸ Agents… (milestone 5, step 4;
 // RA17; #1321): Claude Code, Claude Desktop, Codex, VS Code, Cursor, Gemini
 // CLI and any other MCP client, each with what the user runs or pastes, Copy
 // giving what is shown, and a (?) saying where it goes; VS Code and Cursor
@@ -286,10 +286,18 @@ for (const [platform, system, bundle, program] of [
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program]);
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('Asked your browser to download it.');
     await clients.getByRole('radio', { name: 'Claude Desktop', exact: true }).check();
+    await expect(dialog.getByTestId('agents-download')).toContainText('Use the bundle or the configuration below, never both.');
+    await expect(dialog.getByTestId('agents-download')).toContainText('remove any old assurance-forge entry');
+    const help = dialog.getByTestId('agents-download-tip');
+    await help.getByRole('button').click();
+    await expect(await toggletipSaid(help)).toContainText('remove only assurance-forge under mcpServers');
+    await page.keyboard.press('Escape');
     // What was said of the program is not said of the bundle.
     await expect(dialog.getByTestId('agents-download-asked')).toHaveText('');
     await dialog.getByRole('link', { name: `Download the bundle for ${system}`, exact: true }).click();
     expect(await page.evaluate(() => window.__opened)).toEqual([DOWNLOADS + program, DOWNLOADS + bundle]);
+    await clients.getByRole('radio', { name: 'Codex', exact: true }).check();
+    await expect(dialog.getByTestId('agents-download')).not.toContainText('Use the bundle');
     // Known from the browser: not asked.
     await expect(dialog.getByRole('radiogroup', { name: 'Your system' })).toHaveCount(0);
     await expect(dialog.getByRole('link', { name: /^Release 0\.5\.0/ })).toHaveAttribute('href', 'https://github.com/lasrod/assurance-forge/releases/tag/0.5.0');
@@ -329,17 +337,21 @@ test('the browser’s dialog is three steps, the code’s place kept while agent
     window.WebSocket = class {
       onopen: (() => void) | null = null;
       onclose: (() => void) | null = null;
+      onmessage: ((event: { data: string }) => void) | null = null;
       constructor() {
         queueMicrotask(() => ('answered' in window ? this.onopen?.() : this.onclose?.()));
       }
-      send() {}
+      // An af-mcp given another code: only what it says answers the page, not its taking the connection (#1737).
+      send() {
+        queueMicrotask(() => this.onmessage?.({ data: JSON.stringify({ challenge: { mcp: '0', proof: '0' } }) }));
+      }
       close() {}
     } as unknown as typeof WebSocket;
   });
   await opened(page, '&lang=en&agentsRelease=0.5.0');
   const dialog = await agentsDialog(page);
   await expect(dialog.getByTestId('agents-steps').getByRole('heading', { level: 3 })).toHaveText(['Set up your agent', 'Pair your agent', 'Agents that have called']);
-  await expect(dialog.getByTestId('agents-pairing-off')).toBeVisible();
+  await expect(dialog.getByTestId('agents-pairing-off')).toContainText('Turn on “Let my agents reach this case” first');
   const copy = dialog.getByRole('button', { name: 'Copy the pairing code' });
   await expect(copy).toHaveAttribute('aria-disabled', 'true');
   await expect(copy).toHaveAccessibleDescription('Turn on “Let my agents reach this case” first');
@@ -690,4 +702,32 @@ test('in Japanese, a Copy’s result is shown beside it (#1133)', async ({ page 
   await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined }));
   await copy.click();
   await expect(dialog.getByTestId('agents-pairing-copied')).toHaveText('コピーできませんでした。');
+});
+
+test('the status after closing Agents agrees with the latest Copy when the first one was delayed', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] })));
+  await opened(page, '&lang=en&agents=fake');
+  await page.evaluate(() => {
+    window.__assuranceForgeAgents!.link({ listening: true, failed: null, pairing: { code: 'K7QM4TXD9PWRH2FB', state: 'dialing', refused: null } });
+    let first = true;
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          if (!first) return;
+          first = false;
+          await new Promise<void>((resolve) => window.addEventListener('refuse-copy', () => resolve(), { once: true }));
+          throw new Error('denied');
+        },
+      },
+    });
+  });
+  const dialog = await agentsDialog(page);
+  await dialog.getByRole('button', { name: 'Copy the pairing code' }).click();
+  await dialog.getByRole('button', { name: 'Copy the setup for Claude Code' }).click();
+  await expect(dialog.getByTestId('agents-setup-copied')).toHaveText('Setup for Claude Code copied.');
+  await page.evaluate(() => window.dispatchEvent(new Event('refuse-copy')));
+  await dialog.getByTestId('agents-close').click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByTestId('status')).toHaveText('Setup for Claude Code copied.');
 });

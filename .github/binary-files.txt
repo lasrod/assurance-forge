@@ -1,4 +1,4 @@
-5dac9f4d8146d9c6b6f25218139a813a8c9c5cdebeb6a7e4f971eb0ffcaf1330  assets/icon.icns
+462e2d703f4179f81c0fbfcb90a305086b9aa54727092b3a8901d1b4e9e0672c  assets/icon.icns
 b382d0101d3630667b25f643130102cf630698c789e4140d08cf734334508bdd  assets/icon.ico
 21a41e9c4445e1fc08a0c3dd0f19e68a296978fdca6a5ba6da9172411e1bb56a  assets/icon.png
 ae683a031a3ee6c04d82fcfd5415f23b1a84e04f8b7d48af9afd95e223696650  assets/icons/128x128.png
@@ -75,6 +75,6 @@ befcf4ea11584b028262d4c576d71c37778cb0922d2e10f7a7a041d8f3a968f6  testdata/revie
 7ed1207b5cf7fb765a5163ec585d7c1576df5c867cd301e61dc5cd5a35a5f1f6  testdata/review-eval/warehouse-forklift/evidence/LHT-02.pdf
 8453562e37ea21040d69fe6e199b07196798324c85cd52c935f9399746e01e89  testdata/review-eval/warehouse-forklift/evidence/PDT-09.pdf
 3be059002929995366174bc2e9cce24191a4c94bf0b747cc36ee677c9003178e  testdata/review-eval/warehouse-forklift/evidence/SCT-05.pdf
-b93b7a97496ed8a1363f4fe54d5cc2d644d4716b1d9c8ff1ef3c86cb833f8ea9  ui/e2e/drawing.spec.ts-snapshots/core-dark-chromium-win32.png
-01562663f0923442c0e31e8060295f82c133b1528befd116a0b8fca5911fa4fa  ui/e2e/drawing.spec.ts-snapshots/core-light-chromium-win32.png
+3f3dcf52ac5df884580f2f9a17b921c8067a3fbbbd970ed10a5b955e19a32615  ui/e2e/drawing.spec.ts-snapshots/core-dark-chromium-win32.png
+4b0d0e46ad5b2ad646d037763b03774dc492181d8466cc66ee3efc3251bab9c0  ui/e2e/drawing.spec.ts-snapshots/core-light-chromium-win32.png
 70e18e915eee5bb2c378f53be83fdf9c6a6c98e8d0ffb603bd77a97827581e3d  ui/public/favicon.ico

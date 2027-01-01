@@ -15,8 +15,12 @@ function entry(errors: number, warnings: number, clashes: string[]): LibraryEntr
     identifier: 'p',
     version: '1',
     intent: null,
+    applicability: null,
+    consequences: null,
     nameLanguage: null,
     intentLanguage: null,
+    applicabilityLanguage: null,
+    consequencesLanguage: null,
     problems: [],
     counts: { errors, warnings, infos: 0 },
     unusable: null,
@@ -52,6 +56,36 @@ describe('a pattern of the library', () => {
     expect(shown).toContain('<span lang="de">Für jeden Befehl</span>');
     // Its file's name in its place is no text of the pattern.
     expect(detail(named('k', null, null))).toMatch(/<h3[^>]* id="[^"]+">f<\/h3>/);
+  });
+
+  it('says when it can be used and what it leaves open, each in its language, or that it does not say (#1973)', () => {
+    const made = named('k', 'Commands', 'en');
+    const without = detail(made);
+    const none = translate('en', 'propertyNone');
+    expect(without).toMatch(new RegExp(`Applicability<.*?>${none}<.*Consequences<.*?>${none}<`, 's'));
+    const said = detail({
+      ...made,
+      summary: { ...made.summary, applicability: 'Ein Programm', applicabilityLanguage: 'de', consequences: 'Each is open', consequencesLanguage: 'en' },
+    });
+    expect(said).toMatch(/Applicability.*<span lang="de">Ein Programm<\/span>.*Consequences.*<span lang="en">Each is open<\/span>/s);
+  });
+
+  it('says what is wrong before its description, which may be long', () => {
+    const made = named('k', 'Commands', 'en');
+    const other = named('other', 'Braking', 'en');
+    const shown = renderToStaticMarkup(
+      createElement(EntryDetail, {
+        entry: { ...made, clashes: ['other'] },
+        groups: [{ key: 'g', kind: 'folder', source: 'x', location: '/x', found: true, entries: [made, other] }],
+        t,
+        language: 'en',
+        whyNot: null,
+        onUse: () => {},
+        onOpen: () => {},
+      }),
+    );
+    expect(shown.indexOf('patterns-clash')).toBeGreaterThan(shown.indexOf('patterns-use'));
+    expect(shown.indexOf('patterns-clash')).toBeLessThan(shown.indexOf('patterns-properties'));
   });
 
   it('names the patterns it clashes with, each in its language', () => {

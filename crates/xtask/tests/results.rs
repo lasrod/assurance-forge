@@ -252,6 +252,66 @@ fn only_a_job_that_passed_and_printed_its_lines_shows_a_pass() {
         let shown = shows(&browser, &job(Some("success")), &line(rest));
         assert_eq!(shown.is_ok(), passes, "{rest}");
     }
+    // A file of interface tests: its line has no names, so a test left out
+    // may be the one the check is about.
+    let interface = from("*✓*src/core/webAgents.test.ts *tests*");
+    for (rest, passes) in [
+        (
+            "\u{1b}[32m✓\u{1b}[39m src/core/webAgents.test.ts \u{1b}[2m(\u{1b}[22m\u{1b}[2m33 tests\u{1b}[22m\u{1b}[2m)\u{1b}[22m",
+            true,
+        ),
+        (
+            "\u{1b}[32m✓\u{1b}[39m src/core/webAgents.test.ts \u{1b}[2m(\u{1b}[22m\u{1b}[2m33 tests\u{1b}[22m\u{1b}[2m | \u{1b}[22m\u{1b}[33m1 skipped\u{1b}[39m\u{1b}[2m)\u{1b}[22m",
+            false,
+        ),
+    ] {
+        let shown = shows(&interface, &job(Some("success")), &line(rest));
+        assert_eq!(shown.is_ok(), passes, "{rest}");
+    }
+}
+
+/// Whether the file of `evidence`, a test of the core or the interface, has
+/// the test it names. An interface test is named by its title's letters and
+/// digits.
+fn has_its_test(file: &str, evidence: &str) -> bool {
+    let (path, name) = evidence.split_once('#').expect("a file and a test");
+    if path.ends_with(".rs") {
+        return file.contains(&format!("fn {name}("));
+    }
+    let plain = |text: &str| -> String {
+        text.chars()
+            .filter(char::is_ascii_alphanumeric)
+            .map(|letter| letter.to_ascii_lowercase())
+            .collect()
+    };
+    plain(file).contains(&plain(name))
+}
+
+/// CI's log names the file of an interface test and not the test, so one that
+/// was removed or renamed would still seem to pass.
+#[test]
+fn each_check_names_a_test_its_file_has() {
+    let checks = checks(&read(CHECKS)).expect("the checks");
+    let mut looked_at = 0;
+    for check in &checks {
+        let path = check.evidence.split('#').next().unwrap_or_default();
+        let is_test = path.contains("/tests") && path.ends_with(".rs") || path.ends_with(".ts");
+        // A retired check is on no page recorded from now on.
+        let is_used = ["main", "weekly", "1.0.0"].iter().any(|on| check.is_on(on));
+        if !is_test || !is_used {
+            continue;
+        }
+        assert!(
+            has_its_test(&read(path), &check.evidence),
+            "{} is not in its file",
+            check.evidence
+        );
+        looked_at += 1;
+    }
+    assert!(looked_at > 100, "only {looked_at} were looked at");
+    let evidence = "ui/src/core/webAgents.test.ts#proves-nothing-to-a-program";
+    assert!(has_its_test("it('proves nothing to a program')", evidence));
+    assert!(!has_its_test("it('proves something')", evidence));
 }
 
 #[test]
@@ -274,7 +334,7 @@ fn a_check_that_does_not_say_what_shows_that_it_ran_is_refused() {
 }
 
 #[test]
-fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
+fn a_check_is_recorded_on_the_pages_it_says_alone() {
     let with = |only: &str| {
         checks(&format!(
             "[[check]]\nevidence = \"a#b\"\ntitle = \"T\"\nchecked = \"C\"\nexpected = \"E\"\nlimits = \"L\"\n{only}\
@@ -285,6 +345,7 @@ fn what_ci_does_for_a_release_or_each_week_is_on_that_page_alone() {
         ("", [true, true, false]),
         ("only = \"release\"\n", [false, true, false]),
         ("only = \"weekly\"\n", [false, false, true]),
+        ("only = \"retired\"\n", [false, false, false]),
     ] {
         let check = &with(only).unwrap_or_else(|error| panic!("{error}"))[0];
         assert_eq!(
@@ -363,4 +424,53 @@ fn a_page_says_what_a_list_of_passes_hides() {
     };
     assert_eq!(corrected(&of("0.5.0"), &checks), Ok(()));
     assert!(corrected(&of("0.5"), &checks).is_err());
+}
+
+#[test]
+fn the_weekly_properties_checks_require_the_active_session_and_all_files() {
+    let checks = checks(&read(CHECKS)).expect("the checks");
+    let source = |evidence: &str| {
+        let check = checks
+            .iter()
+            .find(|check| check.evidence == evidence)
+            .unwrap_or_else(|| panic!("missing {evidence}"));
+        assert!(check.is_on("weekly"));
+        assert!(!check.is_on("main") && !check.is_on("0.8.0"));
+        let [from] = check.from.as_slice() else {
+            panic!("one job for {evidence}")
+        };
+        assert_eq!(from.workflow, "Properties");
+        assert!(from.by_hand);
+        from
+    };
+    let active = source("crates/af-desktop/packaging/network-use.mjs#use");
+    assert_eq!(active.job, "Connections while the application is used");
+    assert_eq!(active.on, "Windows");
+    let passed = job(Some("success"));
+    let lines = [
+        "network-check: a request of the page to another computer is noticed, and so is a connection",
+        "network-check: the case is opened and edited",
+        "network-check: the case is saved",
+        "network-check: the diagram is exported",
+        "network-check: while a case was opened, edited, saved and exported, the webview made no connection beyond the computer",
+    ];
+    let log = lines.join("\n");
+    assert_eq!(shows(active, &passed, &log), Ok(()));
+    let idle =
+        "network-check: the webview of the release build made no connection beyond the computer";
+    for line in lines {
+        for instead in [idle, ""] {
+            assert!(
+                shows(active, &passed, &log.replace(line, instead)).is_err(),
+                "{line}, with {instead:?}"
+            );
+        }
+    }
+    let files = source("crates/af-api/examples/hostile.rs#all");
+    assert_eq!(files.job, "Files made to be slow");
+    assert_eq!(files.on, "Linux");
+    assert_eq!(shows(files, &passed, "23 files opened, 0 failed"), Ok(()));
+    for wrong in ["22 files opened, 0 failed", "23 files opened, 1 failed"] {
+        assert!(shows(files, &passed, wrong).is_err());
+    }
 }

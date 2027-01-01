@@ -12,17 +12,20 @@
 //! package, such as a confidence argument kept when its ACP was removed
 //! (W36; A8, A9). Then only the relationship's `metaClaim` changes.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 use sacm::edit::{
-    self, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue, DeleteElement,
-    SetReferences,
+    self, AddReference, BatchError, BatchMutation, CreateArgumentPackage, CreateTaggedValue,
+    DeleteElement,
 };
 use sacm::model::{Document, ElementId, ElementKind as SacmKind, LangString, ReferenceEnd};
 
 use super::{AddError, Added, Identifiers, Line, Refusal, argument_package, new_node, package_of};
 use crate::ElementKind;
-use crate::view::{ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label};
+use crate::across::{Circles, gaining};
+use crate::view::{
+    ACP_ARGUMENT, ACP_DESCRIPTION, ACP_GOAL, ACP_KEY, EdgeKind, NodeKind, View, acp_label,
+};
 
 /// The prefix of a confidence Claim's identifier (A4).
 pub const ACP_PREFIX: &str = "ACP";
@@ -66,6 +69,9 @@ pub struct AcpGoal {
     pub label: String,
     /// Why the line's ACP cannot name it, or `None`.
     pub refusal: Option<Refusal>,
+    /// The module references that would stand for it too once it is linked,
+    /// as it loses the mark of a goal made for an ACP (W36, V16, #1827).
+    pub references: Vec<String>,
 }
 
 /// AF-EDIT-079 as an add of an element of its own says it in a contract
@@ -110,7 +116,8 @@ pub fn acp_choices(document: &Document, view: &View, line: Line<'_>) -> AcpChoic
 /// (AF-EDIT-034), which would make that argument its own confidence
 /// argument. The top goal of the argument the line is in is that, and so is
 /// the top goal of an argument holding a line whose confidence argument
-/// holds this line, through any chain of ACPs (#949).
+/// holds this line, through any chain of ACPs (#949) or another module
+/// (#1757).
 ///
 /// A top goal is a Goal the view draws that no `SupportedBy`, `InContextOf`
 /// or neutral line reaches, that challenges nothing, and that is not a
@@ -142,7 +149,16 @@ fn acp_goals(
         .filter(|edge| edge.kind == EdgeKind::Challenge)
         .map(|edge| edge.from.as_str())
         .collect();
-    let above = above(view, line.from);
+    // The argument the line is in, and each that holds it: by a line other
+    // than a challenge, by an ACP to the upper end of its line (#949), and
+    // through another module, as AF-GSN-035 follows them (#1757).
+    let above = Circles::of(document, view).above([line.from]).any;
+    let acps: HashSet<(&str, &str)> = view
+        .acps
+        .iter()
+        .map(|acp| (acp.relationship.as_str(), acp.claim.as_str()))
+        .collect();
+    let gained = gaining(document, view, &acps);
     view.nodes
         .iter()
         .filter(|node| {
@@ -169,83 +185,17 @@ fn acp_goals(
             Some(AcpGoal {
                 claim: node.id.clone(),
                 label: acp_label(document, line.relationship, node.id.as_str())?,
+                references: gained
+                    .get(node.id.as_str())
+                    .filter(|_| refusal.is_none())
+                    .into_iter()
+                    .flatten()
+                    .map(|reference| (*reference).to_owned())
+                    .collect(),
                 refusal,
             })
         })
         .collect()
-}
-
-/// The node `id` and every node above it by `SupportedBy`, `InContextOf` or
-/// neutral lines: the argument it is part of. A confidence argument's top
-/// goal reaches up through each ACP naming it to the upper end of the line
-/// that ACP sits on (#949): that line's argument holds the confidence
-/// argument too, so naming one of its goals would make it its own, through a
-/// chain of ACPs as directly.
-fn above<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
-}
-
-/// The node `id` and every node whose argument it holds, as [`above`]
-/// reads it the other way (#954): every node below it by `SupportedBy`,
-/// `InContextOf` or neutral lines, and the confidence argument of each line
-/// that hangs from one of them, the Claim of each ACP E11 draws on it and
-/// what is below that, through any chain of ACPs. A line from a node of it
-/// to `id` would make each such line part of its own confidence argument
-/// where an ACP is on the way, as [`above`] refuses a link (AF-EDIT-034).
-pub(crate) fn within<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Down)
-}
-
-/// The nodes whose argument holds the node `id`, [`within`] each of them,
-/// found once for all of them (W96, #1324): `id` and every node reached
-/// from it upward by lines other than challenges and by ACPs.
-pub(crate) fn holding<'v>(view: &'v View, id: &'v str) -> HashSet<&'v str> {
-    reach(view, id, Toward::Up)
-}
-
-/// Which way [`reach`] follows lines and ACPs.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Toward {
-    /// From a line's lower end to its upper end, and from an ACP's Claim to
-    /// the upper end of its line.
-    Up,
-    /// From a line's upper end to its lower end, and from the upper end of
-    /// an ACP's line to its Claim.
-    Down,
-}
-
-/// The node `id` and every node reached from it by lines other than
-/// challenges and by ACPs, `toward` up or down. Each step is looked up, not
-/// searched for: a search of every line for each node grew with the square
-/// of the case (H4).
-fn reach<'v>(view: &'v View, id: &'v str, toward: Toward) -> HashSet<&'v str> {
-    let mut next: HashMap<&str, Vec<&str>> = HashMap::new();
-    let lines = view
-        .edges
-        .iter()
-        .filter(|edge| edge.kind != EdgeKind::Challenge)
-        .map(|edge| (edge.from.as_str(), edge.to.as_str()));
-    let acps = view
-        .acps
-        .iter()
-        .map(|acp| (acp.from.as_str(), acp.claim.as_str()));
-    for (upper, lower) in lines.chain(acps) {
-        let (at, to) = match toward {
-            Toward::Up => (lower, upper),
-            Toward::Down => (upper, lower),
-        };
-        next.entry(at).or_default().push(to);
-    }
-    let mut found: HashSet<&str> = HashSet::from([id]);
-    let mut todo = vec![id];
-    while let Some(at) = todo.pop() {
-        for &to in next.get(at).into_iter().flatten() {
-            if found.insert(to) {
-                todo.push(to);
-            }
-        }
-    }
-    found
 }
 
 /// W33: why a node cannot take an ACP. A Solution or a Context can in GSN v3
@@ -318,14 +268,49 @@ fn holder_refusal(document: &Document, plan: &Plan, kind: AcpKind) -> Option<Ref
     }
 }
 
+/// W34, W57: the name of the module made for the ACP `identifier`: `name`,
+/// or [`Refusal::ModuleNameTaken`] when another module has it. One whose
+/// last word is an ACP's number ("Confidence ACP1") is the interface's own,
+/// which no one chose: a module kept from an ACP since removed or renamed,
+/// or a proposal accepted before this one, may have it. It then ends in
+/// `identifier`, or in that and `-2`, `-3` …, as W108 names one: the first
+/// that is free (#1771).
+fn module_name_for(document: &Document, name: &str, identifier: &str) -> Result<String, Refusal> {
+    let checked = |name: &str| super::module::checked_name(document, None, name).map(str::to_owned);
+    let refusal = match checked(name) {
+        Err(refusal @ Refusal::ModuleNameTaken) => refusal,
+        decided => return decided,
+    };
+    let numbered = |word: &str| {
+        word.strip_prefix(ACP_PREFIX).is_some_and(|number| {
+            !number.is_empty() && number.bytes().all(|digit| digit.is_ascii_digit())
+        })
+    };
+    let Some((words, _)) = name
+        .trim()
+        .rsplit_once(' ')
+        .filter(|(_, last)| numbered(last))
+    else {
+        return Err(refusal);
+    };
+    let own = format!("{words} {identifier}");
+    std::iter::once(own.clone())
+        .chain((2..).map(|n: u32| format!("{own}-{n}")))
+        .find_map(|name| checked(&name).ok())
+        .ok_or(refusal)
+}
+
 /// W34: adds an ACP of `kind` to `line`, as one batch. The confidence
 /// `Claim` is the element answered. A confidence argument's package is named
-/// `package_name`, which the interface words; a description and a local
-/// goal make none.
+/// `package_name`, which the interface words, or, when another module has
+/// that name and it ends in an ACP's number, the next free one
+/// ([`module_name_for`]); a description and a local goal make none.
 ///
 /// # Errors
 ///
-/// What [`acp_choices`] refuses, as [`AddError::Refused`]; [`AddError::Edit`]
+/// What [`acp_choices`] refuses, and for a confidence argument
+/// [`Refusal::ModuleNameEmpty`] and [`Refusal::ModuleNameTaken`] for its
+/// module's name (W57), as [`AddError::Refused`]; [`AddError::Edit`]
 /// when libSACM refused an operation, which is a fault in these rules. The
 /// document is then unchanged.
 pub fn add_acp(
@@ -340,10 +325,13 @@ pub fn add_acp(
         return Err(AddError::Refused(refusal));
     }
     let identifier = Identifiers::of(document, view).next_prefixed(ACP_PREFIX);
-    let named: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
+    // W57: the name of a module made here is checked as any other's.
+    let package_name = match kind {
+        AcpKind::Argument => {
+            module_name_for(document, package_name, &identifier).map_err(AddError::Refused)?
+        }
+        AcpKind::Description | AcpKind::LocalGoal => String::new(),
+    };
     // A confidence argument's package goes beside the line's, under what
     // holds it, or at the top of the file.
     let holder = document
@@ -355,7 +343,7 @@ pub fn add_acp(
         let package = match kind {
             AcpKind::Description | AcpKind::LocalGoal => plan.package.clone(),
             AcpKind::Argument => {
-                let name = LangString::new(package_name);
+                let name = LangString::new(&package_name);
                 let created = tx.apply(match holder.clone() {
                     Some(parent) => CreateArgumentPackage::new(parent, name),
                     None => CreateArgumentPackage::root(name),
@@ -368,23 +356,23 @@ pub fn add_acp(
         // A9: a local goal, marked as made for its ACP, which removing the
         // ACP may delete with it (A10); a goal linked to it is not.
         let mark = match kind {
-            AcpKind::Description => Some(ACP_DESCRIPTION),
-            AcpKind::LocalGoal => Some(ACP_GOAL),
-            AcpKind::Argument => None,
+            AcpKind::Description => ACP_DESCRIPTION,
+            AcpKind::LocalGoal => ACP_GOAL,
+            // #1827: its goal, marked too, so that a reference to a module
+            // around it does not come to stand for it (V16).
+            AcpKind::Argument => ACP_ARGUMENT,
         };
-        if let Some(mark) = mark {
-            tx.apply(CreateTaggedValue::new(
-                claim.clone(),
-                LangString::new(ACP_KEY),
-                LangString::new(mark),
-            ))?;
-        }
-        let mut claims = named.clone();
-        claims.push(claim.clone());
-        tx.apply(SetReferences::new(
+        tx.apply(CreateTaggedValue::new(
+            claim.clone(),
+            LangString::new(ACP_KEY),
+            LangString::new(mark),
+        ))?;
+        // Added, not set: the others it names stay, one of another file too,
+        // which is no id of this one (#1771).
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            claim.clone(),
         ))?;
         made = Some(claim.as_str().to_owned());
         Ok(())
@@ -401,9 +389,10 @@ pub fn add_acp(
 
 /// W36: names the goal `claim`, the top goal of an argument package, as an
 /// ACP of `line`: the relationship's `metaClaim` gains it, after any it
-/// names. A goal W34 made in its line's package loses the mark that says so
-/// (A10): it is now linked, and stays when an ACP of it is removed. Nothing
-/// else changes.
+/// names. A goal W34 made for an ACP loses the mark that says so (A10): it is
+/// now linked, and one in its line's package stays when an ACP of it is
+/// removed. A module reference then stands for it too (V16), which
+/// [`AcpGoal::references`] names. Nothing else changes.
 ///
 /// # Errors
 ///
@@ -425,15 +414,10 @@ pub fn link_acp(
     if let Some(refusal) = goal.refusal {
         return Err(AddError::Refused(refusal));
     }
-    let mut claims: Vec<ElementId> = document
-        .get(plan.relationship.as_str())
-        .map(|relationship| relationship.meta_claims().to_vec())
-        .unwrap_or_default();
     let named = document
         .get(claim)
         .map(|element| element.id().clone())
         .ok_or(AddError::Refused(Refusal::NotATopGoal))?;
-    claims.push(named);
     // Each tag that marks it as made for an ACP: a file may hold two.
     let marks: Vec<ElementId> = document
         .get(claim)
@@ -441,17 +425,17 @@ pub fn link_acp(
             goal.tagged_values()
                 .filter(|tag| {
                     first_content(tag.key()) == Some(ACP_KEY)
-                        && first_content(tag.content()) == Some(ACP_GOAL)
+                        && matches!(first_content(tag.content()), Some(ACP_GOAL | ACP_ARGUMENT))
                 })
                 .map(|tag| tag.id().clone())
                 .collect()
         })
         .unwrap_or_default();
     edit::batch(document, |tx| -> Result<(), BatchError> {
-        tx.apply(SetReferences::new(
+        tx.apply(AddReference::new(
             plan.relationship.clone(),
             ReferenceEnd::MetaClaim,
-            claims,
+            named.clone(),
         ))?;
         for mark in &marks {
             tx.apply(DeleteElement::new(mark.clone()))?;

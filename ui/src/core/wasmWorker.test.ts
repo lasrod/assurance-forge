@@ -10,9 +10,11 @@ const reviewSaves: number[] = [];
 // The browser's store stood in: the reports kept, and whether writing fails
 // (a private window, a full disk).
 // `writes`: each copy written, removed or set aside, by its name.
-const store = vi.hoisted(() => ({ reports: new Map<string, unknown>(), fails: false, onPut: () => undefined as void, writes: [] as string[] }));
+const store = vi.hoisted(() => ({ reports: new Map<string, { report: string }>(), fails: false, onPut: () => undefined as void, writes: [] as string[], also: [] as string[] }));
 // The review's revision in the stood-in core: an agent's finding moves it.
-const review = vi.hoisted(() => ({ revision: 1 }));
+const review = vi.hoisted(() => ({ revision: 1, fails: false, finding: undefined as string | undefined }));
+/** The case's file as it is written. */
+const written = { xmi: '<xmi/>' };
 vi.mock('./webRecovery', async (original) => {
   const actual = await original<typeof import('./webRecovery')>();
   const refuse = () => {
@@ -29,14 +31,26 @@ vi.mock('./webRecovery', async (original) => {
       delete: async (name: string) => void store.writes.push(`delete ${name}`),
       setAside: async (name: string) => void store.writes.push(`setAside ${name}`),
       probe: async () => undefined,
-      getReport: async (name: string, caseDigest: string | null) => store.reports.get(`${name}|${caseDigest ?? ''}`),
-      putReport: async (name: string, report: { caseDigest: string | null }) => {
+      reports: async (_name: string, caseDigest: string | null) =>
+        [...store.reports].filter(([, each]) => (each as { caseDigest?: string | null }).caseDigest === caseDigest).map(([id, each]) => ({ id, ...each })),
+      reportKept: async ({ id }: { id: string }) => {
         refuse();
-        store.reports.set(`${name}|${report.caseDigest ?? ''}`, report);
-        store.onPut();
+        return store.reports.has(id);
       },
-      reportFor: async () => undefined,
-      deleteReport: async (name: string, caseDigest: string | null) => void store.reports.delete(`${name}|${caseDigest ?? ''}`),
+      putReport: async (name: string, report: { report: string; caseDigest: string | null }) => {
+        refuse();
+        let key = `${name}|${report.caseDigest ?? ''}`;
+        while (store.reports.has(key)) key += '+';
+        store.reports.set(key, report);
+        store.onPut();
+        return key;
+      },
+      deleteReport: async ({ id }: { id: string }) => void store.reports.delete(id),
+      deleteReportsOf: async (report: string) => {
+        for (const [key, each] of store.reports) if (each.report === report) store.reports.delete(key);
+      },
+      moveReport: async () => null,
+      alsoFor: async (those: { id: string }[]) => void store.also.push(...those.map((each) => each.id)),
     },
   };
 });
@@ -58,7 +72,7 @@ class StandIn {
     return JSON.stringify({ result: 'opened', revision: 1, nodes: 1, edges: 0 });
   }
   write(): string {
-    return JSON.stringify({ result: 'written', revision: 1, xmi: '<xmi/>' });
+    return JSON.stringify({ result: 'written', revision: 1, xmi: written.xmi });
   }
   // Saved, nothing is left for a recovery copy to keep.
   recoveryCopy(): string {
@@ -72,10 +86,11 @@ class StandIn {
   reviewRevision(): number {
     return review.revision;
   }
-  writeReview(): string {
-    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: '{}' });
+  writeReview(_name: string, at: number): string {
+    return JSON.stringify({ result: 'written', reviewRevision: review.revision, json: JSON.stringify({ savedAt: at, finding: review.finding }) });
   }
   markReviewSaved(revision: number): boolean {
+    if (review.fails) throw new Error('unwritable');
     if (revision !== review.revision) return false;
     reviewSaves.push(revision);
     return true;
@@ -264,13 +279,128 @@ describe('the core in its worker', () => {
     store.onPut = () => undefined;
     expect(store.reports.size).toBe(0);
     expect(reviewSaves).toEqual([]);
+    // One an earlier save kept is there again (#1803).
+    const kept = async (id: number, at: number) => {
+      const written = (await send(id, 'writeReview', ['case.sacm', 1, 3, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 3, written.value.opening, at]);
+    };
+    expect(await kept(240, 700)).toMatchObject({ value: { result: 'saved' } });
+    store.onPut = () => void (review.revision = 4);
+    expect(await kept(242, 800)).toMatchObject({ value: { result: 'refused' } });
+    store.onPut = () => undefined;
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700 }]);
+    // One kept for the case as an earlier file goes once a save of the later one is made.
+    review.revision = 3;
+    written.xmi = '<xmi later=""/>';
+    expect(await send(244, 'write', ['case.sacm', 1])).toMatchObject({ ok: true });
+    expect(await kept(245, 900)).toMatchObject({ value: { result: 'saved' } });
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 900 }]);
+    written.xmi = '<xmi/>';
     review.revision = 1;
+  });
+
+  it('a save whose review cannot be marked saved puts the report before it back (#1803)', async () => {
+    reviewSaves.length = 0;
+    store.reports.clear();
+    review.revision = 1;
+    expect(await send(250, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(251, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
+    const hand = async (id: number, at: number) => {
+      const made = (await send(id, 'writeReview', ['case.sacm', 1, 1, at])) as { value: { opening: number } };
+      return send(id + 1, 'reviewSaved', ['case.sacm', 1, made.value.opening, at]);
+    };
+    expect(await hand(252, 500)).toMatchObject({ value: { result: 'saved' } });
+    review.fails = true;
+    expect(await hand(254, 600)).toMatchObject({ ok: false });
+    review.fails = false;
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 500 }]);
+    // Another case opened while the report is kept: nothing of that one is marked saved, and the report stays. It is
+    // whole and the latest of its review, so the one of the save before goes.
+    reviewSaves.length = 0;
+    let opened: Promise<unknown> = Promise.resolve();
+    store.onPut = () => void (opened = send(256, 'open', [new Uint8Array([1]), 'case.sacm']));
+    review.finding = 'Later.';
+    expect(await hand(257, 700)).toMatchObject({ ok: true, value: { result: 'refused', code: 'AF-REPORT-009' } });
+    await opened;
+    store.onPut = () => undefined;
+    expect(reviewSaves).toEqual([]);
+    expect([...store.reports.values()]).toMatchObject([{ savedAt: 700, report: '{"savedAt":700,"finding":"Later."}' }]);
+    review.finding = undefined;
+  });
+
+  /** A report kept at `savedAt` for the file of the one byte `byte`. */
+  const seed = async (key: string, byte: number, savedAt: number) => {
+    const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([byte])));
+    const caseDigest = [...bytes].map((each) => each.toString(16).padStart(2, '0')).join('');
+    store.reports.set(key, { report: `{"savedAt":${savedAt}}`, savedAt, caseDigest } as { report: string });
+  };
+  /** The next digest asked for is given once the function answered is called. */
+  const slowDigest = () => {
+    let give: () => void = () => undefined;
+    const waits = new Promise<void>((resolve) => (give = resolve));
+    const digest = crypto.subtle.digest.bind(crypto.subtle);
+    vi.spyOn(crypto.subtle, 'digest').mockImplementationOnce(async (how, what) => {
+      await waits;
+      return digest(how, what);
+    });
+    return give;
+  };
+
+  it('a file whose digest is known only once another is open leaves that one its own report kept (#1821)', async () => {
+    store.reports.clear();
+    await seed('a', 1, 500);
+    await seed('b', 2, 600);
+    const give = slowDigest();
+    expect(await send(270, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    await send(271, 'recoveryFound', ['case.sacm']);
+    const first = send(272, 'handedOverWaiting', ['case.sacm']);
+    expect(await send(273, 'open', [new Uint8Array([2]), 'case.sacm'])).toMatchObject({ ok: true });
+    await send(274, 'recoveryFound', ['case.sacm']);
+    expect(await send(275, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: [{ id: 'b', savedAt: 600 }] });
+    give();
+    expect(await first).toMatchObject({ ok: true, value: [] });
+    await send(276, 'handedOverDiscard', ['b']);
+    expect([...store.reports.keys()]).toEqual(['a']);
+  });
+
+  it('a case saved as another opens is not taken for the file the other’s reports are kept for (#1821)', async () => {
+    store.reports.clear();
+    store.also.length = 0;
+    await seed('a', 1, 500);
+    await seed('b', 2, 600);
+    expect(await send(280, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    await send(281, 'recoveryFound', ['case.sacm']);
+    expect(await send(287, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: [{ savedAt: 500 }] });
+    const give = slowDigest();
+    const made = (await send(282, 'write', ['case.sacm', 1])) as { value: { opening: number } };
+    const saving = send(283, 'saved', ['case.sacm', 1, made.value.opening]);
+    await settle();
+    expect(await send(284, 'open', [new Uint8Array([2]), 'case.sacm'])).toMatchObject({ ok: true });
+    await send(285, 'recoveryFound', ['case.sacm']);
+    expect(await send(286, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ value: [{ savedAt: 600 }] });
+    give();
+    expect(await saving).toMatchObject({ ok: true });
+    // The first file's own is kept for what was saved of it.
+    expect(store.also).toEqual(['a']);
+  });
+
+  it('says the review kept could not be read, not that it is gone, where the browser does not answer (#1821)', async () => {
+    store.reports.clear();
+    await seed('case.sacm|', 1, 500);
+    expect(await send(260, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(261, 'recoveryFound', ['case.sacm'])).toMatchObject({ ok: true });
+    expect(await send(262, 'handedOverWaiting', ['case.sacm'])).toMatchObject({ ok: true, value: [{ savedAt: 500 }] });
+    store.fails = true;
+    expect(await send(263, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-019"') });
+    store.fails = false;
+    store.reports.clear();
+    expect(await send(264, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('says the review kept is no longer kept when Open it finds none, not that a file could not be read', async () => {
     store.reports.clear();
     expect(await send(220, 'open', [new Uint8Array([1]), 'case.sacm'])).toMatchObject({ ok: true });
-    expect(await send(221, 'handedOverOpen', [1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
+    expect(await send(221, 'handedOverOpen', ['case.sacm|', 1])).toMatchObject({ ok: true, json: expect.stringContaining('"code":"AF-REPORT-013"') });
   });
 
   it('takes a trap or an overflowed stack as poisoning, and af-wasm’s own refusals not', () => {
@@ -307,6 +437,95 @@ describe('the core in its worker', () => {
     }
     await settle();
     expect(store.writes.slice(writes)).toEqual([]);
+  });
+
+  it('once poisoned, writes neither the case nor its review for a Save, nor a file made from the case', async () => {
+    // A worker of its own, its core's every call by name.
+    const called: (string | symbol)[] = [];
+    class Counted extends StandIn {
+      constructor() {
+        super();
+        return new Proxy(this, {
+          get(target, key) {
+            const value: unknown = Reflect.get(target, key, target);
+            if (typeof value !== 'function') return value;
+            return (...args: unknown[]) => {
+              called.push(key);
+              return (value as (...args: unknown[]) => unknown).apply(target, args);
+            };
+          },
+        });
+      }
+      importGsnMetamodel(): string {
+        return JSON.stringify({ result: 'written', xmi: '<imported/>' });
+      }
+      exportSvg(): unknown {
+        return { unpacked: 'a picture', free: () => undefined };
+      }
+      exportPage(): unknown {
+        return { unpacked: 'a page', free: () => undefined };
+      }
+      hasFace(): boolean {
+        return true;
+      }
+      fontBytes(): Uint8Array {
+        return new Uint8Array();
+      }
+    }
+    // The export module: a file whose one byte is the length of what it is given.
+    const packer = {
+      default: async () => undefined,
+      Packer: class {
+        pack(unpacked: string) {
+          return { name: unpacked, bytes: new Uint8Array([unpacked.length]), free: () => undefined };
+        }
+      },
+    };
+    const shared = scope.self;
+    const own: Posted[] = [];
+    scope.self = { location: { origin: ORIGIN }, onmessage: null, onmessageerror: null, postMessage: (message) => void own.push(message) };
+    try {
+      serveCore({
+        url: new URL('http://localhost:4174/assets/stand_in_bg.wasm'),
+        init: async () => undefined,
+        Core: Counted as unknown as CompiledCore['Core'],
+        packer: packer as unknown as CompiledCore['packer'],
+      });
+      /** All the worker tells the page for one call. */
+      const told = async (id: number, method: string, args: unknown[] = []) => {
+        const from = own.length;
+        scope.self.onmessage?.({ origin: '', data: { id, method, args } } as MessageEvent<Call>);
+        await vi.waitFor(() => expect(own.slice(from).some((message) => 'id' in message && message.id === id)).toBe(true));
+        await settle();
+        return own.slice(from);
+      };
+      const fonts = { sansRegular: new Uint8Array(), sansSemiBold: new Uint8Array(), japaneseRegular: new Uint8Array(), japaneseSemiBold: new Uint8Array(), monoRegular: new Uint8Array() };
+      expect((await told(1, 'start', [fonts, 'en', 0])).at(-1)).toMatchObject({ ok: true });
+      // What the page asks for each file, the core's call that makes it, and the file.
+      const asked: [string, unknown[], string, object][] = [
+        ['write', ['case.sacm', 1], 'write', { value: { result: 'written', text: '<xmi/>' } }],
+        ['writeReview', ['case.sacm', 1, 1, 1], 'writeReview', { value: { result: 'written', text: JSON.stringify({ savedAt: 1, finding: review.finding }) } }],
+        ['importMade', [], 'importGsnMetamodel', { json: JSON.stringify({ result: 'written', xmi: '<imported/>' }) }],
+        ['exportSvgFile', [{}], 'exportSvg', { value: { result: 'exported', name: 'a picture', bytes: new Uint8Array([9]) } }],
+        ['exportPageFile', [{}], 'exportPage', { value: { result: 'exported', name: 'a page', bytes: new Uint8Array([6]) } }],
+      ];
+      let id = 1;
+      // Before the fault, each is written, from the core.
+      for (const [method, args, call, file] of asked) {
+        const from = called.length;
+        expect(await told(++id, method, args), method).toMatchObject([{ id, ok: true, ...file }]);
+        expect(called.slice(from), method).toContain(call);
+      }
+      expect(await told(++id, 'diagram')).toMatchObject([{ poisoned: true }, { ok: false, thrown: { message: 'unreachable' } }]);
+      const before = [...called];
+      for (const [method, args] of asked) {
+        // The refusal and nothing more, so the page has no text to download.
+        expect(await told(++id, method, args), method).toEqual([{ id, ok: false, thrown: { error: true, name: 'Error', message: 'core-poisoned' } }]);
+      }
+      expect(called).toEqual(before);
+    } finally {
+      scope.self = shared;
+    }
   });
 
   it('says a call it could not read is lost, so the page fails the calls waiting', () => {

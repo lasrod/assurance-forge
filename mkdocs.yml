@@ -70,6 +70,9 @@ nav:
     - "OWASP: the plan and the self-assessment": security/owasp.md
     - "ASVS 5.0, Level 2, requirement by requirement": security/asvs-5-l2.md
     - "The security architecture and the threat model": security/threat-model.md
+    - "From each threat to what answers it": security/threat-trace.md
+    - "Does the evidence show what the goal claims?": security/evidence-review.md
+    - "What the security case takes from Common Criteria": security/common-criteria.md
     - "The web application's hosting": security/web-hosting.md
     - "The cause behind a security fault": security/causes.md
     - "Can anyone add code to Assurance Forge?": security/outside-contributions.md
@@ -79,13 +82,16 @@ nav:
     - "Release 0.5.0: the assurance pilot's report": security/releases/0.5.0.md
     - "Test results the security case cites: the development version": assurance/results/main.md
     - "Test results the security case cites: the weekly checks": assurance/results/weekly.md
-    - "Test results the security case cites: release 0.7.0": assurance/results/0.7.0.md
-    - "Test results the security case cites: release 0.5.0": assurance/results/0.5.0.md
+    - "Test results the security case cites: release 0.10.0": assurance/results/0.10.0.md
+    - "Test results the security case cites: release 0.8.0": assurance/results/0.8.0.md
+    - "Test results: release 0.7.0": assurance/results/0.7.0.md
+    - "Test results: release 0.5.0": assurance/results/0.5.0.md
   - Accessibility:
     - "WCAG 2.2 Level AA: the assessment": accessibility/wcag-2-2-aa.md
   - Testing:
     - The nightly run: testing/nightly.md
     - The review-quality eval: testing/review-eval.md
+    - "Review walkthrough: North Quay platform 2": testing/platform-gates.md
     - Code coverage: testing/coverage.md
     - What must hold after any edit: testing/properties.md
     - The test results the security case cites: testing/test-results.md
@@ -115,6 +121,7 @@ nav:
     - "Review packets": architecture/review-packets.md
     - "The Review tab as one list": architecture/review-tab.md
     - "The menu bar": architecture/menu-bar.md
+    - "Find": architecture/find.md
     - "Review reports": architecture/review-reports.md
     - "Saving what an agent's work changed": architecture/agent-save.md
     - "Agents over MCP on a file": architecture/agents-on-a-file.md
@@ -159,6 +166,7 @@ nav:
     - Patterns and modules:
       - "Patterns: multiplicity, optionality and choice": roadmap/pattern-multiplicity.md
       - "Pattern templates: create, keep and use them": roadmap/pattern-templates.md
+      - "Another version of a pattern a case uses": roadmap/pattern-updates.md
       - "Modules: away elements first": roadmap/modular-extension.md
       - "Modules: contract modules and the architecture view": roadmap/modular-contracts.md
       - "Modules in separate files": roadmap/modular-files.md

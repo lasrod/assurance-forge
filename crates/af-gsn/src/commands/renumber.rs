@@ -8,12 +8,16 @@
 //! is given the next of its own prefix, by W15. Both work from one plan, so
 //! what the problem offers is what the edit makes, refusals included.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use sacm::edit::{self, BatchError, BatchMutation};
 use sacm::model::Document;
 
-use super::{AddError, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, identifier_operation_with};
+use super::{
+    AddError, Free, GSN_IDENTIFIER_KEY, Identifiers, Nodes, Refusal, Series,
+    identifier_operation_with,
+};
 use crate::ElementKind;
 use crate::view::{Node, NodeKind, View};
 
@@ -64,6 +68,9 @@ pub(crate) struct Numbering<'v> {
     /// The highest number taken after each prefix that ends in no digit:
     /// what a search of `taken` for that prefix finds (`highest`).
     highest: HashMap<String, u64>,
+    /// The numbers free, once a prefix has none above its highest: made once
+    /// for every renumbering, as each gives the same lowest ones.
+    free: RefCell<Option<Free>>,
     /// Each identifier taken in a module, with the SACM ids of whose it is:
     /// a drawn node's identifier, an element's SACM id or its tagged
     /// identifier, by the module that holds it (MX22).
@@ -131,6 +138,7 @@ impl<'v> Numbering<'v> {
             sharing,
             taken,
             highest,
+            free: RefCell::new(None),
             owners,
         }
     }
@@ -192,38 +200,30 @@ impl<'v> Numbering<'v> {
 /// taken: as `Identifiers::next_prefixed` gives them, each then taken too.
 struct Given<'n> {
     numbering: &'n Numbering<'n>,
-    given: Vec<String>,
+    series: HashMap<String, Series>,
 }
 
 impl Given<'_> {
+    /// `prefix`, which ends in no digit, and the next number after it.
     fn next_prefixed(&mut self, prefix: &str) -> String {
-        let number = |identifier: &String| {
-            identifier
-                .strip_prefix(prefix)
-                .filter(|digits| {
-                    !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
-                })
-                .and_then(|digits| digits.parse::<u64>().ok())
-        };
-        // After a prefix that ends in no digit, an identifier's number is
-        // all the digits it ends in, so it is filed under the rest of it.
-        // After one that ends in a digit, `taken` is searched, as before.
-        let filed = !prefix.ends_with(|character: char| character.is_ascii_digit());
-        #[cfg(test)]
-        let filed = filed && !super::reference::searching();
-        let taken = if filed {
-            self.numbering.highest.get(prefix).copied()
-        } else {
-            self.numbering.taken.iter().filter_map(number).max()
-        };
-        let highest = taken
-            .into_iter()
-            .chain(self.given.iter().filter_map(number))
-            .max()
-            .unwrap_or(0);
-        let next = format!("{prefix}{}", highest + 1);
-        self.given.push(next.clone());
-        next
+        let numbering = self.numbering;
+        self.series
+            .entry(prefix.to_owned())
+            .or_insert_with(|| {
+                // After a prefix that ends in no digit, an identifier's
+                // number is all the digits it ends in, so it is filed under
+                // the rest of it.
+                #[cfg(test)]
+                if super::reference::searching() {
+                    return Series::above(super::highest(&numbering.taken, prefix));
+                }
+                Series::above(numbering.highest.get(prefix).copied())
+            })
+            .next(prefix, |place| {
+                let mut free = numbering.free.borrow_mut();
+                free.get_or_insert_with(|| Free::of(&numbering.taken))
+                    .number(prefix, place)
+            })
     }
 }
 
@@ -280,7 +280,7 @@ fn plan(
     }
     let mut identifiers = Given {
         numbering,
-        given: Vec::new(),
+        series: HashMap::new(),
     };
     let mut given = Vec::new();
     for id in &sharing[1..] {
@@ -334,6 +334,7 @@ mod tests {
     use super::super::{generated, identifier_taken, reference};
     use super::{Given, Numbering};
     use crate::view::view;
+    use std::collections::HashMap;
 
     #[test]
     fn identifiers_are_taken_and_numbered_as_before_the_index() {
@@ -368,7 +369,7 @@ mod tests {
                 let given = |numbering: &Numbering<'_>| {
                     let mut given = Given {
                         numbering,
-                        given: Vec::new(),
+                        series: HashMap::new(),
                     };
                     [given.next_prefixed(prefix), given.next_prefixed(prefix)]
                 };
@@ -377,5 +378,32 @@ mod tests {
             }
         }
         assert!(checked > 1000, "setup: {checked} identifiers taken");
+    }
+
+    /// With the largest number taken, each renumbering gives the lowest
+    /// numbers free, as if it were made alone, and the numbers taken below
+    /// them are passed once for all of them: a list of many identifiers
+    /// shared in pairs passed them for each.
+    #[test]
+    fn many_renumberings_past_the_largest_number_pass_the_taken_ones_once() {
+        let document = generated::case(300);
+        let shown = view(&document, "en");
+        let mut numbering = Numbering::of(&document, &shown);
+        for number in 1..=300 {
+            numbering.taken.push(format!("Q{number}"));
+        }
+        numbering.taken.retain(|identifier| identifier != "Q7");
+        numbering.highest.insert("Q".to_owned(), u64::MAX);
+        for _ in 0..200 {
+            let mut given = Given {
+                numbering: &numbering,
+                series: HashMap::new(),
+            };
+            let three = [(); 3].map(|()| given.next_prefixed("Q"));
+            assert_eq!(three, ["Q7", "Q301", "Q302"]);
+        }
+        let free = numbering.free.borrow();
+        let looked = free.as_ref().map(|free| free.looked);
+        assert_eq!(looked, Some(299), "each taken number once");
     }
 }

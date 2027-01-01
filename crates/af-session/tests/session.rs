@@ -281,6 +281,92 @@ fn the_document_of_each_state_the_history_holds_is_given_back() {
     assert_eq!(session.opened(), 4);
 }
 
+/// SF8, #1765: a rewrite of the references is recorded at a revision of its
+/// own and is no step: every state keeps its name, and what undo and redo
+/// return to is rewritten with it. One that cannot follow is forgotten, with
+/// those beyond it.
+#[test]
+fn a_rewrite_of_the_references_goes_through_the_history_and_is_no_step_of_it() {
+    use af_session::Relinked;
+    let parts = |document: &Document| -> Vec<String> {
+        let cited = document.elements().flat_map(|element| {
+            element
+                .hrefs(sacm::model::ReferenceEnd::CitedElement)
+                .iter()
+                .map(|href| href.document().to_owned())
+        });
+        cited
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
+            .collect()
+    };
+    let (old, new) = (
+        "linked-steering.sacm.xmi",
+        "../src/linked-steering.sacm.xmi",
+    );
+    let absent = "linked-absent.sacm.xmi";
+    let to = [
+        Relinked {
+            from: old.to_owned(),
+            to: new.to_owned(),
+        },
+        // Named the same from the new folder.
+        Relinked {
+            from: absent.to_owned(),
+            to: absent.to_owned(),
+        },
+    ];
+    // Four states, 4 to 7, at the third: one to redo.
+    let made = || {
+        let mut session = Session::new(read_sample("linked-case.sacm.xmi", false), 4);
+        for _ in 0..3 {
+            let now = view(session.document(), "en");
+            let added = session.add(&now, Target::Node("G1"), ElementKind::Goal);
+            assert!(added.is_ok(), "setup");
+        }
+        assert!(session.undo().is_some(), "setup");
+        session
+    };
+    let mut session = made();
+    assert_eq!((session.revision(), session.state()), (8, 6));
+    let record = session.relink(&to, |_| true);
+    let record = record
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| panic!("not rewritten"));
+    assert_eq!(record.revision, 9);
+    assert_eq!(
+        record.command,
+        Command::Relink {
+            documents: to[..1].to_vec()
+        }
+    );
+    session.mark_saved();
+    assert_eq!((session.state(), session.state_before_last()), (6, Some(6)));
+    assert_eq!((session.can_undo(), session.can_redo()), (Some(6), Some(7)));
+    for state in 4..=7 {
+        let document = session
+            .document_at(state)
+            .unwrap_or_else(|| panic!("{state}"));
+        assert_eq!(parts(document), [new, absent], "{state}");
+    }
+    assert!(session.undo().is_some());
+    assert!(session.is_modified());
+    assert!(session.redo().is_some());
+    assert!(!session.is_modified());
+
+    // The state the first command left cannot follow, nor what redo gives.
+    let mut session = made();
+    let first = session.document_at(5).cloned();
+    let last = session.document_at(7).cloned();
+    let follows =
+        |document: &Document| Some(document) != first.as_ref() && Some(document) != last.as_ref();
+    assert!(matches!(session.relink(&to, follows), Ok(Some(_))));
+    assert_eq!((session.can_undo(), session.can_redo()), (None, None));
+    assert_eq!((session.state(), session.base()), (6, 6));
+    assert!(session.document_at(4).is_none() && session.document_at(5).is_none());
+}
+
 #[test]
 fn undo_takes_back_the_last_hundred_commands() {
     let original = sample();
@@ -467,6 +553,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     let place = Place {
         resource: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     let record = match session.set_evidence_location(&now, "Sn7", place, "reviews/a.md", "en") {
         Ok(Some(record)) => record,
@@ -482,6 +569,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
             evidence: "Sn7".to_owned(),
             resource: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             text: "reviews/a.md".to_owned(),
             language: "en".to_owned(),
         }
@@ -499,6 +587,7 @@ fn a_first_location_is_one_command_that_undo_takes_back_whole() {
     let cited = Place {
         resource: Some("RES_report"),
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     let same = session.set_evidence_location(
         &now,
@@ -570,6 +659,7 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
     let place = ArtifactPlace {
         artifact: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     // Sn7 cites nothing: a new Artifact, and the reference citing it.
     let record = match session.set_evidence_artifact(
@@ -592,6 +682,7 @@ fn a_version_given_is_one_command_that_undo_restores_exactly() {
             evidence: "Sn7".to_owned(),
             artifact: None,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             field: ArtifactField::Version,
             text: "v1".to_owned(),
             // A version is in no language: none is recorded.
@@ -718,6 +809,7 @@ fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores
     let place = ArtifactPlace {
         artifact: None,
         new_package_name: "Evidence",
+        new_package_language: None,
     };
     // Sn7 cites nothing: a new Artifact holding the name alone.
     let record = match session.set_evidence_artifact(
@@ -737,6 +829,7 @@ fn issue_1362_an_artifact_name_is_one_command_in_its_language_that_undo_restores
             evidence: "Sn7".to_owned(),
             artifact,
             new_package_name: "Evidence".to_owned(),
+            new_package_language: None,
             field,
             text: "Rig log".to_owned(),
             language: Some(language.to_owned()),
@@ -1141,6 +1234,7 @@ fn an_away_element_added_is_one_command_that_undo_restores_exactly() {
             kind: ElementKind::Goal,
             cites: "BG1".to_owned(),
             as_context: true,
+            module: None,
         }
     );
     assert_eq!(record.given.first(), Some(&added.element));
@@ -1293,7 +1387,7 @@ fn a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses() {
     let original = read_sample("pattern-file.sacm.xmi", false);
     let mut session = Session::new(original.clone(), 1);
     let (declared, record) =
-        match session.declare_parameter("{threat}", "A threat to a command.", "Glossary") {
+        match session.declare_parameter("{threat}", "A threat to a command.", "Glossary", None) {
             Ok(made) => made,
             Err(error) => panic!("{error:?}"),
         };
@@ -1332,7 +1426,7 @@ fn a_parameter_is_declared_by_a_command_undo_restores_and_a_case_refuses() {
     let case = sample();
     let mut session = Session::new(case.clone(), 1);
     assert!(matches!(
-        session.declare_parameter("{threat}", "", "Glossary"),
+        session.declare_parameter("{threat}", "", "Glossary", None),
         Err(AddError::Refused(Refusal::ParameterPatternOnly))
     ));
     assert!(matches!(
@@ -1675,4 +1769,43 @@ fn a_command_forgotten_is_not_made_again_nor_those_made_on_it() {
     assert!(session.redo().is_some(), "the one before it");
     assert_eq!(session.can_redo(), None);
     assert!(!session.undone(5) && session.undone(6) && session.undone(7));
+}
+
+/// #1765: a state a save to another folder forgot is not said to be the one
+/// before the last change, though the document itself had nothing to rewrite.
+#[test]
+fn the_state_before_the_last_change_is_none_once_it_is_forgotten() {
+    let original = read_sample("linked-case.sacm.xmi", false);
+    let mut session = Session::new(original.clone(), 4);
+    let now = view(session.document(), "en");
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert!(session.undo().is_some());
+    assert_eq!(session.state_before_last(), Some(6), "what redo gives");
+    // Nothing is named anew; what redo gives and the first cannot follow.
+    let kept = session.document().clone();
+    assert!(matches!(
+        session.relink(&[], |document| *document == kept),
+        Ok(None)
+    ));
+    assert_eq!((session.can_undo(), session.can_redo()), (None, None));
+    assert_eq!(session.state_before_last(), None);
+    // Nor of a command itself.
+    let mut session = Session::new(original, 4);
+    assert!(
+        session
+            .add(&now, Target::Node("G1"), ElementKind::Goal)
+            .is_ok()
+    );
+    assert_eq!(session.state_before_last(), Some(4));
+    assert!(matches!(session.relink(&[], |_| false), Ok(None)));
+    assert_eq!(session.state_before_last(), None);
 }

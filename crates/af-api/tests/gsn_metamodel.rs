@@ -197,7 +197,7 @@ fn a_gsn_metamodel_file_is_never_changed_or_saved() {
                 .cloned()
                 .unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: None,
             reviewer: None,
@@ -694,6 +694,81 @@ fn a_cited_line_to_an_away_context_is_drawn_neutral_from_the_conclusion() {
     );
 }
 
+/// A cited line is drawn neutral (E9), so it carries no assurance claim
+/// point (E11, AF-VIEW-012) and reaches nothing (R11), left as read or not.
+#[test]
+fn a_cited_line_left_as_read_carries_no_claim_point_and_reaches_nothing() {
+    let added = |cited: &str| {
+        opened_changed(
+            "gsn-metamodel-attributes.xmi",
+            r#"    <argumentElement xsi:type="gsn_:AwayAssumption" xmi:id="AA1""#,
+            &format!(
+                "    <argumentElement xsi:type=\"sacm:ArtifactReference\" xmi:id=\"X1\"><name content=\"X1\"/></argumentElement>\n    <argumentElement xsi:type=\"gsn_:InContextOf\" xmi:id=\"x9\" assertionDeclaration=\"asserted\"{cited} source=\"Ch1\" target=\"X1\" metaClaim=\"G2\"><name content=\"x9\"/></argumentElement>\n    <argumentElement xsi:type=\"gsn_:AwayAssumption\" xmi:id=\"AA1\""
+            ),
+        )
+    };
+    let read = |core: &mut Core| {
+        let edges = edges_of(core, "x9");
+        let codes: Vec<String> = core
+            .relationship("x9")
+            .expect("x9 is drawn")
+            .codes
+            .into_iter()
+            .map(|code| code.code)
+            .collect();
+        let points: Vec<String> = core
+            .diagram()
+            .expect("the diagram")
+            .diagram
+            .edges
+            .iter()
+            .filter(|edge| !edge.acps.is_empty())
+            .map(|edge| edge.relationship.clone())
+            .collect();
+        let kind = core.element("X1").expect("X1 is drawn").kind;
+        (edges[0].2.clone(), codes, points, kind)
+    };
+    // Not cited, as E4 and E11 read a line of the argument.
+    let (kind, codes, points, reached) = read(&mut added(""));
+    assert_eq!(kind, "InContextOf");
+    assert!(codes.is_empty(), "{codes:?}");
+    assert_eq!(points, ["x9"]);
+    assert_eq!(reached, NodeKind::Context);
+    // Cited.
+    let (kind, codes, points, reached) = read(&mut added(r#" isCitation="true""#));
+    assert_eq!(kind, "Neutral");
+    assert!(codes.contains(&"AF-VIEW-012".to_owned()), "{codes:?}");
+    assert!(points.is_empty(), "{points:?}");
+    assert_eq!(reached, NodeKind::Neutral);
+}
+
+/// R19: an away goal repeats the undeveloped mark of the goal it cites, and
+/// R29's of support by contract, where the cited goal's is a GSN attribute.
+#[test]
+fn an_away_goal_repeats_the_marks_its_goals_gsn_attributes_give() {
+    let marked = |attribute: &str| {
+        let core = opened_changed(
+            "gsn-metamodel-attributes.xmi",
+            r#"    <argumentElement xsi:type="gsn_:AwayAssumption" xmi:id="AA1""#,
+            &format!(
+                "    <argumentElement xsi:type=\"gsn_:AwayGoal\" xmi:id=\"AG1\" assertionDeclaration=\"asserted\" isCitation=\"true\" citedElement=\"G9\"><name content=\"AG1\"/></argumentElement>\n    <argumentElement xsi:type=\"sacm:ArgumentPackage\" xmi:id=\"m2\"><name content=\"Column\"/><argumentElement xsi:type=\"gsn_:Goal\" xmi:id=\"G9\" assertionDeclaration=\"asserted\"{attribute}><name content=\"G9\"/></argumentElement></argumentElement>\n    <argumentElement xsi:type=\"gsn_:AwayAssumption\" xmi:id=\"AA1\""
+            ),
+        );
+        let marks = |id: &str| {
+            let node = core
+                .element(id)
+                .unwrap_or_else(|| panic!("{id} is not drawn"));
+            assert_eq!(node.kind, NodeKind::Goal, "{id}: {:?}", node.codes);
+            (node.undeveloped, node.supported_by_contract)
+        };
+        assert_eq!(marks("AG1"), marks("G9"), "{attribute}");
+        marks("AG1")
+    };
+    assert_eq!(marked(""), (false, false));
+    assert_eq!(marked(r#" undeveloped="true""#), (true, false));
+    assert_eq!(marked(r#" toBeSupportedByContract="true""#), (false, true));
+}
+
 /// #1027 (1): a line left as read, in GSN's direction, with two sources has
 /// two conclusions. Its details tell both as targets, as SACM would name a
 /// conclusion, and the premise alone as its source: never the second
@@ -1123,4 +1198,47 @@ fn an_xsi_type_on_a_proxy_is_information() {
         on_proxy.iter().all(|(severity, _)| severity == "Info"),
         "{on_proxy:?}"
     );
+}
+
+/// V40: a packet types what the view draws neutral as the file states it: a
+/// Context and a Choice kept whole by their names, and an AwayAssumption
+/// that cites nothing, which SCCG has no name for, by its own.
+#[test]
+fn v40_a_packet_types_the_elements_a_metamodel_file_keeps_whole() {
+    let mut core = opened_from("sacm/gsn-metamodel-attributes.xmi");
+    let packet = match core.packet("G1", None) {
+        af_api::contract::PacketResult::Packet { packet, .. } => *packet,
+        refused @ af_api::contract::PacketResult::Refused { .. } => panic!("{refused:?}"),
+    };
+    let json: serde_json::Value =
+        serde_json::from_str(&packet.json).unwrap_or_else(|error| panic!("{error}"));
+    // Each element, wherever a package lists it.
+    let mut seen: std::collections::BTreeMap<&str, Vec<(&str, Option<&serde_json::Value>)>> =
+        std::collections::BTreeMap::new();
+    let mut stack = vec![&json["data_packages"]];
+    while let Some(at) = stack.pop() {
+        if let (Some(id), Some(kind)) = (at["element_id"].as_str(), at["element_type"].as_str()) {
+            seen.entry(id)
+                .or_default()
+                .push((kind, at.get("source_type")));
+        }
+        match at {
+            serde_json::Value::Array(items) => stack.extend(items),
+            serde_json::Value::Object(fields) => stack.extend(fields.values()),
+            _ => {}
+        }
+    }
+    let stated = serde_json::json!("{http://scsc.acwg.gsn/2.0}AwayAssumption");
+    for (id, expected) in [
+        ("Ch1", ("GSN Choice", None)),
+        ("C1", ("GSN Context", None)),
+        ("AC1", ("GSN Context", None)),
+        ("AA1", ("Other", Some(&stated))),
+    ] {
+        let found = seen.get(id).unwrap_or_else(|| panic!("no {id}"));
+        assert!(
+            found.iter().all(|each| *each == expected),
+            "{id}: {found:?}"
+        );
+    }
 }

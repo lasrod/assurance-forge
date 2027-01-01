@@ -1052,3 +1052,89 @@ fn w109_a_lines_description_is_built_with_each_instance_its_tokens_replaced() {
         [["Why open_case has it."], ["Why save_case has it."],]
     );
 }
+
+/// #1770: a line of the branch with a note and tags, a defeat's record and
+/// what an import kept among them, is instantiated with them, for each
+/// instance.
+#[test]
+fn issue_1770_a_branch_is_instantiated_with_what_its_lines_hold() {
+    use sacm::edit::{CreateNote, CreateTaggedValue, SetAssertionDeclaration};
+    use sacm::model::{AssertionDeclaration, LangString};
+    let mut document = sample(POINTS);
+    let text = LangString::new;
+    sacm::edit::batch(&mut document, |tx| {
+        tx.apply(CreateNote::new("X2", text("Agreed.")))?;
+        tx.apply(CreateTaggedValue::new(
+            "X2",
+            text("sacm.import.name"),
+            text("Context 2"),
+        ))?;
+        tx.apply(CreateTaggedValue::new(
+            "X2",
+            text("assuranceForge.gsn.declaration"),
+            text("asserted"),
+        ))?;
+        tx.apply(SetAssertionDeclaration::new(
+            "X2",
+            AssertionDeclaration::Defeated,
+        ))?;
+        Ok::<_, sacm::edit::BatchError>(())
+    })
+    .expect("setup");
+    let shown = view(&document, "en");
+    let balls = two_commands(2, 3);
+    let used = instantiate(&mut document, &shown, &asked("G2", &balls)).expect("instantiated");
+    let mut document = round_trip(&document);
+    let built: Vec<_> = document
+        .elements()
+        .filter(|element| {
+            element.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+                && pattern_package_id(&document, element.id().as_str()).as_deref()
+                    != Some(used.copy.as_str())
+        })
+        .collect();
+    assert_eq!(built.len(), 2);
+    let first = |text: Option<&sacm::model::MultiLangString>| {
+        text.and_then(|text| text.values().first()?.content().map(str::to_owned))
+            .unwrap_or_default()
+    };
+    let mut ids: Vec<String> = Vec::new();
+    for line in built {
+        assert_eq!(line.kind(), sacm::model::ElementKind::AssertedContext);
+        let notes: Vec<_> = line.notes().map(|note| first(note.content())).collect();
+        assert_eq!(notes, ["Agreed."]);
+        let mut tags: Vec<_> = line
+            .tagged_values()
+            .map(|tag| (first(tag.key()), first(tag.content())))
+            .collect();
+        tags.sort();
+        assert_eq!(
+            tags,
+            pairs(&[
+                ("assuranceForge.gsn.declaration", "asserted"),
+                ("sacm.import.name", "Context 2")
+            ])
+        );
+        ids.push(line.id().as_str().to_owned());
+    }
+    for id in ids {
+        let shown = view(&document, "en");
+        let edge = shown
+            .edges
+            .iter()
+            .find(|edge| edge.relationship == id)
+            .expect("drawn");
+        let line = af_gsn::commands::Challenged::Line {
+            relationship: &id,
+            from: &edge.from,
+            to: &edge.to,
+        };
+        af_gsn::commands::set_defeated(&mut document, &shown, line, false).expect("cleared");
+        assert_eq!(
+            document
+                .get(&id)
+                .and_then(|line| line.assertion_declaration()),
+            Some(AssertionDeclaration::Asserted)
+        );
+    }
+}

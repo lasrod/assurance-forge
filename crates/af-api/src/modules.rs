@@ -160,7 +160,7 @@ impl Core {
             None => None,
             Some(asked) => match self.name_written_in(self.name_language(id), asked) {
                 Ok(language) => Some(language),
-                Err(refusal) => return refusal,
+                Err(code) => return refused(code),
             },
         };
         let Some(open) = self.open.as_mut() else {
@@ -187,7 +187,7 @@ impl Core {
         }
         let language = match self.written_in(language) {
             Ok(language) => language,
-            Err(refusal) => return refusal,
+            Err(code) => return refused(code),
         };
         let Some(open) = self.open.as_mut() else {
             return refused(NOTHING_OPEN);

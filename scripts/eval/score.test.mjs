@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { caseParents } from './keys.mjs';
 import { JUDGING_FORMAT, JUDGING_VERSION, judgingItems } from './judging.mjs';
-import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
+import { agreement, creditOf, M3_FLOOR, MARGINS, overallVerdict, pairedBootstrap, ratioBootstrap, ratioVerdict, ScoreRefusal, cleanSample, scoreEval, verdictMarkdown, verdictOf } from './score.mjs';
 
 const CASE = 'testdata/review-eval/synthetic/synthetic.sacm.xmi';
 const KEY_PATH = 'testdata/review-eval-answers/synthetic.answers.json';
@@ -417,6 +417,32 @@ test('A/A: the baseline against itself reports whether each margin is wider than
 
 // ===== refusals =====
 
+test('the score refuses a record from another commit of the same SCCG version', () => {
+  const evaluation = evalOf();
+  evaluation.records[0].record.sha = 'c'.repeat(40);
+  assert.throws(() => scoreEval(evaluation), /commit/);
+});
+
+test('the score refuses a record of a unit the manifest does not plan (#1902)', () => {
+  const evaluation = evalOf();
+  const [{ unit, record }] = evaluation.records;
+  evaluation.records.push({ unit: { ...unit, dir: 'units/not-planned' }, record });
+  assert.throws(() => scoreEval(evaluation), /units\/not-planned is given, and the manifest plans no such unit/);
+});
+
+test('the score refuses a planned folder given as the unit of another side (#1902)', () => {
+  const evaluation = evalOf();
+  const [first] = evaluation.records;
+  first.unit = { ...first.unit, side: first.unit.side === 'baseline' ? 'candidate' : 'baseline' };
+  assert.throws(() => scoreEval(evaluation), /is given as another unit than the manifest plans there/);
+});
+
+test('the score refuses a pass that one finding closed with a guideline left open (#1872)', () => {
+  const evaluation = evalOf();
+  Object.assign(evaluation.records[0].record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
+  assert.throws(() => scoreEval(evaluation), /1 planned pass\(es\) did not complete/);
+});
+
 test('the score refuses while any unit is not completed, never scoring a failed session as a miss', () => {
   assert.throws(() => scoreEval(evalOf({ outcome: (side, id, run) => (side === 'candidate' && id === 'Sn1' && run === 2 ? 'timed-out' : 'completed') })), (error) => error instanceof ScoreRefusal && /1 planned pass\(es\) did not complete/.test(error.message));
   const missing = evalOf();
@@ -612,4 +638,74 @@ test("a dry run's judging never scores a real eval, nor a judge's a dry run", ()
   const real = evalOf({ planted: 2, clean: 1, runs: 2, finds: () => true });
   real.judging.manifest.dryRun = true;
   assert.throws(() => scoreEval(real), /the judging is a dry run's, and the eval is real/);
+});
+
+test('the first judging sample takes only findings on explicitly clean nodes, keeping the blind prompts (#1614)', () => {
+  const evaluation = evalOf({
+    runs: 1, planted: 1, clean: 1, finds: () => true, falseOn: () => 1,
+    extra: () => [['C1', 'A context with no planted defect.', ['CL.9']]],
+  });
+  const all = judgingItems(evaluation);
+  assert.ok(all.some((item) => item.role === 'other' && item.question === 'real'));
+  const sample = judgingItems({ ...evaluation, cleanOnly: true });
+  assert.deepEqual(sample.map((item) => item.node), ['K1', 'K1']);
+  assert.deepEqual(sample, all.filter((item) => item.role === 'clean'));
+});
+
+test('the clean sample gives the same counts and uncertainty as M3 without judging the planted defects (#1614)', () => {
+  const run = evalOf({ planted: 3, clean: 2, runs: 3, finds: () => true, falseOn: (side) => side === 'baseline' ? 2 : 1,
+    judge: (item) => item.role === 'clean' && item.run === 1 ? { verdict: 'upheld' } : null });
+  const full = scoreEval(run).measures.M3;
+  for (const item of judgingItems(run)) if (item.role !== 'clean') run.judging.records.delete(item.id);
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+  const sample = cleanSample(run);
+  assert.deepEqual(sample.counts, full.judged);
+  assert.deepEqual(sample.refutedShare, full.refutedShare);
+  assert.deepEqual(sample.perCleanNode.differenceInterval, full.differenceInterval);
+  assert.equal(sample.judged.length, 18);
+  assert.ok(sample.judged.every((item) => item.role === 'clean'));
+  assert.ok(!('verdict' in sample));
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+});
+
+test('the sample still needs a complete run, the same pins and every clean ruling, even a tie breaker', () => {
+  const run = evalOf({ runs: 1, falseOn: () => 1, judge: (_, number) => ({ verdict: number === 1 ? 'upheld' : 'refuted' }) });
+  assert.throws(() => cleanSample({ ...run, records: run.records.slice(1) }), ScoreRefusal);
+  assert.throws(() => cleanSample({ ...run, failures: ['pin changed'] }), ScoreRefusal);
+  const first = run.judging.records.values().next().value;
+  delete first[3];
+  assert.throws(() => cleanSample(run), /lack a judge/);
+  first[1].promptSha256 = 'another prompt';
+  assert.throws(() => cleanSample(run), /another prompt/);
+});
+
+test('the clean sample reads an older pass with a guideline left open, and says how many', () => {
+  const run = evalOf({ runs: 1, falseOn: () => 1 });
+  assert.equal(cleanSample(run).passesLeftOpen, 0);
+  const whole = cleanSample(run);
+  const leave = (node) => {
+    for (const { unit, record } of run.records) if (unit.node === node) Object.assign(record.passes[0], { shape: 'per-guideline', coverage: { findings: 1, marked: false, assessed: 1, covered: true } });
+  };
+  // A node that is not clean has no part in the rate.
+  leave('G1');
+  assert.equal(cleanSample(run).passesLeftOpen, 0);
+  // One on each side, and their findings still count.
+  leave('K1');
+  const sample = cleanSample(run);
+  assert.equal(sample.passesLeftOpen, 2);
+  assert.deepEqual(sample.counts, whole.counts);
+  assert.throws(() => scoreEval(run), ScoreRefusal);
+});
+
+test('no findings gives an unknown refuted share, distinct from zero', () => {
+  const sample = cleanSample(evalOf({ runs: 1, falseOn: () => 0 }));
+  assert.deepEqual(sample.refutedShare, { baseline: null, candidate: null });
+  assert.equal(sample.counts.baseline.findings, 0);
+});
+
+test('the sample refuses staged runs and runs without a clean node', () => {
+  const staged = evalOf();
+  staged.manifest.pins.stage2Runs = 2;
+  assert.throws(() => cleanSample(staged), /one-stage/);
+  assert.throws(() => cleanSample(evalOf({ clean: 0 })), /no clean nodes/);
 });

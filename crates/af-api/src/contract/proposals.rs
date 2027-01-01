@@ -16,8 +16,8 @@ use ts_rs::TS;
 pub struct ReviewProposal {
     /// `P1`, `P2`, …: never given twice in a review.
     pub id: String,
-    /// The finding it answers, if any.
-    pub answers: Option<String>,
+    /// The findings it answers: none, one or several (#1929).
+    pub answers: Vec<String>,
     /// Its commands, in order, for the interface to say in words (PP10).
     pub changes: Vec<ProposalChange>,
     pub by: Option<String>,
@@ -151,12 +151,15 @@ pub struct ProposalChange {
     /// writes it in, a name renamed in the language the rename leaves it
     /// in. Null for a text in no language: an identifier, a version, a
     /// date, a term's text, or a module's name added, which is written
-    /// untagged.
+    /// untagged. A `removeDescription`'s place has that of `replaced`.
     pub text_languages: Vec<Option<String>>,
-    /// The text a line's description held in the language it is set in
-    /// (W109), which the change replaces or, with an empty text, removes:
-    /// no diagram shows it. Null where it held none, and for every other
-    /// change.
+    /// The text a line's description (W109), or a node's further one a
+    /// `setDescriptionText` names by its place (#1750), held in the
+    /// language it is set in, which the change replaces or, with an empty
+    /// text, removes; and that of the description a `removeDescription`
+    /// removes, as read in the interface's language: no diagram shows it.
+    /// Null where it held none, or where what the proposal was made on is
+    /// not known, and for every other change.
     pub replaced: Option<String>,
     /// The nodes, lines, terms and other elements it names, in the order of
     /// its fields: with an identifier and kind where the case, or the
@@ -215,7 +218,8 @@ pub enum ProposalState {
 pub struct Proposing {
     pub revision: u32,
     pub id: String,
-    pub answers: Option<String>,
+    /// The findings it answers.
+    pub answers: Vec<String>,
     /// How many commands it holds.
     pub commands: u32,
     /// The nodes (by SACM id) and lines (by relationship id) it adds, and

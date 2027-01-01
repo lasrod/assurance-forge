@@ -10,7 +10,7 @@
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type FileChooser, type Page } from '@playwright/test';
 import { subItem } from './patterns';
 import { wait } from './waits';
 
@@ -22,6 +22,15 @@ const ANOTHER_CASE = fileURLToPath(new URL('../../testdata/sacm/no-problems.sacm
 const NESTED = fileURLToPath(new URL('../../testdata/sacm/pattern-file.sacm.xmi', import.meta.url));
 // GSN v3 Figure 2:8-1's pattern: contributions under each hazard (T7).
 const HAZARDS = fileURLToPath(new URL('../../testdata/sacm/pattern-hazards.sacm.xmi', import.meta.url));
+
+// The shipped pattern, with an owner asked for each item too: two values an instance (#1967).
+const OWNED = readFileSync(fileURLToPath(new URL('../src/patterns/argument-over-each-item.sacm', import.meta.url)), 'utf-8')
+  .replace('"{item} {property}."', '"{item} {property}, as {owner} shows."')
+  .replace('"{item} は {property}。"', '"{item} は {property}（{owner}）。"')
+  .replace(
+    '  </terminologyPackage>',
+    '    <terminologyElement xmi:type="sacm:Term" xmi:id="term_owner" value="{owner}" isAbstract="true"><name content="{owner}" /><description xmi:id="d_term_owner"><content><value lang="en" content="Who answers for the item." /></content></description></terminologyElement>\n  </terminologyPackage>',
+  );
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
 const canvas = (page: Page) => page.locator('canvas.af-canvas');
@@ -65,7 +74,7 @@ async function nodeMenu(page: Page, id: string) {
 }
 
 /** Use pattern… from `id`'s menu, `file` chosen. */
-async function usePattern(page: Page, id: string, file = PATTERN) {
+async function usePattern(page: Page, id: string, file: Parameters<FileChooser['setFiles']>[0] = PATTERN) {
   const menu = await nodeMenu(page, id);
   const chooser = page.waitForEvent('filechooser');
   await (await subItem(menu, 'Add', 'Use pattern…')).click();
@@ -708,4 +717,179 @@ test('A short outer list stays stacked, a section per line', async ({ page }, in
   await expect(dialog(page)).toBeHidden();
   // G1, C1, A1, G2, S1; starvation: G3, C3, S2, 3 × G4; exhaustion: G3, S2, 2 × G4.
   await expect.poll(() => counts(page)).toEqual({ nodes: 15, edges: 14 });
+});
+
+test('Many answers scroll in their own area, and the dialog’s body, title and buttons stay (#1848)', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 680 });
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  await dialog(page).getByTestId('use-pattern-list-G3').fill(Array.from({ length: 12 }, (_, at) => `hazard ${at + 1}`).join('\n'));
+  const scrolls = (part: string) => dialog(page).locator(part).evaluate((element) => element.scrollHeight - element.clientHeight);
+  await expect.poll(() => scrolls('.af-use-pattern-answers')).toBeGreaterThan(0);
+  await expect.poll(() => scrolls('.datum-dialog-body')).toBeLessThanOrEqual(0);
+});
+
+test('Of two identical lines, each keeps its own answers when the first is removed (#1770)', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  const list = dialog(page).getByTestId('use-pattern-list-G3');
+  await list.fill('fuel loss\nfuel loss');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4').fill('leak');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss (2)', exact: true }).getByTestId('use-pattern-list-G4').fill('miscount');
+  // The first line, deleted as a person does: from its start, a letter at a time.
+  await list.evaluate((field: HTMLTextAreaElement) => {
+    field.focus();
+    field.setSelectionRange(0, 0);
+  });
+  for (let letter = 0; letter < 'fuel loss\n'.length; letter++) await list.press('Delete');
+  await expect(list).toHaveValue('fuel loss');
+  await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
+});
+
+test('Of two identical lines, the second keeps its answers when the first is taken off with Backspace (#1770)', async ({ page }) => {
+  const goal = await newCase(page);
+  await usePattern(page, goal, HAZARDS);
+  const list = dialog(page).getByTestId('use-pattern-list-G3');
+  await list.fill('fuel loss\nfuel loss');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4').fill('leak');
+  await dialog(page).getByRole('group', { name: 'G3 fuel loss (2)', exact: true }).getByTestId('use-pattern-list-G4').fill('miscount');
+  // From the start of the second line: the break between them, then the first.
+  await list.evaluate((field: HTMLTextAreaElement) => {
+    field.focus();
+    field.setSelectionRange('fuel loss\n'.length, 'fuel loss\n'.length);
+  });
+  for (let letter = 0; letter < 'fuel loss\n'.length; letter++) await list.press('Backspace');
+  await expect(list).toHaveValue('fuel loss');
+  await expect(dialog(page).getByRole('group', { name: 'G3 fuel loss', exact: true }).getByTestId('use-pattern-list-G4')).toHaveValue('miscount');
+});
+
+test.describe('an instance with two values (#1967)', () => {
+  const field = (page: Page, column: string, line: number) => dialog(page).getByRole('textbox', { name: `{${column}}, row ${line}`, exact: true });
+  const table = (page: Page) => dialog(page).getByTestId('use-pattern-list-G2');
+  const paste = (page: Page, column: string, line: number, text: string) =>
+    field(page, column, line).evaluate((at, given) => {
+      // Not the computer's clipboard, which tests side by side share. Firefox empties the data of an event a script makes.
+      const event = new Event('paste', { bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'clipboardData', { value: { getData: () => given } });
+      at.dispatchEvent(event);
+    }, text);
+  const FILE = { name: 'owned.sacm', mimeType: 'text/xml', buffer: Buffer.from(OWNED) };
+  const askedOnce = async (page: Page) => {
+    await dialog(page).getByLabel('{list}', { exact: true }).fill('the list');
+    await dialog(page).getByLabel('{property}', { exact: true }).fill('holds');
+  };
+
+  test('is typed with the keys alone, a line added as it is reached and taken off', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await dialog(page).getByText(/^Instances of G2/).click();
+    await expect(field(page, 'item', 1)).toBeFocused();
+    await expect(table(page).getByRole('textbox')).toHaveCount(2);
+    await page.keyboard.type('Brakes');
+    await page.keyboard.press('Tab');
+    await expect(field(page, 'owner', 1)).toBeFocused();
+    // What a row still lacks is not wrong while it is being typed; Apply waits for it and says so.
+    await expect(field(page, 'owner', 1)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('0 instances');
+    await expect(page.getByTestId('use-pattern-apply')).toHaveAccessibleDescription('In G2, give row 1 one value per column');
+    await page.keyboard.type('Ann');
+    await page.keyboard.press('Enter');
+    await expect(field(page, 'item', 2)).toBeFocused();
+    await page.keyboard.type('Steering');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('Bo');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('2 instances');
+
+    // What a column means is behind its (?), and the focus stays by the lines when one is taken off.
+    await expect(table(page).getByRole('button', { name: 'About {owner}' })).toBeVisible();
+    // The keyboard is told what the bin does as well (#1989).
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(table(page).getByRole('button', { name: 'Remove Row 1' })).toBeFocused();
+    await expect(page.getByRole('tooltip').filter({ hasText: 'Remove Row 1' })).toBeVisible();
+    // Its ring is inside it: the heading that stays covers what is above.
+    const bin = table(page).getByRole('button', { name: 'Remove Row 1' });
+    expect(await bin.evaluate((button) => parseFloat(getComputedStyle(button).outlineOffset) + parseFloat(getComputedStyle(button).outlineWidth))).toBeLessThanOrEqual(0);
+    await table(page).getByRole('button', { name: 'Remove Row 1' }).click();
+    await expect(field(page, 'item', 1)).toHaveValue('Steering');
+    await expect(field(page, 'item', 1)).toBeFocused();
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('1 instance');
+
+    await page.getByTestId('use-pattern-apply').click();
+    await expect(dialog(page)).toBeHidden();
+    const texts = (await hook(page)).diagram!.diagram.nodes.map((node) => node.text.map((line) => line.text).join(' '));
+    expect(texts.some((text) => text.includes('Steering holds, as Bo shows.'))).toBe(true);
+  });
+
+  test('is pasted as a spreadsheet’s rows, and writes nothing typed over', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await paste(page, 'item', 1, 'Brakes\tAnn\r\nSteering\tBo\r\n');
+    await expect(field(page, 'owner', 2)).toHaveValue('Bo');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('2 instances');
+    await paste(page, 'item', 1, 'Lights\tCid\nHorn\tDee');
+    for (const [line, item] of ['Brakes', 'Lights', 'Horn', 'Steering'].entries()) await expect(field(page, 'item', line + 1)).toHaveValue(item);
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('4 instances');
+  });
+
+  test('says which field is wrong once its row is left, each of them', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await field(page, 'item', 1).fill('Brakes');
+    await field(page, 'item', 2).fill('Steering');
+    await expect(field(page, 'owner', 1)).toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, 'owner', 1)).toHaveAccessibleDescription('In G2, give row 1 one value per column');
+    await expect(field(page, 'item', 1)).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(field(page, 'owner', 2)).not.toHaveAttribute('aria-invalid', 'true');
+    // Another window has the focus for a while: the row is not left.
+    await field(page, 'item', 2).evaluate((at) => at.dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    await expect(field(page, 'owner', 2)).not.toHaveAttribute('aria-invalid', 'true');
+    await dialog(page).getByLabel('{property}', { exact: true }).focus();
+    await expect(field(page, 'owner', 2)).toHaveAccessibleDescription('In G2, give row 2 one value per column');
+    await expect(page.getByTestId('use-pattern-count-G2')).toContainText('In G2, give row 1 one value per column');
+    await expect(table(page).getByRole('columnheader', { name: '{owner}', exact: true })).toBeVisible();
+  });
+
+  test('takes a removed row and pasted rows back with Ctrl+Z, and keeps the focus in the table', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await field(page, 'item', 1).focus();
+    await paste(page, 'item', 1, 'Brakes\tAnn\nSteering\tBo');
+    const said = page.getByTestId('use-pattern-list-G2-said');
+    await expect(said).toHaveText('2 rows pasted, from row 1');
+    await expect(field(page, 'owner', 2)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(table(page).getByRole('textbox')).toHaveCount(2);
+    await expect(field(page, 'item', 1)).toHaveValue('');
+    await expect(field(page, 'item', 1)).toBeFocused();
+    await expect(said).toHaveText('Undone.');
+
+    await paste(page, 'item', 1, 'Brakes\tAnn\nSteering\tBo');
+    await table(page).getByRole('button', { name: 'Remove Row 2' }).click();
+    await expect(field(page, 'item', 2)).toHaveValue('');
+    await expect(field(page, 'item', 2)).toBeFocused();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(field(page, 'item', 2)).toHaveValue('Steering');
+    await expect(field(page, 'owner', 2)).toHaveValue('Bo');
+    await expect(field(page, 'item', 2)).toBeFocused();
+
+    // Shift+Enter goes back, from the first field nowhere.
+    await page.keyboard.press('Shift+Enter');
+    await expect(field(page, 'owner', 1)).toBeFocused();
+    await page.keyboard.press('Shift+Enter');
+    await page.keyboard.press('Shift+Enter');
+    await expect(field(page, 'item', 1)).toBeFocused();
+  });
+
+  test('keeps the focus when the last row, after an empty one, is cleared', async ({ page }) => {
+    await usePattern(page, await newCase(page), FILE);
+    await askedOnce(page);
+    await paste(page, 'item', 1, 'Brakes\tAnn\n\nSteering\t');
+    await field(page, 'item', 3).focus();
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.press('Delete');
+    await expect(table(page).getByRole('textbox')).toHaveCount(4);
+    await expect(field(page, 'item', 2)).toBeFocused();
+  });
 });

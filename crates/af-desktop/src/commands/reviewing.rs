@@ -17,6 +17,16 @@ pub(crate) fn rebase_next(state: Shared<'_>) -> Result<Option<af_api::contract::
     Ok(lock(&state)?.core.rebase_next())
 }
 
+/// The proposal `id` made again on the case as it is, if it waits, before
+/// the others that do (RS6).
+#[tauri::command]
+pub(crate) fn settle_proposal(
+    id: String,
+    state: Shared<'_>,
+) -> Result<Option<af_api::contract::Rebasing>, String> {
+    Ok(lock(&state)?.core.settle_proposal(&id))
+}
+
 #[tauri::command]
 pub(crate) fn file_finding(
     node: String,
@@ -40,20 +50,27 @@ pub(crate) fn file_finding(
 #[tauri::command]
 pub(crate) fn edit_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     guidelines: Vec<String>,
     problem: String,
     repair: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .edit_finding(&id, &guidelines, &problem, repair.as_deref(), at))
+    Ok(lock(&state)?.core.edit_finding(
+        &id,
+        Some(&shown),
+        &guidelines,
+        &problem,
+        repair.as_deref(),
+        at,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn resolve_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
@@ -61,7 +78,7 @@ pub(crate) fn resolve_finding(
 ) -> Result<af_api::contract::ReviewResult, String> {
     Ok(lock(&state)?
         .core
-        .resolve_finding(&id, by.as_deref(), note.as_deref(), at))
+        .resolve_finding(&id, Some(&shown), by.as_deref(), note.as_deref(), at))
 }
 
 #[tauri::command]
@@ -75,9 +92,43 @@ pub(crate) fn reopen_finding(
 #[tauri::command]
 pub(crate) fn confirm_finding(
     id: String,
+    shown: af_api::contract::FindingShown,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?.core.confirm_finding(&id))
+    Ok(lock(&state)?.core.confirm_finding(&id, &shown))
+}
+
+#[tauri::command]
+pub(crate) fn confirm_no_longer(
+    id: String,
+    shown: af_api::contract::FindingShown,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .confirm_no_longer(&id, &shown, by.as_deref(), at))
+}
+
+#[tauri::command]
+pub(crate) fn confirm_together(
+    each: Vec<af_api::contract::FindingRead>,
+    by: Option<String>,
+    at: f64,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?
+        .core
+        .confirm_together(&each, by.as_deref(), at))
+}
+
+#[tauri::command]
+pub(crate) fn take_back_finding(
+    id: String,
+    state: Shared<'_>,
+) -> Result<af_api::contract::ReviewResult, String> {
+    Ok(lock(&state)?.core.take_back_finding(&id))
 }
 
 #[tauri::command]
@@ -180,43 +231,61 @@ pub(crate) fn file_challenge(
 #[tauri::command]
 pub(crate) fn resolve_challenge(
     id: String,
+    shown: af_api::contract::FindingShown,
     ending: af_api::contract::ChallengeEnding,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .resolve_challenge(&id, ending, by.as_deref(), note.as_deref(), at))
+    Ok(lock(&state)?.core.resolve_challenge(
+        &id,
+        Some(&shown),
+        ending,
+        by.as_deref(),
+        note.as_deref(),
+        at,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn record_challenge(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::RecordResult, String> {
-    Ok(lock(&state)?
-        .core
-        .record_challenge(&id, by.as_deref(), note.as_deref(), at, revision))
+    Ok(lock(&state)?.core.record_challenge(
+        &id,
+        Some(&shown),
+        by.as_deref(),
+        note.as_deref(),
+        at,
+        revision,
+    ))
 }
 
 #[tauri::command]
 pub(crate) fn record_refutation(
     id: String,
+    shown: af_api::contract::FindingShown,
     by: Option<String>,
     note: Option<String>,
     at: f64,
     revision: u32,
     state: Shared<'_>,
 ) -> Result<af_api::contract::RecordResult, String> {
-    Ok(lock(&state)?
-        .core
-        .record_refutation(&id, by.as_deref(), note.as_deref(), at, revision))
+    Ok(lock(&state)?.core.record_refutation(
+        &id,
+        Some(&shown),
+        by.as_deref(),
+        note.as_deref(),
+        at,
+        revision,
+    ))
 }
 
 #[tauri::command]
@@ -263,26 +332,28 @@ pub(crate) fn close_proposal(at: f64, state: Shared<'_>) -> Result<EditResult, S
 pub(crate) fn accept_proposal(
     id: String,
     resolve: Option<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<EditResult, String> {
     Ok(lock(&state)?
         .core
-        .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+        .accept_chain_read(&[id], &[resolve], &findings, by.as_deref(), at))
 }
 
 #[tauri::command]
 pub(crate) fn accept_chain(
     ids: Vec<String>,
     resolve: Vec<Option<String>>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<EditResult, String> {
     Ok(lock(&state)?
         .core
-        .accept_chain(&ids, &resolve, by.as_deref(), at))
+        .accept_chain_read(&ids, &resolve, &findings, by.as_deref(), at))
 }
 
 /// An accept followed by File ▸ Save (SG9 of the agent save plan): what
@@ -301,6 +372,7 @@ pub(crate) struct AcceptedSaved {
 pub(crate) fn accept_proposal_saving(
     id: String,
     resolve: Option<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
@@ -308,7 +380,7 @@ pub(crate) fn accept_proposal_saving(
     let mut desktop = lock(&state)?;
     let edit = desktop
         .core
-        .accept_proposal(&id, resolve.as_deref(), by.as_deref(), at);
+        .accept_chain_read(&[id], &[resolve], &findings, by.as_deref(), at);
     let save = desktop.save_after_accept(&edit);
     Ok(AcceptedSaved { edit, save })
 }
@@ -318,12 +390,15 @@ pub(crate) fn accept_proposal_saving(
 pub(crate) fn accept_chain_saving(
     ids: Vec<String>,
     resolve: Vec<Option<String>>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<AcceptedSaved, String> {
     let mut desktop = lock(&state)?;
-    let edit = desktop.core.accept_chain(&ids, &resolve, by.as_deref(), at);
+    let edit = desktop
+        .core
+        .accept_chain_read(&ids, &resolve, &findings, by.as_deref(), at);
     let save = desktop.save_after_accept(&edit);
     Ok(AcceptedSaved { edit, save })
 }
@@ -333,13 +408,18 @@ pub(crate) fn accept_chain_saving(
 pub(crate) fn accept_pattern_proposal(
     id: String,
     resolve: Option<String>,
+    findings: Vec<af_api::contract::FindingRead>,
     by: Option<String>,
     at: f64,
     state: Shared<'_>,
 ) -> Result<af_api::contract::ReviewResult, String> {
-    Ok(lock(&state)?
-        .core
-        .accept_pattern_proposal(&id, resolve.as_deref(), by.as_deref(), at))
+    Ok(lock(&state)?.core.accept_pattern_proposal(
+        &id,
+        resolve.as_deref(),
+        &findings,
+        by.as_deref(),
+        at,
+    ))
 }
 
 /// Opens the new pattern an accepted proposal holds, with no file yet,

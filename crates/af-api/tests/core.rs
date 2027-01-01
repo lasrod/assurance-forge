@@ -6,7 +6,7 @@
 use af_api::Core;
 use af_api::contract::{
     AcpGoal, AcpKind, ArgumentValue, EdgeKind, EditResult, ElementKind, NodeKind, OpenResult,
-    ProblemRepair, ProblemSeverity, ProblemSource, Shape, TextRole,
+    ProblemRepair, ProblemSeverity, ProblemSource, RemovalCiter, Shape, TextRole,
 };
 use af_layout::{Fonts, Style};
 
@@ -702,6 +702,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             pattern: None,
             rebasing: 0,
             read_only: None,
+            takes_back: None,
         }
     );
 
@@ -776,6 +777,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             pattern: None,
             rebasing: 0,
             read_only: None,
+            takes_back: None,
         }
     );
 
@@ -1770,6 +1772,7 @@ fn a_kept_confidence_argument_is_linked_back_in_one_undo_step() {
             claim: "ACP2".to_owned(),
             label: "ACP2[Confidence]".to_owned(),
             refusal: None,
+            references: Vec::new(),
         })
     );
 
@@ -2079,6 +2082,56 @@ fn a_removal_names_the_acps_it_takes() {
     // what ACP1 is about, so the removal is refused (W25).
     let removal = core.removal("G2").unwrap_or_else(|| panic!("nothing open"));
     assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"));
+}
+
+#[test]
+fn each_way_a_goal_stops_being_an_acps_own_names_the_references_it_changes() {
+    // #1827 (V16): `a` is inside `sys`, and `b` refers to both. The goal is
+    // made for the ACP of `ia`, in a module of its own beside `a`.
+    let case = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+<argumentPackage xmi:id="sys"><name content="System"/><argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="a"><name content="A"/>
+<argumentElement xmi:type="sacm:Claim" xmi:id="ga"/><argumentElement xmi:type="sacm:Claim" xmi:id="sa"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ia" source="sa" target="ga"/></argumentElement></argumentPackage>
+<argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/><argumentElement xmi:type="sacm:Claim" xmi:id="sb"/>
+<argumentElement xmi:type="sacm:AssertedInference" xmi:id="ib" source="sb" target="gb"/>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r_sys" referencedArtifactElement="sys"/>
+<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="r_a" referencedArtifactElement="a"/></argumentPackage></sacm:AssuranceCasePackage>"#;
+    let mut core = core("en");
+    core.open(case.as_bytes());
+    let EditResult::Applied {
+        element: Some(claim),
+        ..
+    } = core.add_acp("ia", "ga", "sa", AcpKind::Argument, "Confidence ACP1", 1)
+    else {
+        panic!("not added");
+    };
+    let named = |citers: &[RemovalCiter]| -> Vec<(String, String)> {
+        citers
+            .iter()
+            .map(|citer| (citer.id.clone(), citer.module.clone()))
+            .collect()
+    };
+    let system = [("r_sys".to_owned(), "B".to_owned())];
+    let acp = core
+        .acp_removal("ia", &claim)
+        .unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&acp.references), system);
+    let line = core
+        .line_removal("ia", "ga", "sa")
+        .unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&line.references), system);
+    let node = core.removal("sa").unwrap_or_else(|| panic!("nothing open"));
+    assert_eq!(named(&node.references), system);
+    let link = core
+        .acp_choices("ib", "gb", "sb")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let goals: Vec<(&str, usize)> = link
+        .goals
+        .iter()
+        .map(|goal| (goal.claim.as_str(), goal.references.len()))
+        .collect();
+    assert_eq!(goals, [("ga", 0), (claim.as_str(), 1), ("gb", 0)]);
 }
 
 #[test]
@@ -3066,7 +3119,7 @@ fn the_sccg_catalogue_is_given_with_no_case_open() {
             guidelines.sccg_version.as_str(),
             guidelines.schema_version.as_str()
         ),
-        ("0.12.2", "4.0.0")
+        ("0.17.0", "6.0.0")
     );
     assert_eq!(guidelines.guidelines.len(), 46);
     assert_eq!(guidelines.licence.id, "CC-BY-4.0");
@@ -3608,7 +3661,7 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     let mut core = core("en");
     assert!(core.away_choices("G1").is_none(), "nothing open");
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "BG1", false, 1),
+        core.add_away("G1", ElementKind::Goal, "BG1", false, None, 1),
         EditResult::Refused { ref code } if code == "AF-EDIT-007"
     ));
     core.open(&testdata("sacm/modular.sacm.xmi"));
@@ -3666,17 +3719,24 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
     );
     // Added at the menu's revision only.
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "BG1", false, revision + 1),
+        core.add_away("G1", ElementKind::Goal, "BG1", false, None, revision + 1),
         EditResult::Refused { ref code } if code == "AF-EDIT-009"
     ));
     assert!(matches!(
-        core.add_away("G1", ElementKind::Goal, "S1", false, revision),
+        core.add_away("G1", ElementKind::Goal, "S1", false, None, revision),
         EditResult::Refused { ref code } if code == "AF-EDIT-064"
     ));
     let EditResult::Applied {
         element: Some(away),
         ..
-    } = core.add_away("G1", ElementKind::Justification, "BJ1", false, revision)
+    } = core.add_away(
+        "G1",
+        ElementKind::Justification,
+        "BJ1",
+        false,
+        None,
+        revision,
+    )
     else {
         panic!("not added");
     };
@@ -3763,6 +3823,35 @@ fn an_away_element_is_offered_added_shown_read_only_and_undone() {
         ]
     );
     assert!(choices.kinds.iter().all(|choice| choice.refusal.is_none()));
+}
+
+#[test]
+fn the_details_say_which_module_references_a_first_public_mark_changes() {
+    // #1771: Vehicle names Braking twice; Braking has no interface, so each
+    // stands for BG1, its top goal (V16). With BSn1 public they stand for
+    // none; with BG1 public, for the same.
+    let mut core = core("en");
+    core.open(&testdata("sacm/modular-references.sacm.xmi"));
+    let goals = |core: &af_api::Core| {
+        core.element("ref_braking")
+            .and_then(|details| details.reference)
+            .map(|reference| reference.goals)
+    };
+    assert_eq!(goals(&core), Some(vec!["BG1".to_owned()]));
+    let changed = |core: &af_api::Core, id: &str| -> Vec<(String, String)> {
+        core.element(id)
+            .and_then(|details| details.public_narrowing)
+            .expect("Braking has no interface")
+            .references
+            .into_iter()
+            .map(|reference| (reference.identifier, reference.module))
+            .collect()
+    };
+    let named = ("Braking".to_owned(), "Vehicle".to_owned());
+    assert_eq!(changed(&core, "BSn1"), [named.clone(), named]);
+    assert_eq!(changed(&core, "BG1"), []);
+    core.set_public("BSn1", true, None, core.revision());
+    assert_eq!(goals(&core), Some(Vec::new()));
 }
 
 #[test]
@@ -3956,12 +4045,21 @@ fn a_module_reference_is_offered_added_drawn_with_its_module_and_undone() {
     let choices = core.away_choices("G2").expect("open");
     assert_eq!(choices.reference.refusal, None);
     assert_eq!(choices.reference.context_refusal, None);
-    let referable: Vec<(&str, bool)> = choices
+    let named: Vec<(&str, Option<&str>, Option<&str>)> = choices
         .modules
         .iter()
-        .map(|module| (module.id.as_str(), module.referable))
+        .map(|module| {
+            (
+                module.id.as_str(),
+                module.reference_refusal.as_deref(),
+                module.reference_context_refusal.as_deref(),
+            )
+        })
         .collect();
-    assert_eq!(referable, [("pkg_braking", true), ("pkg_steering", true)]);
+    assert_eq!(
+        named,
+        [("pkg_braking", None, None), ("pkg_steering", None, None)]
+    );
     // Under a Strategy, as context only; under a reference, nothing.
     let strategy = core.away_choices("S1").expect("open");
     assert_eq!(strategy.reference.refusal.as_deref(), Some("AF-EDIT-003"));
@@ -4256,14 +4354,14 @@ fn k2_a_contract_module_is_made_given_away_elements_and_removed() {
     assert_eq!(goal.refusal, None);
     let revision = away.revision;
     let EditResult::Applied { element, .. } =
-        core.add_away(&k, ElementKind::Goal, "G2", false, revision)
+        core.add_away(&k, ElementKind::Goal, "G2", false, None, revision)
     else {
         panic!("added");
     };
     let top = element.expect("the away goal");
     let revision = core.away_choices(&top).expect("open").revision;
     assert!(matches!(
-        core.add_away(&top, ElementKind::Goal, "BG1", false, revision),
+        core.add_away(&top, ElementKind::Goal, "BG1", false, None, revision),
         EditResult::Applied { .. }
     ));
     assert_eq!(
@@ -4842,6 +4940,138 @@ fn an_add_under_a_strategy_and_a_repair_say_which_relationship_keeps_a_descripti
     );
 }
 
+/// A case whose lines have a reasoning the diagram does not show there:
+/// `inside`, beside the goals G1 and G2, the context C1 of G1 and what they
+/// are joined by.
+fn hidden_reasoning(inside: &str) -> Core {
+    let named = |kind: &str, id: &str, rest: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}"{rest}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let text = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="p"><name content="P"/>{}{}{}{}{inside}</argumentPackage></sacm:AssuranceCasePackage>"#,
+        named("Claim", "G1", ""),
+        named("Claim", "G2", ""),
+        named("ArtifactReference", "C1", ""),
+        named("AssertedInference", "I1", r#" source="G2" target="G1""#),
+    );
+    let mut core = core("en");
+    let opened = core.open(text.as_bytes());
+    assert!(
+        matches!(opened, OpenResult::Opened { .. }),
+        "setup: {opened:?}"
+    );
+    core
+}
+
+#[test]
+fn a_refused_removal_names_the_reasoning_the_diagram_does_not_show_at_the_line() {
+    use af_api::contract::{HeldLine, HiddenElement, LineHolding};
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C1" target="G1" reasoning="s1"/>"#;
+    let named = |identifier: &str, kind| {
+        Some(HeldLine {
+            relationship: "X1".to_owned(),
+            holding: LineHolding::Reasoning,
+            from: "G1".to_owned(),
+            to: vec!["C1".to_owned()],
+            hidden: Some(HiddenElement {
+                id: "s1".to_owned(),
+                identifier: identifier.to_owned(),
+                kind,
+            }),
+        })
+    };
+    // As the diagram names it where it draws it: by its identifier, or its
+    // SACM id. Drawn nowhere, as in an interface, by its name before that.
+    let tagged = r#"<name content="By severity"/><taggedValue xmi:id="t"><key><value content="assuranceForge.gsn.identifier"/></key><content><value content="S1"/></content></taggedValue>"#;
+    let strategy = |inside: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1">{inside}</argumentElement>"#
+        )
+    };
+    let undrawn = |inside: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api">{}</argumentElement>"#,
+            strategy(inside)
+        )
+    };
+    for (strategy, identifier) in [
+        (strategy(tagged), "S1"),
+        (strategy(""), "s1"),
+        (undrawn(tagged), "S1"),
+        (undrawn(r#"<name content="By severity"/>"#), "By severity"),
+        (undrawn(""), "s1"),
+    ] {
+        let core = hidden_reasoning(&format!("{strategy}{context}"));
+        let expected = named(identifier, Some(NodeKind::Strategy));
+        for id in ["C1", "G1"] {
+            let removal = core.removal(id).unwrap_or_else(|| panic!("open"));
+            assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"), "{id}");
+            assert_eq!(removal.held, expected, "{id}");
+        }
+        let line = core
+            .line_removal("X1", "G1", "C1")
+            .unwrap_or_else(|| panic!("open"));
+        assert_eq!(line.refusal.as_deref(), Some("AF-EDIT-015"));
+        assert_eq!(line.held, expected);
+    }
+
+    // A challenge is named from what challenges to what it challenges, which
+    // may be a line.
+    let strategy = r#"<argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1"><name content="S1"/></argumentElement><argumentElement xmi:type="sacm:Claim" xmi:id="G3"><name content="G3"/></argumentElement>"#;
+    for (target, challenged) in [("G2", "G2"), ("I1", "(G1 – G2)")] {
+        let core = hidden_reasoning(&format!(
+            r#"{strategy}<argumentElement xmi:type="sacm:AssertedInference" xmi:id="X1" source="G3" target="{target}" isCounter="true" reasoning="s1"/>"#
+        ));
+        let removal = core.removal("G3").unwrap_or_else(|| panic!("open"));
+        assert_eq!(removal.refusal.as_deref(), Some("AF-EDIT-015"), "{target}");
+        assert_eq!(
+            removal.held,
+            Some(HeldLine {
+                relationship: "X1".to_owned(),
+                holding: LineHolding::Reasoning,
+                from: "G3".to_owned(),
+                to: vec![challenged.to_owned()],
+                hidden: Some(HiddenElement {
+                    id: "s1".to_owned(),
+                    identifier: "s1".to_owned(),
+                    kind: Some(NodeKind::Strategy),
+                }),
+            }),
+            "{target}"
+        );
+    }
+}
+
+#[test]
+fn an_acps_argument_that_stays_names_the_reasoning_too() {
+    use af_api::contract::{HeldLine, HiddenElement, LineHolding};
+    let core = hidden_reasoning(
+        r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="I2" source="C1" target="G2" metaClaim="A1"/></argumentPackage><argumentPackage xmi:id="m"><name content="M"/><argumentElement xmi:type="sacm:Claim" xmi:id="A1"><name content="A1"/></argumentElement><argumentElement xmi:type="sacm:ArtifactReference" xmi:id="C2"><name content="C2"/></argumentElement><argumentElement xmi:type="sacm:ArgumentReasoning" xmi:id="s1"><name content="S1"/></argumentElement><argumentElement xmi:type="sacm:AssertedContext" xmi:id="X1" source="C2" target="A1" reasoning="s1"/>"#,
+    );
+    let removal = core
+        .acp_removal("I2", "A1")
+        .unwrap_or_else(|| panic!("open"));
+    assert_eq!(removal.refusal, None);
+    let argument = removal.argument.unwrap_or_else(|| panic!("its argument"));
+    assert_eq!(argument.refusal.as_deref(), Some("AF-EDIT-015"));
+    assert_eq!(
+        argument.held,
+        Some(HeldLine {
+            relationship: "X1".to_owned(),
+            holding: LineHolding::Reasoning,
+            from: "A1".to_owned(),
+            to: vec!["C2".to_owned()],
+            hidden: Some(HiddenElement {
+                id: "s1".to_owned(),
+                identifier: "s1".to_owned(),
+                kind: Some(NodeKind::Strategy),
+            }),
+        })
+    );
+}
+
 #[test]
 fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
     // #940: G6 is one premise of I2, which G4 is declared to assume. Its
@@ -4856,6 +5086,7 @@ fn a_refused_change_names_the_declared_line_and_its_properties_clear_it() {
         holding: LineHolding::Assumed,
         from: "G4".to_owned(),
         to: vec!["G5".to_owned(), "G6".to_owned()],
+        hidden: None,
     });
     let removal = core.removal("G6").unwrap_or_else(|| panic!("open"));
     assert_eq!(
@@ -5283,4 +5514,31 @@ fn issue_1586_a_term_is_added_with_its_definition_as_one_undo_step() {
         found(&core).map(|term| term.definition),
         Some(added.definition)
     );
+}
+
+/// What uses a term is called what the glossary calls it, a name that is
+/// another term's text among them (L8, #1772).
+#[test]
+fn issue_1772_a_use_of_a_term_is_named_as_the_glossary_names_it() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/sacm/terms.sacm.xmi"
+    );
+    let text = std::fs::read_to_string(path).unwrap_or_else(|error| panic!("setup: {error}"));
+    let name = r#"<name content="Hazard" />"#;
+    assert_eq!(text.matches(name).count(), 1, "setup: the term's name");
+    let text = text.replace(
+        name,
+        r#"<name xmi:type="sacm:ExpressionLangString" expression="term_odd" />"#,
+    );
+    let mut core = Core::without_fonts(Style::default(), "en");
+    assert!(matches!(
+        core.open(text.as_bytes()),
+        OpenResult::Opened { .. }
+    ));
+    let uses = core
+        .glossary_uses("cat_risk")
+        .unwrap_or_else(|| panic!("nothing open"));
+    let labels: Vec<&str> = uses.uses.iter().map(|one| one.label.as_str()).collect();
+    assert_eq!(labels, ["ODD", "危険源"]);
 }

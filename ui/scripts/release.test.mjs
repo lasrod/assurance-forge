@@ -223,6 +223,8 @@ test('an expression ships when one of OR, or all of AND, is allowed or named', (
   assert.equal(licenceVerdict('Apache-2.0 WITH LLVM-exception', allowed).ok, true);
   assert.equal(licenceVerdict('GPL-3.0-only', allowed).ok, false);
   assert.equal(licenceVerdict('Unknown', allowed).ok, false);
+  // What every object has is no licence named (#1759).
+  for (const id of ['constructor', 'toString', '__proto__']) assert.equal(licenceVerdict(id, allowed).ok, false, id);
   // AND binds tighter than OR, and parentheses group.
   assert.deepEqual(licenceVerdict('(MIT AND 0BSD) OR GPL-3.0-only', allowed), {
     ok: true,

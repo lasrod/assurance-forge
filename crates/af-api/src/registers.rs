@@ -29,6 +29,7 @@ pub(crate) fn problem_list(
     let mut counts = DiagnosticCounts::default();
     // What the repairs read of the case, made once for the whole list (H4).
     let repairs = commands::Repairs::new(document, view);
+    let pattern_repairs = commands::PatternRepairs::new(document, view);
     // What a review may be of, by its id, and whether it is drawn as a node.
     let mut reviewed = HashMap::new();
     for (node, drawn) in (view.nodes.iter().map(|node| (node, true)))
@@ -38,6 +39,10 @@ pub(crate) fn problem_list(
     }
     // A relationship a repair leaves with its description, named once (#944).
     let mut names = DescribedNames::default();
+    let drawn = |id: &str| {
+        let (node, drawn) = *reviewed.get(id)?;
+        drawn.then_some(node)
+    };
     let found = |finding: &Finding| {
         // As before: each finding's read the case again.
         #[cfg(test)]
@@ -118,17 +123,18 @@ pub(crate) fn problem_list(
                     Some((problem.elements.first().cloned()?, artifact))
                 })
                 .flatten();
-            let mut problem = convert::problem(problem, severity, &reviewed);
+            let mut problem = convert::problem(problem, severity, &reviewed, view);
             if let Some(finding) = finding {
                 problem.repairs = found(&finding)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, document, view, &mut names))
+                    .map(|repair| convert::repair(repair, document, view, drawn, &mut names))
                     .collect();
             }
             if let Some(checked) = checked {
-                problem.repairs = commands::pattern_repairs(document, view, &checked)
+                problem.repairs = pattern_repairs
+                    .of(&checked)
                     .into_iter()
-                    .map(|repair| convert::repair(repair, document, view, &mut names))
+                    .map(|repair| convert::repair(repair, document, view, drawn, &mut names))
                     .collect();
             }
             // #1307: the case's texts with no language, offered the dialog
@@ -422,10 +428,7 @@ impl Core {
             .and_then(|package| shown_view(document, &open.view, package, &open.reads));
         // Every pattern's copy in the case, shown or not: Element Properties
         // reads a node of one from its own view (`element_details`).
-        let copies: Vec<view::View> = af_terms::scope::pattern_packages(document)
-            .iter()
-            .filter_map(|package| view::pattern_view(document, package.id().as_str(), &open.reads))
-            .collect();
+        let copies = view::pattern_views(document, &open.reads);
         let mut texts: Vec<String> = Vec::new();
         for view in std::iter::once(&open.view)
             .chain(shown.as_ref())
@@ -581,7 +584,7 @@ impl Core {
         let language = if checked {
             match self.written_in(language) {
                 Ok(language) => language,
-                Err(refusal) => return refusal,
+                Err(code) => return refused(code),
             }
         } else {
             language.to_owned()
@@ -592,6 +595,7 @@ impl Core {
         let place = af_registers::edit::Place {
             resource,
             new_package_name,
+            new_package_language: Some(&self.language),
         };
         match open
             .session
@@ -644,7 +648,7 @@ impl Core {
                 });
                 match self.name_written_in(held, asked) {
                     Ok(language) => Some(language),
-                    Err(refusal) => return refusal,
+                    Err(code) => return refused(code),
                 }
             }
             _ => None,
@@ -655,6 +659,7 @@ impl Core {
         let place = af_registers::edit::ArtifactPlace {
             artifact,
             new_package_name,
+            new_package_language: Some(&self.language),
         };
         match open.session.set_evidence_artifact(
             &open.view,
@@ -765,7 +770,7 @@ impl Core {
         let language = match language.filter(|language| !language.is_empty()) {
             Some(asked) => match self.name_written_in(None, asked) {
                 Ok(language) => Some(language),
-                Err(refusal) => return refusal,
+                Err(code) => return refused(code),
             },
             None => None,
         };

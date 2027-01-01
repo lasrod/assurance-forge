@@ -1,0 +1,48 @@
+en G1 Goal G1 Some("VehicleSafe") Some("The vehicle is acceptably safe to drive on public roads.") in Some("pkg_vehicle") []
+en away_published Goal BG1 Some("BrakingSafe") Some("The braking system is acceptably safe.") in Some("pkg_vehicle") ["away"]
+en away_through Assumption BA1 Some("DriverAttentive") Some("The driver can brake when warned.") in Some("pkg_vehicle") ["public", "away"]
+en away_unpublished Goal BG2 Some("EmergencyStop") Some("Emergency braking stops the vehicle within the required distance.") in Some("pkg_vehicle") ["away"]
+en away_solution_unpublished Solution BSn1 Some("BrakeTestReport") Some("Brake test report.") in Some("pkg_vehicle") ["away"]
+en away_steering Goal SG1 Some("SteeringSafe") Some("The steering system is acceptably safe.") in Some("pkg_vehicle") ["away"]
+en claim_1 Goal G2 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+en BG1 Goal BG1 Some("BrakingSafe") Some("The braking system is acceptably safe.") in Some("pkg_braking") ["public"]
+en BG2 Goal BG2 Some("EmergencyStop") Some("Emergency braking stops the vehicle within the required distance.") in Some("pkg_braking") []
+en BA1 Assumption BA1 Some("DriverAttentive") Some("The driver can brake when warned.") in Some("pkg_braking") ["public"]
+en BSn1 Solution BSn1 Some("BrakeTestReport") Some("Brake test report.") in Some("pkg_braking") []
+en BC1 Context BC1 Some("OperatingConditions") Some("Public roads, dry and wet.") in Some("pkg_braking") []
+en SG1 Goal SG1 Some("SteeringSafe") Some("The steering system is acceptably safe.") in Some("pkg_steering") []
+en SSn1 Solution SSn1 Some("SteeringTestReport") Some("Steering test report.") in Some("pkg_steering") []
+en G1 -> away_published SupportedBy by inf_vehicle None
+en G1 -> away_unpublished SupportedBy by inf_vehicle None
+en G1 -> away_steering SupportedBy by inf_vehicle None
+en G1 -> away_through InContextOf by ctx_vehicle None
+en G1 -> away_solution_unpublished SupportedBy by ev_vehicle None
+en BG1 -> BG2 SupportedBy by inf_braking None
+en BG2 -> BSn1 SupportedBy by ev_braking None
+en BG1 -> BA1 InContextOf by ctx_braking None
+en BG1 -> BC1 InContextOf by ctx_braking None
+en SG1 -> SSn1 SupportedBy by ev_steering None
+ja G1 Goal G1 Some("VehicleSafe") Some("車両は、公道を走行するうえで許容できる程度に安全である。") in Some("pkg_vehicle") []
+ja away_published Goal BG1 Some("BrakingSafe") Some("制動システムは許容できる程度に安全である。") in Some("pkg_vehicle") ["away"]
+ja away_through Assumption BA1 Some("DriverAttentive") Some("運転者は警告を受けると制動できる。") in Some("pkg_vehicle") ["public", "away"]
+ja away_unpublished Goal BG2 Some("EmergencyStop") Some("緊急制動は、要求される距離内で車両を停止させる。") in Some("pkg_vehicle") ["away"]
+ja away_solution_unpublished Solution BSn1 Some("BrakeTestReport") Some("ブレーキ試験報告書。") in Some("pkg_vehicle") ["away"]
+ja away_steering Goal SG1 Some("SteeringSafe") Some("操舵システムは許容できる程度に安全である。") in Some("pkg_vehicle") ["away"]
+ja claim_1 Goal G2 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_vehicle") []
+ja BG1 Goal BG1 Some("BrakingSafe") Some("制動システムは許容できる程度に安全である。") in Some("pkg_braking") ["public"]
+ja BG2 Goal BG2 Some("EmergencyStop") Some("緊急制動は、要求される距離内で車両を停止させる。") in Some("pkg_braking") []
+ja BA1 Assumption BA1 Some("DriverAttentive") Some("運転者は警告を受けると制動できる。") in Some("pkg_braking") ["public"]
+ja BSn1 Solution BSn1 Some("BrakeTestReport") Some("ブレーキ試験報告書。") in Some("pkg_braking") []
+ja BC1 Context BC1 Some("OperatingConditions") Some("乾いた路面と濡れた路面の公道。") in Some("pkg_braking") []
+ja SG1 Goal SG1 Some("SteeringSafe") Some("操舵システムは許容できる程度に安全である。") in Some("pkg_steering") []
+ja SSn1 Solution SSn1 Some("SteeringTestReport") Some("操舵試験報告書。") in Some("pkg_steering") []
+ja G1 -> away_published SupportedBy by inf_vehicle None
+ja G1 -> away_unpublished SupportedBy by inf_vehicle None
+ja G1 -> away_steering SupportedBy by inf_vehicle None
+ja G1 -> away_through InContextOf by ctx_vehicle None
+ja G1 -> away_solution_unpublished SupportedBy by ev_vehicle None
+ja BG1 -> BG2 SupportedBy by inf_braking None
+ja BG2 -> BSn1 SupportedBy by ev_braking None
+ja BG1 -> BA1 InContextOf by ctx_braking None
+ja BG1 -> BC1 InContextOf by ctx_braking None
+ja SG1 -> SSn1 SupportedBy by ev_steering None

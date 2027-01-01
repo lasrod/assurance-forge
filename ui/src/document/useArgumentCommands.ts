@@ -3,12 +3,12 @@
 // and defeats, with the choices the menus ask for first.
 import { UNTAGGED_UNCHANGED } from '../languages/languages';
 import { useCallback } from 'react';
-import type { AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
+import type { RemovalCiter, AcpChoices, PatternUseAsk, AcpKind, AddChoice, DefeatChoice, Declaration, Core, EditResult, ElementKind, FindingShown, LineEnds, NodeKind, MultiplicityChoices, AwayChoices, MultiplicityKind } from '../core/Core';
 import type { TextOutcome } from '../properties/textDraft';
 import { REVIEW_NOT_ANSWERED, type DocumentState, type EditShown, type Said } from './documentState';
 import type { Edits } from './edits';
 
-export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, followingEdits }: Pick<Edits, 'coreRef' | 'shown' | 'setReviewStale' | 'edit' | 'followingEdits'>) {
+export function useArgumentCommands({ coreRef, shown, setReviewStale, edit }: Pick<Edits, 'coreRef' | 'shown' | 'setReviewStale' | 'edit'>) {
   /**
    * A proposal started, opened, closed, accepted or removed (milestone 4,
    * step 2): another case is shown, or the case changed, and everything is
@@ -64,11 +64,13 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       onShown: EditShown,
       /** The relationship an away goal joins by support that keeps its description (#944). */
       described: string[] = [],
+      /** The module it was chosen in, whose interface a contract cites it through (#1771). */
+      module: string | null = null,
     ): Promise<{ outcome: TextOutcome; code: string | null }> => {
       let code: string | null = null;
       const outcome = await edit(
         async (on) => {
-          const result = await on.addAway(parent, kind, cites, asContext, revision);
+          const result = await on.addAway(parent, kind, cites, asContext, module, revision);
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -120,8 +122,8 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
    */
   const addTermContext = useCallback(
     (node: string, term: string, revision: number, about: NodeKind, onShown: EditShown) =>
-      edit(async (on) => on.addTermContext(node, term, await followingEdits(revision)), 'add', node, about, onShown),
-    [edit, followingEdits],
+      edit(async (on, following) => on.addTermContext(node, term, await following(revision)), 'add', node, about, onShown),
+    [edit],
   );
   /** The balls a line's menu may offer (W55), with the revision they are of; null if the document changed before they came. */
   const multiplicityChoices = useCallback(async (relationship: string, line: LineEnds): Promise<MultiplicityChoices | null> => {
@@ -144,7 +146,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
   const setMultiplicity = useCallback(
     (relationship: string, line: LineEnds, kind: MultiplicityKind | null, offered: MultiplicityChoices, onShown: EditShown) =>
       edit(
-        async (on) => on.setMultiplicity(relationship, line, kind, await followingEdits(offered.revision)),
+        async (on, following) => on.setMultiplicity(relationship, line, kind, await following(offered.revision)),
         'mark',
         line.from,
         null,
@@ -161,7 +163,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
           unlabelled: kind !== 'many' && offered.labelled,
         },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /** The ACPs a line's menu may offer, with the revision they are of; null if the document changed before they came. */
   const acpChoices = useCallback(async (relationship: string, line: LineEnds): Promise<AcpChoices | null> => {
@@ -187,15 +189,23 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
   );
   /**
    * Names the goal `claim` as an ACP of the line `line` of `relationship`,
-   * from the menu of `revision`; the status says `label`. The view keeps the
+   * from the menu of `revision`; the status says `said`. The view keeps the
    * line's upper end in place.
    */
   const linkAcp = useCallback(
-    (relationship: string, line: LineEnds, claim: string, label: string, revision: number, onShown: EditShown) =>
-      void edit((on) => on.linkAcp(relationship, line, claim, revision), 'acp', line.from, null, onShown, {
-        kind: 'acpLinked',
-        label,
-      }),
+    (relationship: string, line: LineEnds, claim: string, said: { label: string; references: RemovalCiter[] }, revision: number, onShown: EditShown, onMade?: (revision: number) => void) =>
+      void edit(
+        async (on) => {
+          const result = await on.linkAcp(relationship, line, claim, revision);
+          if (result.result === 'applied') onMade?.(result.revision);
+          return result;
+        },
+        'acp',
+        line.from,
+        null,
+        onShown,
+        { kind: 'acpLinked', ...said },
+      ),
     [edit],
   );
   /**
@@ -214,14 +224,14 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       onShown: EditShown,
     ) =>
       edit(
-        async (on) => on.setDefeated(at, line, defeated, await followingEdits(revision)),
+        async (on, following) => on.setDefeated(at, line, defeated, await following(revision)),
         'mark',
         line ? line.from : at,
         about,
         onShown,
         { kind: 'defeatSet', defeated, ...said },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Sets the declaration of the relationship `relationship` back to
@@ -232,14 +242,14 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
   const clearDeclaration = useCallback(
     (relationship: string, revision: number, line: { from: string; to: string[]; declaration: Declaration }, anchor: string | null, onShown: EditShown) =>
       edit(
-        async (on) => on.clearDeclaration(relationship, await followingEdits(revision)),
+        async (on, following) => on.clearDeclaration(relationship, await following(revision)),
         'mark',
         anchor,
         null,
         onShown,
         { kind: 'declarationCleared', ...line },
       ),
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Tags each text of the case that has no language with `language`, the
@@ -251,8 +261,8 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
     async (language: string, revision: number, count: number, onShown: EditShown): Promise<string | null> => {
       let code: string | null = null;
       const outcome = await edit(
-        async (on) => {
-          const result = await on.tagUntagged(language, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.tagUntagged(language, await following(revision));
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -266,7 +276,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       if (outcome === 'unchanged') return UNTAGGED_UNCHANGED;
       return outcome === 'refused' ? (code ?? '') : null;
     },
-    [edit, followingEdits],
+    [edit],
   );
   /**
    * Mark Defeated or Clear Defeat for the node or line `at` (W87, W88), with
@@ -313,8 +323,8 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
   );
   /**
    * Records the challenge `id` in the case (CR7 of the challenge round): a
-   * counter goal on its node `at`, one undo step, from the case of `revision`,
-   * by `by` with an optional note. Shown as an edit is, the status naming
+   * counter goal on its node, one undo step, from the case of `revision`, as
+   * the finding was `asShown`, by `by` with an optional note. Shown as an edit is, the status naming
    * the counter goal. Answers the refusal, its code and arguments, or null.
    * With `refuted`, it is refuted with `note`, its reason, and recorded so
    * (CR8): the counter goal, a second stating the note that challenges its
@@ -323,7 +333,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
   const recordChallenge = useCallback(
     async (
       id: string,
-      at: string | null,
+      asShown: FindingShown,
       by: string | null,
       note: string | null,
       revision: number,
@@ -334,9 +344,9 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       // Said once made: a refutation names the counter goal that counters it too (CR8).
       const said: Extract<Said, { kind: 'challengeRecorded' }> = { kind: 'challengeRecorded', finding: id, identifier: '', refuted };
       const outcome = await edit(
-        async (on) => {
-          const following = await followingEdits(revision);
-          const result = refuted ? await on.recordRefutation(id, by, note, Date.now(), following) : await on.recordChallenge(id, by, note, Date.now(), following);
+        async (on, following) => {
+          const asked = await following(revision);
+          const result = refuted ? await on.recordRefutation(id, asShown, by, note, Date.now(), asked) : await on.recordChallenge(id, asShown, by, note, Date.now(), asked);
           if (result.result === 'refused') {
             // Said where it was asked, in the Review tab: nothing changed.
             refused = { code: result.code, arguments: result.arguments };
@@ -348,7 +358,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
         },
         // The view keeps the challenged node in place, as Add Counter Goal does.
         'challenge',
-        at,
+        asShown.node,
         null,
         onShown,
         said,
@@ -357,7 +367,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       if (outcome === 'applied') setReviewStale(true);
       return refused;
     },
-    [edit, followingEdits, setReviewStale],
+    [edit, setReviewStale],
   );
   /**
    * The add menu's choices for `parent` (null: the empty canvas), with the
@@ -382,14 +392,14 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
    */
   const addChoice = useCallback(
     (id: string, revision: number, goal: string, onShown: EditShown) =>
-      edit(async (on) => on.addChoice(id, await followingEdits(revision)), 'add', id, 'goal', onShown, { kind: 'choiceAdded', goal }),
-    [edit, followingEdits],
+      edit(async (on, following) => on.addChoice(id, await following(revision)), 'add', id, 'goal', onShown, { kind: 'choiceAdded', goal }),
+    [edit],
   );
   /** Removes the choice `id` (W85), as its menu of `revision` offered; its alternatives stay under the Goal. */
   const removeChoice = useCallback(
     (id: string, revision: number, onShown: EditShown) =>
-      edit(async (on) => on.removeChoice(id, await followingEdits(revision)), 'remove', id, 'choice', onShown, { kind: 'choiceRemoved' }),
-    [edit, followingEdits],
+      edit(async (on, following) => on.removeChoice(id, await following(revision)), 'remove', id, 'choice', onShown, { kind: 'choiceRemoved' }),
+    [edit],
   );
   /**
    * Uses the pattern whose file text is `text` as `ask` says, as asked at
@@ -403,8 +413,8 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
     async (text: string, ask: PatternUseAsk, revision: number, name: string, onShown: EditShown, language?: string | null): Promise<string | null> => {
       let code: string | null = null;
       const outcome = await edit(
-        async (on) => {
-          const result = await on.usePattern(text, ask, await followingEdits(revision));
+        async (on, following) => {
+          const result = await on.usePattern(text, ask, await following(revision));
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -416,7 +426,7 @@ export function useArgumentCommands({ coreRef, shown, setReviewStale, edit, foll
       );
       return outcome === 'applied' ? null : (code ?? '');
     },
-    [edit, followingEdits],
+    [edit],
   );
   return {
     proposal,

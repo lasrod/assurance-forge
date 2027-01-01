@@ -35,7 +35,16 @@ const NO_SINGULAR: Readonly<Record<string, string>> = {
   'AF-GLOS-001': 'Two terms or more: one term with its text is no problem.',
   recoverySetAsideMany: 'Only of two copies or more: one is recoverySetAside.',
   recoveryNotReadMany: 'Only of two copies or more: one is recoveryNotRead.',
+  findingNoLongerStatus: '"1 left to confirm": nothing agrees with the count.',
+  reviewConfirmedTogetherTag: 'Only of two findings or more: one is confirmed alone.',
+  reviewConfirmedTogetherBy: 'Only of two findings or more: one is confirmed alone.',
+  reviewConfirmedTogetherAnonymous: 'Only of two findings or more: one is confirmed alone.',
+  findingsNoLongerStatus: 'Only of two findings or more: one is confirmed alone.',
+  findingsTakenBackStatus: 'Only of two findings or more: one is confirmed alone.',
+  findFilterChosen: 'No noun follows the count: "Filter, 1 chosen" is right.',
+  findMore: 'No noun follows the count: "Show {count} more" is right for any count.',
   agentsAllowMore: 'No noun follows the count: "Allow {count} more" is right for any count.',
+  agentsAskSessions: 'Only of two sessions or more: one has nothing said of it.',
 };
 
 describe('English counts agree in number (#780)', () => {

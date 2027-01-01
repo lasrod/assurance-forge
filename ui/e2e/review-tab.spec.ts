@@ -7,7 +7,7 @@
 // element as a link with its statement, and its guidelines' titles.
 
 import { expect, test, type Page } from '@playwright/test';
-import { reviewRow } from './reviewRow';
+import { reviewReady, reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const PROPOSED = 'Unintended braking is detected within 50 ms.';
@@ -43,6 +43,17 @@ async function reviewTab(page: Page) {
   await expect(panel(page)).toBeVisible();
 }
 
+/** The first change adds controls beside Back to the case, moving the
+ * button. Wait for the edit before pressing it, and for Review (which can
+ * follow the banner) before choosing another proposal. */
+async function closeWritten(page: Page, id: string, goal: string) {
+  const proposal = reviewRow(panel(page), id);
+  await expect(proposal).toContainText(`Sets the statement of ${goal}`);
+  await page.getByTestId('proposal-close').click();
+  await expect(banner(page)).toHaveCount(0);
+  await expect(proposal).toContainText('waiting');
+}
+
 /** F1 on G3 and F2 on G2; P1 answering F1, setting G3's statement; P2 on G1 answering none. */
 async function filled(page: Page) {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
@@ -56,13 +67,13 @@ async function filled(page: Page) {
   await select(page, /\bG3( ?[,、]|$)/, 'G3');
   await page.getByTestId('element-statement').fill(PROPOSED);
   await page.locator('.af-canvas-host').focus();
-  await page.getByTestId('proposal-close').click();
+  await closeWritten(page, 'P1', 'G3');
   await page.getByTestId('review-propose-new').click();
+  await expect(banner(page)).toContainText('Previewing P2');
   await select(page, /\bG1( ?[,、]|$)/, 'G1');
   await page.getByTestId('element-statement').fill('The brake is acceptably safe.');
   await page.locator('.af-canvas-host').focus();
-  await page.getByTestId('proposal-close').click();
-  await expect(banner(page)).toHaveCount(0);
+  await closeWritten(page, 'P2', 'G1');
 }
 
 /** Turns an option of the Review tab's View menu on or off. */
@@ -97,6 +108,7 @@ test('Show done and Selected element only', async ({ page }) => {
   await filled(page);
   // P2 rejected: done, hidden until asked for.
   await rows(page).filter({ hasText: 'P2 ·' }).click();
+  await reviewReady(page, 'P2');
   // Others wait: Reject…, which asks why, is under More (#1649).
   await page.getByTestId('review-proposal-more').click();
   await page.getByRole('menuitem', { name: 'Reject…' }).click();

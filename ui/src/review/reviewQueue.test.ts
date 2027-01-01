@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Review, ReviewFinding, ReviewMark, ReviewProposal } from '../core/Core';
-import { acceptedWith, checkedByNode, coverage, doneCount, elementGroups, nextProposal, queue, waitingCounts, type QueueOptions } from './reviewQueue';
+import { acceptedWith, checkedByNode, coverage, doneCount, elementGroups, nextProposal, nextToConfirm, noteOutOfDate, queue, toConfirm, waitingCounts, waitingGroups, type QueueOptions } from './reviewQueue';
 import { challengeGroups } from './reviewQueue';
 import { requestProgress } from './reviewRequest';
 
@@ -30,7 +30,7 @@ const finding = (id: string, node: string, more: Partial<ReviewFinding> = {}): R
 const proposal = (id: string, more: Partial<ReviewProposal> = {}): ReviewProposal =>
   ({
     id,
-    answers: null,
+    answers: [],
     changes: [],
     by: null,
     client: null,
@@ -72,9 +72,9 @@ describe('queue', () => {
     ],
     [
       proposal('P1', { client: 'Claude Code' }),
-      proposal('P2', { answers: 'F1' }),
+      proposal('P2', { answers: ['F1'] }),
       proposal('P3', { status: { status: 'rejected', at: 0, by: null, note: null } }),
-      proposal('P4', { answers: 'F3', status: { status: 'accepted', at: 0, by: null, revision: 2 } }),
+      proposal('P4', { answers: ['F3'], status: { status: 'accepted', at: 0, by: null, revision: 2 } }),
     ],
   );
 
@@ -89,10 +89,23 @@ describe('queue', () => {
   it('nests a proposal under its finding only when both wait or both are done', () => {
     const mixed = review(
       [finding('F1', 'G1', { status: { status: 'resolved', at: 0, by: null, note: null } }), finding('F2', 'G2')],
-      [proposal('P1', { answers: 'F1' }), proposal('P2', { answers: 'F2', status: { status: 'rejected', at: 0, by: null, note: null } })],
+      [proposal('P1', { answers: ['F1'] }), proposal('P2', { answers: ['F2'], status: { status: 'rejected', at: 0, by: null, note: null } })],
     );
     // P1 waits under a resolved finding; P2 is decided under an open one.
     expect(rows(queue(mixed, { ...all, showDone: true }))).toEqual(['P1', 'F2', 'F1', 'P2']);
+  });
+
+  it('puts a proposal that answers several under the first of them that waits, once, and finds it from each (#1929)', () => {
+    const several = review(
+      [finding('F1', 'G1', { status: { status: 'resolved', at: 0, by: null, note: null } }), finding('F2', 'G2'), finding('F3', 'G3')],
+      [proposal('P1', { answers: ['F1', 'F3', 'F2'] })],
+    );
+    expect(rows(queue(several, all))).toEqual(['F2', 'F3', '  P1']);
+    expect(rows(queue(several, { ...all, only: 'G2' }))).toEqual(['F2', '  P1']);
+    const [p1] = several.proposals;
+    const accepted = review(several.findings.slice(1), [{ ...p1!, status: { status: 'accepted', at: 1, by: null } } as ReviewProposal]);
+    // Decided, it touches the element of each it answers.
+    expect(rows(queue(accepted, { ...all, filter: 'proposals', showDone: true, only: 'G2' }))).toEqual(['P1']);
   });
 
   it('shows nothing when it follows a selection of nothing', () => {
@@ -171,7 +184,7 @@ describe('challenges (CR4, CR7, CR10 of the challenge round)', () => {
       // Recorded, its counter goal gone since: open again.
       finding('F7', 'G1', { doubt: 'rebutting', ...resolved('recorded', { counterGoal: 'CG2' }), recordedGone: true }),
     ],
-    [proposal('P1'), proposal('P2', { answers: 'F2' })],
+    [proposal('P1'), proposal('P2', { answers: ['F2'] })],
   );
   const options: QueueOptions = { ...all, filter: 'challenges' };
   const ids = (items: ReturnType<typeof queue>) => items.map((item) => (item.kind === 'finding' ? item.finding.id : item.proposal.id));
@@ -363,7 +376,7 @@ describe('the By-element order’s groups (#1031)', () => {
 
   it('puts a proposal under the element of the finding it answers, also where it stands loose', () => {
     const f3 = finding('F3', 'G2');
-    const p1 = proposal('P1', { answers: 'F3' });
+    const p1 = proposal('P1', { answers: ['F3'] });
     // Under its finding: nested.
     const nested = review([f3], [p1]);
     expect(groups(queue(nested, all), nested.findings)).toEqual(['G2: F3 P1']);
@@ -449,5 +462,46 @@ describe('what a proposal is accepted with (#1649)', () => {
     expect(acceptedWith('P28', having({ changes: [] }), null)).toBeNull();
     expect(acceptedWith('P28', having({ status: { status: 'rejected', by: null, at: 1, note: null } }), null)).toBeNull();
     expect(acceptedWith('P28', fork.slice(1), null)).toBeNull();
+  });
+});
+
+describe('what waits to be confirmed (#1929)', () => {
+  const word = (standing: 'current' | 'outOfDate' | 'unknown') => ({ noLongerApplies: { at: 5, by: null, client: 'Claude Code', reason: 'Fixed.', against: null, standing } });
+  const shown = review(
+    [
+      finding('F1', 'G1', word('current')),
+      finding('F2', 'G2'),
+      finding('F3', 'G1', word('outOfDate')),
+      finding('F4', 'G3', word('unknown')),
+      finding('F5', 'G3', { ...word('current'), status: { status: 'resolved', at: 6, by: null, note: null, outcome: 'noLongerApplies' } }),
+    ],
+    [proposal('P1', { answers: ['F1'] }), proposal('P2', { answers: ['F2'] })],
+  );
+  const each = (id: string) => shown.findings.find((one) => one.id === id)!;
+
+  it('is a word of the element as it is, or of unknown age; one out of date needs work', () => {
+    expect(shown.findings.filter(toConfirm).map((one) => one.id)).toEqual(['F1', 'F4']);
+    expect(noteOutOfDate(each('F3'))).toBe(true);
+    expect(noteOutOfDate(each('F4'))).toBe(false);
+    // Its element gone, it waits on no one.
+    expect(toConfirm(finding('F9', 'G1', { ...word('current'), state: { state: 'orphaned' } }))).toBe(false);
+  });
+
+  it('comes after what needs work, in groups, a proposal for one to confirm staying work', () => {
+    const groups = (showDone: boolean) => waitingGroups(queue(shown, { ...all, showDone }))?.map((group) => [group.kind, ...rows(group.rows)]);
+    expect(groups(false)).toEqual([
+      ['proposals', 'P1'],
+      ['work', 'F3', 'F2', '  P2'],
+      ['confirm', 'F1', 'F4'],
+    ]);
+    expect(groups(true)?.at(-1)).toEqual(['done', 'F5']);
+    // None to confirm: the list is as it was.
+    expect(waitingGroups(queue(review([finding('F2', 'G2')], []), all))).toBeNull();
+  });
+
+  it('goes on down the rows shown, wrapping, past what needs work', () => {
+    expect(nextToConfirm(['F3', 'F2', 'F1', 'F4'], 'F1', shown.findings)).toBe('F4');
+    expect(nextToConfirm(['F3', 'F2', 'F1', 'F4'], 'F4', shown.findings)).toBe('F1');
+    expect(nextToConfirm(['F3', 'F2', 'F1'], 'F1', shown.findings)).toBeNull();
   });
 });

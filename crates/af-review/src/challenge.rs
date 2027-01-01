@@ -24,11 +24,11 @@ use af_gsn::view::View;
 use af_sccg::{Catalogue, Role, profile_of, role};
 use serde::{Deserialize, Serialize};
 
-use crate::proposal::{PROPOSING, ProposalStatus};
+use crate::proposal::{PROPOSING, ProposalStatus, stood_in_for};
 use crate::request::{Request, RequestKind};
 use crate::{
-    Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, MARK_UNKNOWN, Mark, NO_PROFILE, Refusal,
-    Review, State, Status, client_of, statement, text,
+    Case, Change, FINDING_UNKNOWN, FiledAgainst, Finding, Gone, ID_MAX, MARK_UNKNOWN, Mark,
+    NO_PROFILE, Refusal, Review, State, Status, client_of, element_changes, id_number, text,
 };
 
 /// The guideline a challenge applies (SCCG's SU.1, "Identify and address
@@ -87,12 +87,18 @@ pub enum Doubt {
     Undermining,
 }
 
-/// How a challenge ended (CR7).
+/// How a challenge ended (CR7), or that a finding with no doubt was
+/// confirmed as no longer applying (#1929).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "how", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Outcome {
     /// The case was changed to answer it.
-    Fixed,
+    Fixed {
+        /// Said so by confirming an agent's word that it no longer applies
+        /// (#1929), which is then why.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        confirmed: bool,
+    },
     /// It does not hold; the resolution's note says why. Also recorded in
     /// the case (CR8), it names the counter goals that show it there.
     Refuted {
@@ -102,6 +108,22 @@ pub enum Outcome {
     /// It holds and stays, as the counter goal `counter_goal`, by its SACM
     /// id, in the case.
     Recorded { counter_goal: String },
+    /// A person confirmed an agent's word that it no longer applies
+    /// ([`Review::confirm_no_longer`]): of a finding with no doubt alone, as
+    /// a challenge confirmed so is fixed.
+    NoLongerApplies,
+}
+
+impl Outcome {
+    /// Its word, as an agent reads it.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Outcome::Fixed { .. } => "fixed",
+            Outcome::Refuted { .. } => "refuted",
+            Outcome::Recorded { .. } => "recorded",
+            Outcome::NoLongerApplies => "no_longer_applies",
+        }
+    }
 }
 
 /// A refuted challenge recorded in the case (CR8), by the SACM ids of what
@@ -120,6 +142,8 @@ pub struct Refutation {
 impl Outcome {
     /// Refuted, and not recorded in the case.
     pub const REFUTED: Outcome = Outcome::Refuted { recorded: None };
+    /// Fixed, as the person said.
+    pub const FIXED: Outcome = Outcome::Fixed { confirmed: false };
 
     /// The counter goal it names in the case, recorded (CR7) or refuted and
     /// recorded (CR8).
@@ -146,13 +170,12 @@ impl Outcome {
     }
 }
 
-/// What made an element of the case as it is, as the session's history
-/// holds it ([`Review::retake`], #1092).
+/// What made an element of the case as it is, as the session knows it
+/// ([`Review::retake`], #1092).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origin {
-    /// The state before the oldest change in the history: the file as read,
-    /// or what a change no longer in the history made.
-    Base,
+    /// No change of this opening: the file as read held it.
+    File,
     /// The change that made `revision`; `restored` for the restore of a
     /// recovery copy, which brings its own review.
     Made { revision: u32, restored: bool },
@@ -171,12 +194,14 @@ fn taken_from(
             by,
             note,
             outcome: Some(Outcome::Refuted { .. }),
+            ..
         } => (
             Status::Resolved {
                 at: *at,
                 by: by.clone(),
                 note: note.clone(),
                 outcome: Some(Outcome::REFUTED),
+                together: None,
             },
             was.1.clone(),
         ),
@@ -320,6 +345,7 @@ impl Review {
             sccg_version: case.catalogue.sccg_version.clone(),
             filed_against,
             client: client_of(client),
+            packet: None,
         };
         let index = match self.challenged.iter().position(|each| each.node == node) {
             Some(index) => {
@@ -361,18 +387,7 @@ impl Review {
         let Some(node) = case.node(&mark.node) else {
             return State::Orphaned;
         };
-        let mut changes = Vec::new();
-        let now = FiledAgainst::read(case, node);
-        let then = &mark.filed_against;
-        if now.as_ref().map(|now| now.role.as_str()) != Some(then.role.as_str()) {
-            changes.push(Change::Role);
-        }
-        if node.identifier != then.identifier {
-            changes.push(Change::Identifier);
-        }
-        if statement(case.document, &node.id) != then.statement {
-            changes.push(Change::Statement);
-        }
+        let mut changes = element_changes(case, node, &mark.filed_against);
         let has_su1 = role(case.view, node).is_some_and(|found| challenged(case.catalogue, found));
         if !changes.contains(&Change::Role) && !has_su1 {
             changes.push(Change::Profile {
@@ -423,7 +438,7 @@ impl Review {
     ///
     /// `AF-REVIEW-018` while a proposal is open, `AF-REVIEW-009` for no
     /// such finding, `AF-REVIEW-050` for one with no kind of doubt,
-    /// `AF-REVIEW-051` for one recorded whose counter goal is a node of
+    /// `AF-REVIEW-056` for one its reviewer withdrew, `AF-REVIEW-051` for one recorded whose counter goal is a node of
     /// `view`, the case as it is (it would stay in the case named by no
     /// finding), and `AF-REVIEW-046` for a refutation with no note.
     pub fn resolve_challenge(
@@ -438,7 +453,7 @@ impl Review {
         self.recordable(view, id)?;
         let index = self.challenge_index(id)?;
         let outcome = match ending {
-            Ending::Fixed => Outcome::Fixed,
+            Ending::Fixed => Outcome::FIXED,
             Ending::Refuted => {
                 if text(note).is_none() {
                     return Err(Refusal::new(REFUTED_WITHOUT_NOTE, vec![id.to_owned()]));
@@ -446,7 +461,7 @@ impl Review {
                 Outcome::REFUTED
             }
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        Ok(self.decide_at(index, by, note, Some(outcome), at))
     }
 
     /// Whether the challenge `id` may be refuted with `note` and recorded in
@@ -490,7 +505,9 @@ impl Review {
         let outcome = Outcome::Refuted {
             recorded: Some(refutation),
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        // Undo of the case's change takes it back.
+        self.resolve_at(index, by, note, Some(outcome), at);
+        Ok(&self.findings[index])
     }
 
     /// Whether the challenge `id` may be recorded in the case (CR7), before
@@ -500,12 +517,25 @@ impl Review {
     ///
     /// `AF-REVIEW-018` while a proposal is open, whose case is not the one
     /// shown; `AF-REVIEW-009` for no such finding; `AF-REVIEW-050` for one
-    /// with no kind of doubt; `AF-REVIEW-051` for one recorded, or refuted
+    /// with no kind of doubt; `AF-REVIEW-056` for one its reviewer withdrew
+    /// (#997, #1753); `AF-REVIEW-051` for one recorded, or refuted
     /// and recorded (CR8), while a counter goal it names is a node of
-    /// `view`, the case as it is, naming the first that is.
+    /// `view`, the case as it is, naming the first that is; and for one
+    /// whose counter goal, recorded in this opening, Undo or Redo brought
+    /// back after it was opened again or resolved otherwise (#1753).
     pub fn recordable(&self, view: &View, id: &str) -> Result<&Finding, Refusal> {
         self.not_proposing(PROPOSING)?;
-        let finding = &self.findings[self.challenge_index(id)?];
+        let index = self.challenge_index(id)?;
+        self.not_withdrawn(index)?;
+        self.not_standing(view, index)?;
+        Ok(&self.findings[index])
+    }
+
+    /// Refused with [`RECORDED_ALREADY`] while a counter goal the finding at
+    /// `index` was recorded as is in `view`.
+    pub(crate) fn not_standing(&self, view: &View, index: usize) -> Result<(), Refusal> {
+        let finding = &self.findings[index];
+        let id = finding.id.as_str();
         if let Status::Resolved {
             outcome: Some(outcome),
             ..
@@ -519,7 +549,16 @@ impl Review {
                 vec![id.to_owned(), counter_goal.to_owned()],
             ));
         }
-        Ok(finding)
+        let mut standing = self.standing.iter();
+        if let Some((_, counter_goal)) = standing.find(|(finding, counter_goal)| {
+            finding == id && view.nodes.iter().any(|node| node.id == *counter_goal)
+        }) {
+            return Err(Refusal::new(
+                RECORDED_ALREADY,
+                vec![id.to_owned(), counter_goal.clone()],
+            ));
+        }
+        Ok(())
     }
 
     /// The challenge `id` recorded in the case as `counter_goal`, which the
@@ -544,35 +583,47 @@ impl Review {
         let outcome = Outcome::Recorded {
             counter_goal: counter_goal.to_owned(),
         };
-        Ok(self.resolve_at(index, by, note, Some(outcome), at))
+        self.resolve_at(index, by, note, Some(outcome), at);
+        Ok(&self.findings[index])
     }
 
     /// Every SACM id the review names, whether the case holds it now or not:
     /// the nodes of its findings, marks and requests, what its proposals'
-    /// commands name, what those decided made, and the counter goals recorded in the case (CR7, CR8),
+    /// commands name, what those decided made, the reports decided on or
+    /// suggested about (WC9, #1753), and the counter goals recorded in the case (CR7, CR8),
     /// also of a finding [`Review::retake`] has taken while a node not its
     /// counter goal has the id. The core reserves them, so that libSACM
     /// gives none to a new element, which what the review says of the old
     /// one would then be said of (#1094, #1536).
     ///
-    /// But not what an undecided proposal makes, whatever else names it:
-    /// opened or made again, it is to be given the same ids, by which those
-    /// built on it and the agent that filed it name them.
+    /// But not what an undecided proposal makes, whatever else but a decision
+    /// or a suggestion names it: opened or made again, it is to be given the
+    /// same ids, by which those built on it and the agent that filed it name
+    /// them.
+    ///
+    /// Where something stands in for an element made no more (#1749), the id
+    /// that one had is named still: what was made while it was reserved is
+    /// given the same ids only while it is, also once the review is read
+    /// again. An undecided proposal whose own element is stood in for so
+    /// makes nothing of that id, which another may have since.
     pub fn ids_named(&self) -> std::collections::BTreeSet<String> {
         let mut named = std::collections::BTreeSet::new();
         for step in self.proposals.iter().flat_map(|proposal| &proposal.steps) {
-            named.extend(step.command.ids());
-            named.extend(step.created.iter().cloned());
+            let ids = step.command.ids();
+            let ids = ids.iter().chain(&step.created);
+            named.extend(ids.map(|id| stood_in_for(id).to_owned()));
         }
-        let nodes = self.findings.iter().map(|finding| &finding.node);
-        let marked = self.marks.iter().chain(&self.challenged);
-        let asked = self.requests.iter().flat_map(|request| &request.nodes);
-        named.extend(
-            nodes
-                .chain(marked.map(|mark| &mark.node))
-                .chain(asked)
-                .cloned(),
-        );
+        named.extend(self.told_of().map(|id| stood_in_for(id).to_owned()));
+        for proposal in &self.proposals {
+            if proposal.status == ProposalStatus::Open {
+                for made in proposal.steps.iter().flat_map(|step| &step.created) {
+                    named.remove(made);
+                }
+            }
+        }
+        // After: one an outdated proposal makes too is the user's report or
+        // the counter goal of a challenge recorded (#1817), and that proposal
+        // gives another when it is made again.
         let counter_goals = self
             .findings
             .iter()
@@ -588,14 +639,38 @@ impl Review {
             .flat_map(Outcome::counter_goals)
             .map(str::to_owned);
         named.extend(counter_goals);
-        for proposal in &self.proposals {
-            if proposal.status == ProposalStatus::Open {
-                for made in proposal.steps.iter().flat_map(|step| &step.created) {
-                    named.remove(made);
-                }
-            }
-        }
+        let decided = self.decisions.iter().map(|decision| &decision.report);
+        let suggested = self.suggestions.iter().map(|each| &each.report);
+        let reports = decided.chain(suggested);
+        named.extend(reports.map(|id| stood_in_for(id).to_owned()));
         named
+    }
+
+    /// The elements the review says something of: the nodes of its findings,
+    /// marks, assessments and requests, and the reports decided on or
+    /// suggested about.
+    pub(crate) fn told_of(&self) -> impl Iterator<Item = &String> {
+        let marked = self.marks.iter().chain(&self.challenged);
+        (self.findings.iter().map(|finding| &finding.node))
+            .chain(marked.map(|mark| &mark.node))
+            .chain(self.assessments.iter().map(|each| &each.node))
+            .chain(self.snapshots.iter().map(|each| &each.node))
+            .chain(self.requests.iter().flat_map(|request| &request.nodes))
+            .chain(self.decisions.iter().map(|decision| &decision.report))
+            .chain(self.suggestions.iter().map(|each| &each.report))
+    }
+
+    /// [`Review::told_of`], to name each anew.
+    pub(crate) fn told_of_mut(&mut self) -> impl Iterator<Item = &mut String> {
+        let marked = self.marks.iter_mut().chain(&mut self.challenged);
+        let asked = self.requests.iter_mut();
+        (self.findings.iter_mut().map(|finding| &mut finding.node))
+            .chain(marked.map(|mark| &mut mark.node))
+            .chain(self.assessments.iter_mut().map(|each| &mut each.node))
+            .chain(self.snapshots.iter_mut().map(|each| &mut each.node))
+            .chain(asked.flat_map(|request| &mut request.nodes))
+            .chain(self.decisions.iter_mut().map(|each| &mut each.report))
+            .chain(self.suggestions.iter_mut().map(|each| &mut each.report))
     }
 
     /// The finding `id`, recorded in the case (CR7, CR8) as `counter_goals`
@@ -608,9 +683,14 @@ impl Review {
         counter_goals: impl IntoIterator<Item = &'a str>,
         revision: u32,
     ) {
+        let Some(filed_at) = self.finding(id).map(|finding| finding.filed_at) else {
+            return;
+        };
         for counter_goal in counter_goals {
-            self.recordings
-                .insert((id.to_owned(), counter_goal.to_owned()), revision);
+            self.recordings.insert(
+                (id.to_owned(), counter_goal.to_owned()),
+                (revision, filed_at),
+            );
         }
     }
 
@@ -622,32 +702,174 @@ impl Review {
     /// A counter goal is named by its SACM id, and one undone leaves its id
     /// free: libSACM gives it to the next node of its kind, and a case read
     /// again any id removed. `origin` says what made each element of
-    /// `view`, as the session's history holds it; `base` is the revision of
-    /// the state before the oldest change in it. A node is its finding's
-    /// counter goal when the change that recorded it made the node, or the
-    /// node is older than the history and the recording is not later than
-    /// it. A challenge taken is open, as it was shown once its counter goal
+    /// `view` in this opening, undo reaching it still or not (#1817). A node
+    /// is its finding's counter goal when the change that recorded it made
+    /// the node, or the file held it and the finding was not recorded in
+    /// this opening. A challenge taken is open, as it was shown once its counter goal
     /// was gone; a refutation taken stays refuted, recorded in the case no
     /// longer. Not while a proposal is open, whose case is not the one
     /// shown.
-    pub fn retake(&mut self, view: &View, base: u32, origin: impl Fn(&str) -> Origin) -> bool {
+    ///
+    /// Which of the counter goals recorded stand in `view` is kept too, for
+    /// [`Review::recordable`] (#1753).
+    ///
+    /// A finding removed whose counter goal is in `view` again, by Undo or
+    /// Redo, is given back as it was: no counter goal stands with nothing to
+    /// explain it (#1854). And a challenge whose counter goal has gone since
+    /// the last look is open again, so the pass it is in has not found
+    /// nothing: its mark goes (PK7, #1854), and is not given back. One gone
+    /// already when the review was read leaves the marks as they were read.
+    pub fn retake(&mut self, case: Case<'_>, origin: impl Fn(&str) -> Origin) -> bool {
         if self.open.is_some() {
             return false;
         }
-        let impostor = |finding: &str, counter_goal: &str| {
-            if !view.nodes.iter().any(|node| node.id == counter_goal) {
-                return false;
-            }
-            let recorded = self
-                .recordings
-                .get(&(finding.to_owned(), counter_goal.to_owned()));
-            match origin(counter_goal) {
-                Origin::Base => recorded.is_some_and(|revision| *revision > base),
-                Origin::Made { revision, restored } => {
-                    recorded.map_or(!restored, |recorded| *recorded != revision)
+        let view = case.view;
+        for finding in &self.findings {
+            if let Status::Resolved {
+                outcome: Some(outcome),
+                ..
+            } = &finding.status
+            {
+                let filed_at = finding.filed_at.to_bits();
+                for counter_goal in outcome.counter_goals() {
+                    self.named
+                        .insert((finding.id.clone(), filed_at, counter_goal.to_owned()));
                 }
             }
+        }
+        let returned = self.give_back_removed(case, &origin);
+        let taken = self.take_recorded(view, origin);
+        let unmarked = self.open_again(case);
+        if returned || taken || unmarked {
+            self.revision += 1;
+        }
+        returned || taken || unmarked
+    }
+
+    /// The counter goals `finding` was recorded as: those its status names or
+    /// has named, and those of its recordings in this opening.
+    pub(crate) fn recorded_as<'a>(
+        &'a self,
+        finding: &'a Finding,
+    ) -> impl Iterator<Item = &'a str> + 'a {
+        let named = match &finding.status {
+            Status::Resolved { outcome, .. } => outcome.as_ref(),
+            _ => None,
         };
+        let recordings = self
+            .recordings
+            .iter()
+            .filter(|((id, _), (_, filed_at))| {
+                *id == finding.id && filed_at.to_bits() == finding.filed_at.to_bits()
+            })
+            .map(|((_, counter_goal), _)| counter_goal.as_str());
+        let before = self
+            .named
+            .iter()
+            .filter(|(id, filed_at, _)| {
+                *id == finding.id && *filed_at == finding.filed_at.to_bits()
+            })
+            .map(|(_, _, counter_goal)| counter_goal.as_str());
+        named
+            .into_iter()
+            .flat_map(Outcome::counter_goals)
+            .chain(before)
+            .chain(recordings)
+    }
+
+    /// Whether the node of `view` with the id of `counter_goal`, which
+    /// `finding` was recorded as, is another: `false` where there is none.
+    fn impostor(
+        &self,
+        view: &View,
+        origin: &impl Fn(&str) -> Origin,
+        finding: &str,
+        counter_goal: &str,
+    ) -> bool {
+        if !view.nodes.iter().any(|node| node.id == counter_goal) {
+            return false;
+        }
+        let recorded = self
+            .recordings
+            .get(&(finding.to_owned(), counter_goal.to_owned()))
+            .map(|(revision, _)| revision);
+        match origin(counter_goal) {
+            Origin::File => recorded.is_some(),
+            Origin::Made { revision, restored } => {
+                recorded.map_or(!restored, |recorded| *recorded != revision)
+            }
+        }
+    }
+
+    /// The findings removed whose counter goal is in `view` again, put back
+    /// where they were in the order filed; one open takes the marks an open
+    /// finding does. Whether any was.
+    fn give_back_removed(&mut self, case: Case<'_>, origin: &impl Fn(&str) -> Origin) -> bool {
+        let view = case.view;
+        let (back, removed): (Vec<_>, Vec<_>) = self.removed.iter().cloned().partition(|finding| {
+            self.recorded_as(finding).any(|counter_goal| {
+                view.nodes.iter().any(|node| node.id == counter_goal)
+                    && !self.impostor(view, origin, &finding.id, counter_goal)
+            })
+        });
+        self.removed = removed;
+        let any = !back.is_empty();
+        for finding in back {
+            let number = |finding: &Finding| id_number('F', &finding.id).unwrap_or(ID_MAX);
+            let at = self
+                .findings
+                .iter()
+                .position(|each| number(each) > number(&finding))
+                .unwrap_or(self.findings.len());
+            self.findings.insert(at, finding);
+            self.unmark(case, at);
+        }
+        any
+    }
+
+    /// Takes the mark of the pass of each challenge whose counter goal has
+    /// gone since the last look; not of one whose node went too, which Undo
+    /// brings back with its counter goal. Whether any was taken.
+    fn open_again(&mut self, case: Case<'_>) -> bool {
+        let gone: std::collections::BTreeSet<String> = self
+            .findings
+            .iter()
+            .filter(|finding| {
+                finding.recorded_gone(case.view) && case.node(&finding.node).is_some()
+            })
+            .map(|finding| finding.id.clone())
+            .collect();
+        let Gone::Found(before) = std::mem::replace(&mut self.gone, Gone::Found(gone.clone()))
+        else {
+            return false;
+        };
+        let mut unmarked = false;
+        for id in gone.difference(&before) {
+            if let Ok(index) = self.index(id) {
+                unmarked |= self.unmark_passes(case, index);
+            }
+        }
+        unmarked
+    }
+
+    /// The findings recorded no longer, or again, as [`Review::retake`]
+    /// says. Whether any was.
+    fn take_recorded(&mut self, view: &View, origin: impl Fn(&str) -> Origin) -> bool {
+        let impostor =
+            |finding: &str, counter_goal: &str| self.impostor(view, &origin, finding, counter_goal);
+        // Not of another finding with its id, in a report opened since.
+        let same = |id: &str, filed_at: f64| {
+            self.finding(id)
+                .is_some_and(|finding| finding.filed_at.to_bits() == filed_at.to_bits())
+        };
+        let standing = (self.recordings.iter())
+            .filter(|((id, counter_goal), (_, filed_at))| {
+                view.nodes.iter().any(|node| node.id == *counter_goal)
+                    && !impostor(id, counter_goal)
+                    && same(id, *filed_at)
+            })
+            .map(|(key, _)| key.clone())
+            .collect();
         let mut give_back = Vec::new();
         let mut take = Vec::new();
         for (index, finding) in self.findings.iter().enumerate() {
@@ -670,6 +892,7 @@ impl Review {
                 take.push(index);
             }
         }
+        self.standing = standing;
         let changed = take.len() + give_back.iter().filter(|(_, still)| *still).count() > 0;
         for (index, still) in give_back {
             let finding = &mut self.findings[index];
@@ -685,25 +908,36 @@ impl Review {
             (finding.status, finding.no_longer_applies) = taken_from(&was);
             self.taken.insert(finding.id.clone(), was);
         }
-        if changed {
-            self.revision += 1;
-        }
         changed
     }
 
-    /// Resolves the finding `id` that an accepted proposal answers: a
-    /// challenge as fixed (CR7), any other as [`Review::resolve`] does.
+    /// Resolves the finding `id` that the accepted proposal `proposal`
+    /// answers: a challenge as fixed (CR7), any other as
+    /// [`Review::resolve`] does.
     pub(crate) fn resolve_answered(
         &mut self,
         id: &str,
+        proposal: &str,
         by: Option<&str>,
         note: Option<&str>,
         at: f64,
-    ) -> Result<&Finding, Refusal> {
+    ) -> Result<(), Refusal> {
         self.not_proposing(PROPOSING)?;
         let index = self.index(id)?;
-        let outcome = self.findings[index].doubt.map(|_| Outcome::Fixed);
-        Ok(self.resolve_at(index, by, note, outcome, at))
+        let before = self.findings[index].clone();
+        let outcome = before.doubt.map(|_| Outcome::FIXED);
+        self.resolve_at(index, by, note, outcome, at);
+        // It is taken back with the accept, which changed the case.
+        let after = self.findings[index].clone();
+        self.resolved_with.insert(
+            id.to_owned(),
+            crate::AcceptedWith {
+                proposal: proposal.to_owned(),
+                before,
+                after,
+            },
+        );
+        Ok(())
     }
 
     /// CR4: refused when `node` is a node of the challenge request active,

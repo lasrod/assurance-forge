@@ -35,6 +35,7 @@ const en: Words = {
   'AF-GSN-013': 'The line from {a} to {b} has a hollow ball (optional) with a label, but only a solid ball takes a label.',
   'AF-GSN-014': '{a} is an away element with a line from it to {b}, but an away element is not developed where it is repeated.',
   'AF-GSN-016': '{a} is an away element citing an element that the interface of {module} does not publish.',
+  'AF-GSN-016-file': '{a} is an away element citing an element that the interface of {module}, in {file}, does not publish.',
   'AF-GSN-015': '{a} is an away element whose own text in the file does not match the element it cites ({differs}). The diagram draws what it cites.',
   'AF-GSN-017': '{a} has a line from it to {b}, but in GSN nothing is joined under a module or contract reference.',
   'AF-GSN-018': '{a} has {b} as its context, but in GSN a contract reference only supports a goal.',
@@ -81,6 +82,8 @@ const en: Words = {
   'check-evidence-state-fixed': '{a} cites content that may change, with no fixed version or date: a candidate for EV.8.',
   'check-evidence-state-fixed-branch': '{a} cites a location on the branch “{branch}”, which moves: a candidate for EV.8. Pin it to a tag or a commit.',
   'check-evidence-restated': '{a} restates its work product, with identifiers, a file path or numbers, instead of naming and locating it: a candidate for EV.10.',
+  'check-claim-requirement-phrasing': '{a} uses “shall”, “must”, “is required to” or “needs to”, so may state a requirement, not what holds: a candidate for CL.1.',
+  'check-challenge-requirement-phrasing': '{a} uses “shall”, “must”, “is required to” or “needs to”, so may state a requirement, not what could fail: a candidate for CL.1.',
   'AF-REVIEW-101': 'Finding {finding} on {a}: {problem}',
   'AF-REVIEW-101-agent': 'Finding {finding} on {a}, by the agent {client}: {problem}',
   'AF-REVIEW-102': 'Finding {finding} on {a}, which has changed since it was filed: {problem}',
@@ -148,6 +151,7 @@ const ja: Words = {
   'AF-GSN-013': '{a} から {b} への線の白丸（任意）にラベルがありますが、ラベルを付けられるのは黒丸だけです。',
   'AF-GSN-014': '{a} は外部要素ですが、{b} への線が出ています。外部要素は繰り返した場所では展開しません。',
   'AF-GSN-016': '{a} は、{module} のインターフェースが公開していない要素を引用する外部要素です。',
+  'AF-GSN-016-file': '{a} は、{file} の {module} のインターフェースが公開していない要素を引用する外部要素です。',
   'AF-GSN-017': '{a} から {b} への線がありますが、GSN ではモジュール参照や契約参照の下には何もつなぎません。',
   'AF-GSN-018': '{a} は {b} をコンテキストとしていますが、GSN では契約参照はゴールを支持するだけです。',
   'AF-GSN-019': '{a} は、自身のモジュール、それを含むモジュール、またはモジュール参照でそれらに戻るモジュールを参照しています。論証が自分自身を支持することになります。',
@@ -194,6 +198,8 @@ const ja: Words = {
   'check-evidence-state-fixed': '{a} は版も日付も固定せずに、変わりうる内容を引用しています（EV.8 の候補）。',
   'check-evidence-state-fixed-branch': '{a} はブランチ「{branch}」上の場所を引用しており、その内容は固定されていません（EV.8 の候補）。タグかコミットに固定してください。',
   'check-evidence-restated': '{a} は作業成果物を名指しして場所を示す代わりに、識別子・ファイルのパス・数値でその内容を書き写しています（EV.10 の候補）。',
+  'check-claim-requirement-phrasing': '{a} は“shall”・“must”・“is required to”・“needs to” のいずれかを使っており、成り立つことではなく要求を述べている可能性があります（CL.1 の候補）。',
+  'check-challenge-requirement-phrasing': '{a} は“shall”・“must”・“is required to”・“needs to” のいずれかを使っており、起こりうる不成立ではなく要求を述べている可能性があります（CL.1 の候補）。',
   'AF-REVIEW-101': '{a} への指摘 {finding}：{problem}',
   'AF-REVIEW-101-agent': '{a} への指摘 {finding}（エージェント {client}）：{problem}',
   'AF-REVIEW-102': '{a} への指摘 {finding}（記録後に {a} が変更されました）：{problem}',
@@ -453,6 +459,8 @@ export function wordProblemQuoting(problem: WordedProblem, language: Language): 
       differs: ownTexts(String(argument('differs') ?? ''), language),
       // The module that does not publish what an away element cites (AF-GSN-016).
       module: String(argument('module') ?? ''),
+      // The linked file that module is in (SF4), as Element Properties names it.
+      file: String(argument('file') ?? ''),
       // The contract module whose top away goal cites a supported goal (AF-GSN-026).
       contract: String(argument('contract') ?? ''),
       // A pattern's token, and the tokens a concrete node uses (AF-GSN-027 to 029).
@@ -480,6 +488,8 @@ export function wordProblemQuoting(problem: WordedProblem, language: Language): 
 function variant(problem: WordedProblem, hasEnd: boolean): string {
   const many = problem.elements.length > 1;
   if ((problem.code === 'AF-GSN-001' || problem.code === 'AF-GSN-025') && !many) return `${problem.code}-self`;
+  // A module of a linked file: one of this case may have the same name (SF4).
+  if (problem.code === 'AF-GSN-016' && problem.arguments.some((argument) => argument.name === 'file')) return 'AF-GSN-016-file';
   if (problem.code === 'AF-GSN-007' && many) return 'AF-GSN-007-many';
   if (problem.code === 'AF-GSN-027' && many) return 'AF-GSN-027-many';
   // Several tokens left in one instance (T5): the core joins them with a space.

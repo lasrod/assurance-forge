@@ -3,7 +3,7 @@
 // back, reviews and saves. Nothing here says what an answer should be: the
 // core's own tests do. The two runtimes' answers are compared.
 
-import type { Core, EditResult, ElementKind, LineEnds, OpenedFile } from '../src/core/Core';
+import type { Core, EditResult, ElementKind, FindingShown, LineEnds, OpenedFile } from '../src/core/Core';
 
 /** A time told to the core, which has no clock: the same on both. */
 const AT = 1_764_000_000_000;
@@ -38,6 +38,8 @@ async function readAll(core: Core): Promise<void> {
   await core.review();
   await core.proposing();
   await core.problems();
+  for (const typed of ['G1', 'the system', 'sytem', 'systems', '故障', 'x'.repeat(301)]) await core.find(typed, 5, { kinds: [], states: [], modules: [], languages: [], under: [] }, null);
+  await core.find('', 5, { kinds: ['goal'], states: ['undeveloped'], modules: [], languages: ['en'], under: [] }, null);
   await core.linkedFiles();
   await core.contractParticipants();
   await core.editLanguages();
@@ -51,6 +53,7 @@ async function readAll(core: Core): Promise<void> {
   await core.overviewPictures(nodes.slice(0, 2));
   for (const id of nodes) {
     await core.element(id);
+    await core.connections(id);
     await core.addChoices(id);
     await core.awayChoices(id);
     await core.challengeChoices(id, null);
@@ -84,6 +87,7 @@ export async function saved(core: Core, runtime: Runtime): Promise<void> {
   const { name } = opened;
   await core.recovery.found(name);
   await core.recovery.restore();
+  await core.recovery.next?.();
   let revision = (await core.history()).revision;
   revision = after(await core.setText('G1', 'statement', 'Saved by either runtime: 安全 & <sound>.', 'en'), revision);
   await core.fileFinding('G1', ['CL.1'], 'Two claims. 二つの主張。', 'Split it.', 'Ana', AT);
@@ -92,7 +96,7 @@ export async function saved(core: Core, runtime: Runtime): Promise<void> {
   await core.save(name, revision - 1, null);
   await core.save(name, revision, review?.revision ?? null);
   await core.history();
-  await core.resolveFinding('F1', 'Ana', 'Split.', AT);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Ana', 'Split.', AT);
   await core.saveReview(name, revision, (await core.review())?.revision ?? 0, AT);
   await core.history();
   await core.setText('G1', 'name', 'Not saved', 'en');
@@ -226,7 +230,7 @@ async function edits(core: Core): Promise<void> {
     await core.showArchitecture(null);
     await core.diagram();
     await core.showPackage(null);
-    await did(core.addAway(top, 'goal', second, false, revision));
+    await did(core.addAway(top, 'goal', second, false, null, revision));
     await did(core.addModuleReference(top, module, false, revision));
     await did(core.removeModule(module, revision));
   }
@@ -261,6 +265,15 @@ async function edits(core: Core): Promise<void> {
   await core.setSharedLeaves(false);
 }
 
+/** The finding `id` as a form shows it. */
+async function shownOf(core: Core, id: string): Promise<FindingShown> {
+  const finding = (await core.review())?.findings.find((each) => each.id === id);
+  if (!finding) throw new Error(`no ${id}`);
+  const { node, guidelines, problem, repair, doubt, status, noLongerApplies } = finding;
+  const resolved = status.status === 'resolved' ? { by: status.by, note: status.note, outcome: status.outcome ?? null } : null;
+  return { node: node.id, guidelines, problem, repair, doubt: doubt ?? null, resolved, noLongerApplies: noLongerApplies && { at: noLongerApplies.at, by: noLongerApplies.by, client: noLongerApplies.client, reason: noLongerApplies.reason, against: noLongerApplies.against } };
+}
+
 /** A review of a sample: findings, marks, requests, challenges and proposals, to an accept and its undo. */
 async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.open(await runtime.sample('prechecks.sacm.xmi'), 'prechecks.sacm.xmi');
@@ -268,10 +281,33 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.fileFinding('G3', ['CL.1'], 'Two claims.', 'Split it.', 'Ana', AT);
   await core.fileFinding('G3', ['No.1'], 'Of a guideline there is not.', null, null, AT);
   await core.fileFinding('G4', ['CL.5'], 'Unbounded.', null, null, AT + 1);
-  await core.editFinding('F1', ['CL.2'], 'Two claims in one.', null, AT + 2);
-  await core.resolveFinding('F1', 'Bo', 'Split.', AT + 3);
+  await core.editFinding('F1', await shownOf(core, 'F1'), ['CL.2'], 'Two claims in one.', null, AT + 2);
+  const shown = await shownOf(core, 'F1');
+  // Found with the case, and a problem in the words handed in for it.
+  const { revision } = await core.history();
+  await core.findInProblems({ revision, problems: [{ place: 0, code: 'UNSUPPORTED', severity: 'warning', text: 'G3 has no support.', elements: ['G3'] }] });
+  for (const typed of ['two claims', 'no support', 'F1']) await core.find(typed, 5, { kinds: [], states: [], modules: [], languages: [], under: [] }, null);
+  // Of what it does not say: refused (#1800).
+  await core.resolveFinding('F1', { ...shown, problem: 'Two claims.' }, 'Bo', 'Split.', AT + 3);
+  await core.resolveFinding('F1', shown, 'Bo', 'Split.', AT + 3);
+  // Resolved since it was shown: refused, and again as it is now.
+  await core.resolveFinding('F1', shown, 'Bo', 'Split again.', AT + 3);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split again.', AT + 3);
   await core.reopenFinding('F1');
-  await core.confirmFinding('F1');
+  await core.confirmFinding('F1', await shownOf(core, 'F1'));
+  // No agent's word is on it, and what was said last of it is taken back or not (#1929).
+  await core.confirmNoLonger('F1', await shownOf(core, 'F1'), 'Bo', AT + 3);
+  const unsaid = await shownOf(core, 'F1');
+  // Together, all or none: with no word on it, with one it does not have, and of none.
+  await core.confirmTogether([{ id: 'F1', shown: unsaid }], 'Bo', AT + 3);
+  const word = { at: AT + 3, by: null, client: 'an agent', reason: 'It was split.', against: null };
+  await core.confirmTogether([{ id: 'F1', shown: { ...unsaid, noLongerApplies: word } }, { id: 'F9', shown: unsaid }], null, AT + 3);
+  await core.confirmTogether([], 'Bo', AT + 3);
+  // Nothing said of how: refused.
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', null, AT + 3);
+  await core.resolveFinding('F1', await shownOf(core, 'F1'), 'Bo', 'Split.', AT + 3);
+  await core.takeBackFinding('F1');
+  await core.takeBackFinding('F1');
   await core.removeFinding('F2');
   await core.markNothingFound('G5', 'wording', 'Ana', AT + 4);
   await core.removeMark('G5', 'wording');
@@ -284,9 +320,10 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.dismissReviewRequest('R2', AT + 9);
   await core.fileChallenge('G4', ['CL.5'], 'It may not hold in rain.', null, 'rebutting', 'Bo', AT + 10);
   const challenge = (await core.review())?.findings.at(-1)?.id ?? '';
-  await core.recordChallenge(challenge, 'Bo', 'So.', AT + 11, (await core.history()).revision);
-  await core.recordRefutation(challenge, 'Ana', null, AT + 12, (await core.history()).revision);
-  await core.resolveChallenge(challenge, 'refuted', 'Ana', 'It does.', AT + 13);
+  const doubted = await shownOf(core, challenge);
+  await core.recordChallenge(challenge, doubted, 'Bo', 'So.', AT + 11, (await core.history()).revision);
+  await core.recordRefutation(challenge, doubted, 'Ana', null, AT + 12, (await core.history()).revision);
+  await core.resolveChallenge(challenge, doubted, 'refuted', 'Ana', 'It does.', AT + 13);
   await core.review();
 
   // What a proposal changes is not the case's until it is accepted.
@@ -299,15 +336,19 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setProposalWhy(proposal, 'It says one thing.');
   await core.openProposal(proposal);
   await core.closeProposal(AT + 16);
-  await core.acceptProposal(proposal, 'Done.', 'Ana', AT + 17);
-  // In the case, it is not opened again; undone, it is, below.
+  await core.acceptProposal(proposal, 'Done.', [], 'Ana', AT + 17);
+  // In the case, it is not opened again.
   await core.reopenProposal(proposal);
-  await core.element('G3');
-  await core.undo();
-  await core.element('G3');
   // Decided once: neither accepted nor rejected again.
-  await core.acceptProposal(proposal, null, null, AT + 18);
+  await core.acceptProposal(proposal, null, [], null, AT + 18);
   await core.rejectProposal(proposal, null, null, AT + 19);
+  const past = await core.history();
+  await core.element('G3');
+  // Undone, it is open again with the undo; asked at that revision again, nothing is.
+  await core.undo(past.revision);
+  await core.undo(past.revision);
+  await core.element('G3');
+  await core.settleProposal(proposal);
   await core.remakeProposal(proposal, AT + 20);
   await core.reopenProposal(proposal);
   await core.reopenProposal('P9');
@@ -318,13 +359,13 @@ async function reviewed(core: Core, runtime: Runtime): Promise<void> {
   await core.setText('G4', 'statement', 'Proposed too.', 'en');
   await core.closeProposal(AT + 22);
   const other = (await core.review())?.proposals.at(-1)?.id ?? '';
-  await core.acceptChain([other, 'P9'], [null, null], null, AT + 23);
+  await core.acceptChain([other, 'P9'], [null, null], [], null, AT + 23);
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.reopenProposal(other);
   await core.review();
   await core.rejectProposal(other, 'Bo', 'No.', AT + 24);
   await core.removeProposal(other, AT + 25);
-  await core.acceptPatternProposal('P9', null, null, AT + 26);
+  await core.acceptPatternProposal('P9', null, [], null, AT + 26);
   await core.openProposedPattern('p.sacm.xmi', 'P9');
   await core.openReviewBytes(new TextEncoder().encode('{"format": "something-else"}'), AT + 27);
   await core.openChangesBytes(new TextEncoder().encode('{}'));

@@ -50,6 +50,8 @@ test('turning a severity off hides its problems; the tab and the status bar stil
   // Everything off: the panel says so.
   await toggle(page, 'Warnings').click();
   await expect(page.getByText('No problems match the filters.')).toBeVisible();
+  // Both warnings are hidden, including the one with no mark on the diagram.
+  await expect(page.getByTestId('problems-hidden')).toHaveText('2 errors and warnings hidden by filters');
   await line(page).getByRole('button', { name: 'Show all' }).click();
   await expect(rows(page)).toHaveCount(19);
   await expect(line(page)).toHaveCount(0);
@@ -254,4 +256,31 @@ test('the status bar says how many errors and warnings the filters hide, kinds t
   await expect(filters(page)).toBeVisible();
   await line(page).getByRole('button', { name: 'Show all' }).click();
   await expect(hidden).toHaveCount(0);
+});
+
+test('hiding a glossary warning is reported even though it has no diagram mark (#1329)', async ({ page }) => {
+  await opened(page);
+  await row(page, 'AF-GLOS-001').click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /Hide problems like this/ }).click();
+  await expect(line(page)).toContainText('Showing 18 of 19.');
+  const hidden = page.getByTestId('problems-hidden');
+  await expect(hidden).toHaveText('1 error or warning hidden by filters');
+  await expect(hidden).toHaveAttribute('data-tone', 'warning');
+  // Hiding the severity as well counts each warning only once.
+  await toggle(page, 'Warnings').click();
+  await expect(hidden).toHaveText('2 errors and warnings hidden by filters');
+  await line(page).getByRole('button', { name: 'Show all' }).click();
+  await expect(hidden).toHaveCount(0);
+});
+
+test('a severity’s icon has the colour of its words in forced colours, whichever theme (#1989)', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'forced colours are emulated in Chromium');
+  for (const [scheme, theme] of [['dark', 'light'], ['light', 'dark']] as const) {
+    await page.emulateMedia({ forcedColors: 'active', colorScheme: scheme });
+    await opened(page, undefined, `&theme=${theme}`);
+    const icons = filters(page).locator('svg');
+    await expect(icons).toHaveCount(3);
+    for (const [icon, words] of await icons.evaluateAll((all) => all.map((svg) => [getComputedStyle(svg).color, getComputedStyle(svg.closest('button')!).color])))
+      expect(icon, `${scheme} system, ${theme} application`).toBe(words);
+  }
 });

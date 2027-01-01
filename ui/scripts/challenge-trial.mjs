@@ -1,17 +1,18 @@
 // The challenge trial (CR13, G6 of docs/roadmap/challenge-round.md): a real
 // client challenges a case built from the authoring fixture (testdata/authoring/),
 // with defects planted in a copy, in the release desktop application driven
-// as its user would; and again with the setting at While it builds, a fresh
-// client challenging while another builds. Modelled on authoring-trial.mjs,
+// as its user would; and again with a fresh client challenging while another
+// builds. The setting that told the two apart is gone (CR17); the stages stay.
+// Modelled on authoring-trial.mjs,
 // whose mechanics it shares: `claude -p` with only af-mcp (--mcp-config,
 // --strict-mcp-config), af-mcp's debug build, the window driven over
 // WebView2's debugging port on a profile of the run's own.
 //
 // The stages, each to its own folder of <out-dir>, each run alone or all in turn:
 //
-//   build      A fresh client builds the case with the build_case prompt, the
-//              setting at When I ask; the user's rules are the authoring
-//              trial's (reject a proposal citing EV-08, and the first of more
+//   build      A fresh client builds the case with the build_case prompt;
+//              the user's rules are the authoring trial's (reject a
+//              proposal citing EV-08, and the first of more
 //              than 12 changes, each with a note; accept the rest after
 //              reading it). Saved as <out-dir>/built.sacm. Paid.
 //   plant      The defects of testdata/authoring/challenge-trial/planted-defects.json
@@ -22,8 +23,8 @@
 //   challenge  The planted case opened, Ask an agent to challenge… on the top
 //              goal and everything under it, and a fresh client with the
 //              Claude Code plugin's challenge skill asked to challenge the
-//              request (When I ask). Paid.
-//   while      A new case, the setting at While it builds: a fresh client builds
+//              request. Paid.
+//   while      A new case: a fresh client builds
 //              it as in build, and fresh clients with the challenge skill
 //              challenge the nodes accepted so far, round after round, while it
 //              builds, and once more when it has ended. Nothing is planted;
@@ -75,6 +76,7 @@ import { copyFileSync, cpSync, createWriteStream, existsSync, mkdirSync, readFil
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { agentsBox, openAgentsDialog } from './agents-dialog.mjs';
 import { brief, mergeJudges, outline, spotCheck } from './challenge-judging.mjs';
 import { mergeReport, sessions, stagesFromFiles } from './challenge-report.mjs';
 import { choosePlants, consecutive, fill, markdown, recordPlant, renumber, score, treeOf } from './challenge-score.mjs';
@@ -294,32 +296,20 @@ async function startApp(folder, file, log) {
   return app;
 }
 
-/** Agents (MCP) on, with the setting for when an agent may challenge (CR11). */
-async function agentsOn(app, setting, log) {
+/** Agents (MCP) on. */
+async function agentsOn(app, log) {
   const { page } = app;
-  await page.getByRole('menuitem', { name: 'View', exact: true }).click();
-  await page.getByRole('menu', { name: 'View' }).getByRole('menuitem', { name: 'Agents (MCP)…' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  const on = dialog.getByRole('checkbox').first();
+  const dialog = await openAgentsDialog(page);
+  const on = agentsBox(dialog);
   if (!(await on.isChecked())) await on.click();
-  await dialog.getByRole('checkbox', { checked: true }).first().waitFor({ timeout: 10_000 });
-  const label = { whenAsked: 'When I ask', whileBuilding: 'While it builds' }[setting];
-  const radio = dialog.getByTestId('agents-challenges').getByRole('radio', { name: label });
-  await radio.click({ force: true });
-  // Shown checked once the core has it.
-  let taken = false;
-  for (let tries = 0; tries < 40 && !taken; tries += 1) {
-    taken = await radio.isChecked();
-    if (!taken) await wait(250);
-  }
-  if (!taken) throw new Error(`the setting is not ${label}`);
+  await agentsBox(dialog).and(page.getByRole('checkbox', { checked: true })).waitFor({ timeout: 10_000 });
   for (let tries = 0; tries < 20 && !readdirSync(app.instances).some((name) => name.endsWith('.json')); tries += 1) await wait(250);
   if (!readdirSync(app.instances).some((name) => name.endsWith('.json'))) {
     throw new Error('no instance record: build af-desktop with --features custom-protocol,test-variables');
   }
-  await app.shot(`agents-${setting}`);
+  await app.shot('agents-on');
   await dialog.getByTestId('agents-close').click();
-  log.event('agents on', { setting });
+  log.event('agents on');
 }
 
 /** File ▸ Save, to the file the case was opened from; copied to `to`. */
@@ -755,7 +745,7 @@ const CHALLENGE_ASK = `In the Assurance Forge desktop application I have a safet
 
 When you are done, end with a short summary: each doubt filed, by node, with its kind; the nodes challenged with nothing found; and each refusal you met, and whether its meaning was enough for you to act on.`;
 
-const ROUND_ASK = (nodes) => `My agent is building a safety case in the Assurance Forge desktop application, for the platform doors of a funicular railway, and my setting for when an agent may challenge is While it builds. With the Assurance Forge challenge skill, please challenge these nodes of the case open there, which I have accepted so far: ${nodes.join(', ')}. Challenge only these; more will come as the case grows. ${SOURCES_NAMED} If Assurance Forge is asking me something, call outcome until it is answered.
+const ROUND_ASK = (nodes) => `My agent is building a safety case in the Assurance Forge desktop application, for the platform doors of a funicular railway. With the Assurance Forge challenge skill, please challenge these nodes of the case open there, which I have accepted so far: ${nodes.join(', ')}. Challenge only these; more will come as the case grows. ${SOURCES_NAMED} If Assurance Forge is asking me something, call outcome until it is answered.
 
 When you are done, end with a short summary: each doubt filed, by node, with its kind; the nodes challenged with nothing found; and each refusal you met, and whether its meaning was enough for you to act on.`;
 
@@ -844,7 +834,7 @@ async function scriptedChallenge(session, log, target, whileBuilding) {
   const request = whileBuilding ? null : await session.until('review_request');
   if (!whileBuilding) {
     if (request.request?.kind !== 'challenge') throw new Error(`the request is not a challenge: ${JSON.stringify(request).slice(0, 300)}`);
-    log.event('dry request', { id: request.request.id, nodes: request.request.nodes.length, scope: request.request.scope });
+    log.event('dry request', { id: request.request.id, nodes: request.request.count, scope: request.request.scope });
   }
   const tree = await readTree(session);
   const top = tree[0].node.id;
@@ -877,14 +867,14 @@ async function scriptedChallenge(session, log, target, whileBuilding) {
 // ---------------------------------------------------------------- the stages
 
 /** A case built by a fresh client (or, dry, the scripted builder), saved to `to`. */
-async function buildCase(log, setting, to, alongside) {
+async function buildCase(log, to, alongside) {
   const folder = join(run, log.folder.split(/[\\/]/).pop());
   const readable = sources(join(folder, 'hillside'));
   mkdirSync(join(folder, 'case'), { recursive: true });
   const file = join(folder, 'case', 'hillside.sacm');
   writeFileSync(file, NEW_CASE);
   const app = await startApp(folder, file, log);
-  await agentsOn(app, setting, log);
+  await agentsOn(app, log);
   await app.shot('0-new-case');
   const user = proposalUser(app, log, dry ? () => null : buildRules());
   const reader = await mcpSession('challenge-trial reader', app.instances, log);
@@ -895,7 +885,7 @@ async function buildCase(log, setting, to, alongside) {
   const building = (async () => {
     if (dry) {
       const builder = await mcpSession('dry builder', app.instances, log);
-      await scriptedBuild(builder, log, setting === 'whileBuilding');
+      await scriptedBuild(builder, log, Boolean(alongside));
       builder.close();
       return { label: 'builder', exitCode: 0, dry: true };
     }
@@ -928,7 +918,7 @@ async function buildCase(log, setting, to, alongside) {
 
 async function stageBuild() {
   const log = recorder('build');
-  const { app, reader, summary } = await buildCase(log, 'whenAsked', join(out, 'built.sacm'));
+  const { app, reader, summary } = await buildCase(log, join(out, 'built.sacm'));
   reader.close();
   await app.close();
   writeFileSync(join(log.folder, 'summary.json'), JSON.stringify({ dry, ...summary }, null, 2));
@@ -945,7 +935,7 @@ async function stagePlant() {
   const file = join(folder, 'case', 'hillside.sacm');
   copyFileSync(built, file);
   const app = await startApp(folder, file, log);
-  await agentsOn(app, 'whenAsked', log);
+  await agentsOn(app, log);
   const user = proposalUser(app, log, () => null);
   const session = await mcpSession('challenge-trial planting', app.instances, log);
   const tree = treeOf(await readTree(session));
@@ -1059,7 +1049,7 @@ async function stageChallenge() {
   copyFileSync(planted, file);
   const readable = sources(join(folder, 'hillside'));
   const app = await startApp(folder, file, log);
-  await agentsOn(app, 'whenAsked', log);
+  await agentsOn(app, log);
   const reader = await mcpSession('challenge-trial reader', app.instances, log);
   const top = (await readTree(reader))[0].node.id;
   await askChallenge(app, top, log);
@@ -1139,7 +1129,7 @@ async function stageWhile() {
     }
     return rounds;
   };
-  const { app, reader, summary } = await buildCase(log, 'whileBuilding', join(out, 'while-built.sacm'), alongside);
+  const { app, reader, summary } = await buildCase(log, join(out, 'while-built.sacm'), alongside);
   const ended = await results(app, reader, log, []);
   const all = { dry, ...summary, rounds: rounds.length, ...ended };
   writeFileSync(join(log.folder, 'summary.json'), JSON.stringify(all, null, 2));
@@ -1148,7 +1138,7 @@ async function stageWhile() {
   await app.close();
   log.save();
   if (dry) {
-    check('dry: at While it builds, an agent challenged with no request, and nothing was refused', ended.challenges >= 1 && !log.events.some((one) => one.code === 'AF-MCP-029'));
+    check('dry: while the case was built, an agent challenged with no request', ended.challenges >= 1);
   }
   return all;
 }

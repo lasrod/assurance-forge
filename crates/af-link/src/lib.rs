@@ -15,10 +15,11 @@
 pub mod log;
 pub mod panics;
 
+use std::collections::BTreeMap;
 use std::io::{self, BufRead, BufReader, Read as _, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use interprocess::local_socket::prelude::*;
@@ -76,9 +77,15 @@ const GREETING_WAIT: Duration = Duration::from_secs(5);
 pub const GREETING_LIMIT: Duration = Duration::from_secs(5);
 
 /// The connections the application keeps at once (SR5); one more is closed
-/// unread. Each af-mcp keeps one while it works, and one more for a moment
-/// while it looks for the application at each call (DL3).
+/// unread. Each af-mcp that asked the user something keeps one ([`Stays`]),
+/// and one more for a moment at each call, as it looks for the application
+/// (DL3).
 pub const CONNECTIONS_AT_ONCE: usize = 16;
+
+/// How many of those stay open for their sessions ([`Stays`]); one more is
+/// refused it, and closes. The others are left for calls, which would else
+/// find no place while so many agents wait for their users.
+pub const KEPT_AT_ONCE: usize = CONNECTIONS_AT_ONCE / 2;
 
 /// The longest greeting read: a token in JSON is under 100 bytes.
 const GREETING_MAX: usize = 1024;
@@ -120,6 +127,18 @@ pub struct Hello {
 #[serde(deny_unknown_fields)]
 pub struct Welcome {
     pub instance: String,
+}
+
+/// Said by af-mcp on a connection whose last call the application's user
+/// has still to answer (#1761): it stays open for as long as the session
+/// `stays` lives, though calls have connections of their own (DL3), so its
+/// end is the session's. An application that does not know it refuses the
+/// line with [`MALFORMED`], and an af-mcp that does not say it is not taken
+/// to have ended.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Stays {
+    pub stays: String,
 }
 
 /// A tool call and the application's reply: the same messages on the web
@@ -456,6 +475,61 @@ pub enum Event {
 /// What hears each [`Event`].
 pub type Events = Arc<dyn Fn(Event) + Send + Sync>;
 
+/// What is told that the af-mcp session named ended (#1761): the last
+/// connection it kept open ([`Stays`]) closed. The instance is first, as in a
+/// [`Handler`]: the link can be turned off, and another on, before the
+/// application looks.
+pub type Ended = Arc<dyn Fn(&str, &str) + Send + Sync>;
+
+/// How many connections each session keeps open ([`Stays`]): two for a
+/// moment, as af-mcp keeps the newer before it closes the older.
+type Staying = Mutex<BTreeMap<String, usize>>;
+
+/// A connection that stays open for its session, told ended with the last.
+struct Kept<'a> {
+    session: String,
+    with: &'a Answering<'a>,
+}
+
+impl<'a> Kept<'a> {
+    /// None where [`KEPT_AT_ONCE`] are kept.
+    fn new(session: String, with: &'a Answering<'a>) -> Option<Self> {
+        let mut staying = lock(with.staying);
+        if staying.values().sum::<usize>() >= KEPT_AT_ONCE {
+            return None;
+        }
+        *staying.entry(session.clone()).or_default() += 1;
+        drop(staying);
+        Some(Self { session, with })
+    }
+}
+
+impl Drop for Kept<'_> {
+    fn drop(&mut self) {
+        let last = {
+            let mut staying = lock(self.with.staying);
+            let left = staying
+                .get(&self.session)
+                .map_or(0, |count| count.saturating_sub(1));
+            if left == 0 {
+                staying.remove(&self.session);
+            } else {
+                staying.insert(self.session.clone(), left);
+            }
+            left == 0
+        };
+        // The link turned off asks nothing any more, and a link turned on
+        // since hears of the session's connections to it alone.
+        if last && !self.with.stop.load(Ordering::SeqCst) {
+            (self.with.ended)(self.with.instance, &self.session);
+        }
+    }
+}
+
+fn lock(staying: &Staying) -> std::sync::MutexGuard<'_, BTreeMap<String, usize>> {
+    staying.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The application's limits on connections (SR5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Limits {
@@ -502,11 +576,11 @@ impl Server {
     ///
     /// What the system refused: the folder, the listener, the record.
     pub fn start(dir: &Path, version: &str, handler: Handler) -> io::Result<Self> {
-        Self::start_with(dir, version, handler, Limits::default(), None)
+        Self::start_with(dir, version, handler, Limits::default(), None, None)
     }
 
     /// [`Server::start`] with `limits`, `events` told what became of each
-    /// connection (SD13).
+    /// connection (SD13), and `ended` of each session that ended (#1761).
     ///
     /// # Errors
     ///
@@ -517,6 +591,7 @@ impl Server {
         handler: Handler,
         limits: Limits,
         events: Option<Events>,
+        ended: Option<Ended>,
     ) -> io::Result<Self> {
         user_folder(dir)?;
         let instance = random_hex(16)?;
@@ -530,11 +605,13 @@ impl Server {
         let listener = listen(&record.endpoint)?;
         let stop = Arc::new(AtomicBool::new(false));
         let tell: Events = events.unwrap_or_else(|| Arc::new(|_| {}));
+        let ended: Ended = ended.unwrap_or_else(|| Arc::new(|_, _| {}));
         let thread = {
             let stop = Arc::clone(&stop);
             let token = record.token.clone();
             let instance = record.instance.clone();
             let open = Arc::new(AtomicUsize::new(0));
+            let staying = Arc::new(Staying::default());
             std::thread::Builder::new()
                 .name("af-link".to_owned())
                 .spawn(move || {
@@ -558,6 +635,7 @@ impl Server {
                             Arc::clone(&stop),
                             Arc::clone(&tell),
                         );
+                        let (ended, staying) = (Arc::clone(&ended), Arc::clone(&staying));
                         // One thread per connection: one client, its calls
                         // in order. The handler takes the core's lock.
                         let _ = std::thread::Builder::new()
@@ -573,6 +651,8 @@ impl Server {
                                         stop: &stop,
                                         greeting: limits.greeting,
                                         tell: &tell,
+                                        ended: &ended,
+                                        staying: &staying,
                                     },
                                 );
                             });
@@ -723,6 +803,8 @@ struct Answering<'a> {
     stop: &'a AtomicBool,
     greeting: Duration,
     tell: &'a Events,
+    ended: &'a Ended,
+    staying: &'a Staying,
 }
 
 /// The greeting's line, read a byte at a time within `wait`, so that
@@ -804,19 +886,67 @@ fn answer(mut stream: Stream, with: &Answering<'_>) -> io::Result<()> {
             instance: instance.to_owned(),
         },
     )?;
+    // The session of the last call, where that asked the user something, and
+    // whether the connection stays open for it: dropped, however this
+    // returns, it is counted no more.
+    let mut asking: Option<String> = None;
+    let mut kept: Option<Kept<'_>> = None;
     while let Some(line) = read_line(&mut reader)? {
         // The link turned off: a connection still open is answered no more.
         if stop.load(Ordering::SeqCst) {
             return Ok(());
         }
-        let reply = match serde_json::from_str::<Call>(&line) {
-            Ok(call) => handler(instance, call),
-            Err(_) => Reply::Refused {
-                code: MALFORMED.to_owned(),
-                arguments: Vec::new(),
-            },
+        let malformed = || Reply::Refused {
+            code: MALFORMED.to_owned(),
+            arguments: Vec::new(),
         };
-        write_line(reader.get_mut(), &reply)?;
+        // One kept is its session's alone.
+        let its = |session: Option<&String>| {
+            kept.as_ref()
+                .is_none_or(|kept| session == Some(&kept.session))
+        };
+        let reply = if let Ok(call) = serde_json::from_str::<Call>(&line) {
+            if its(call.session.as_ref()) {
+                let session = call.session.clone();
+                let reply = handler(instance, call);
+                asking = session.filter(|_| reply.asks());
+                reply
+            } else {
+                malformed()
+            }
+        } else if let Some(stays) = serde_json::from_str::<Stays>(&line)
+            .ok()
+            .filter(|said| asking.as_ref() == Some(&said.stays))
+        {
+            if kept.is_none() {
+                kept = Kept::new(stays.stays, with);
+            }
+            if kept.is_some() {
+                Reply::Answer {
+                    answer: serde_json::Value::Null,
+                }
+            } else {
+                // No place: as an application that does not know it answers.
+                malformed()
+            }
+        } else {
+            malformed()
+        };
+        // Turned off while the call waited for the application: what it is
+        // answered then is no answer, and the connection closes (#1737).
+        if stop.load(Ordering::SeqCst) {
+            return Ok(());
+        }
+        let written = write_line(reader.get_mut(), &reply);
+        if let (Err(_), Some(session)) = (&written, &asking)
+            && !lock(with.staying).contains_key(session)
+        {
+            // Its af-mcp went while the call waited, so nobody knows of the
+            // question. A connection that only closes says nothing: an
+            // af-mcp of an earlier version closes each, and lives on.
+            (with.ended)(instance, session);
+        }
+        written?;
     }
     Ok(())
 }
@@ -872,9 +1002,9 @@ fn greet(record: &Record) -> io::Result<BufReader<Stream>> {
     Ok(reader)
 }
 
-/// One call and its reply on `reader`.
-fn exchange(reader: &mut BufReader<Stream>, call: &Call) -> io::Result<Reply> {
-    write_line(reader.get_mut(), call)?;
+/// One line, a call or [`Stays`], and its reply on `reader`.
+fn exchange(reader: &mut BufReader<Stream>, said: &impl Serialize) -> io::Result<Reply> {
+    write_line(reader.get_mut(), said)?;
     let line = read_line(reader)?
         .ok_or_else(|| io::Error::new(io::ErrorKind::UnexpectedEof, "link closed"))?;
     serde_json::from_str(&line).map_err(io::Error::other)
@@ -921,13 +1051,36 @@ impl Link {
     ///
     /// As [`Link::call`].
     pub fn call_within(&mut self, call: &Call, wait: std::time::Duration) -> io::Result<Reply> {
+        self.say(call.clone(), wait)
+    }
+
+    /// Says that this connection stays open for as long as `session`, which
+    /// made its last call, does ([`Stays`]): whether the application will
+    /// take its end for the session's. One of an earlier version does not.
+    ///
+    /// # Errors
+    ///
+    /// As [`Link::call`].
+    pub fn stay(&mut self, session: &str) -> io::Result<bool> {
+        let stays = Stays {
+            stays: session.to_owned(),
+        };
+        self.say(stays, GREETING_WAIT)
+            .map(|reply| matches!(reply, Reply::Answer { .. }))
+    }
+
+    /// Sends `said` and waits for its reply, `wait` at most.
+    fn say(
+        &mut self,
+        said: impl Serialize + Send + 'static,
+        wait: std::time::Duration,
+    ) -> io::Result<Reply> {
         let mut reader = self
             .reader
             .take()
             .ok_or_else(|| io::Error::new(io::ErrorKind::NotConnected, "link closed"))?;
-        let call = call.clone();
         let (reader, reply) = within(wait, move || {
-            let reply = exchange(&mut reader, &call);
+            let reply = exchange(&mut reader, &said);
             (reader, reply)
         })?;
         if reply.is_ok() {

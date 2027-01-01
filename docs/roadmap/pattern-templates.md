@@ -291,7 +291,7 @@ TP1 to TP17 decided by the user on 4 December 2026, each as its row recommends. 
 | TP8 | **Checks: a pattern and a case** | See [the checks](#the-checks) | As listed there | §1:3.1.3 is about "the final, delivered, version of the argument": a pattern is not one, so AF-GSN-011 says nothing in a pattern file or about the pattern copied into a case. The pattern's own form is checked instead: its parameters, its top, its description |
 | TP9 | **The library** | (a) desktop: folders the user adds in the settings, kept as recent files are (paths in the configuration directory), scanned for pattern files; browser: pattern files the user picks, kept as copies in an IndexedDB store of their own, never dropped but by the user (not the recent files' store, which keeps ten and drops the oldest); both: the patterns shipped with the application, files of the interface's build; (b) the browser's directory handles (File System Access); (c) patterns kept inside a case | (a), the desktop's folders added on the Patterns tab itself, there being no settings dialog (decided by the user on 8 December 2026, as built in T6). A Patterns panel lists them by where they come from (shipped, each folder, picked), with name, identifier, version and intent; it opens one as a pattern, and with a goal selected in a case offers Use pattern…. The core reads a pattern's summary from its bytes (`af-api`), as it reads a case, and lists what is wrong with it | "Every feature works in the desktop and the web application", and the browser tests run Chromium, Firefox and WebKit: (b) works in Chromium alone. The shells hand the core bytes, never paths (MX10); the core does no I/O. A team's library is a shared folder in the desktop, picked files in the browser. §1:3.4.1's catalogue asks for consistent definitions with unique identifiers: two patterns in the library with one identifier and version and different content are marked in the panel |
 | TP10 | **Where a use goes** | (a) the selected Goal becomes the instance of the pattern's top Goal, the pattern's structure built below it, and linked as TP12 links any instance: `abstractForm` set on it when the top Goal is uninstantiated, no link when it is concrete; (b) the top Goal instantiated as a new Goal under the selected one; (c) both offered | (a), on a Goal with no `SupportedBy` line below it (undeveloped, or nothing yet), refused otherwise with a code. The dialog shows the Goal's statement beside the pattern's instantiated one, and keeps the user's unless they take the pattern's. With nothing selected, Use pattern… adds the top Goal at the top level of the package shown. A pattern whose top is not one Goal is not offered (TP8) | The pattern's top claim is the claim the user has already written: (b) would put a near copy of it under itself. Building only under a Goal with nothing below keeps the use from mixing with support already there; adding beside existing support is an open question. The Goal's context stays. Support added under an undeveloped Goal develops it, as W11 does |
-| TP11 | **The dialog** | Asks, in the pattern's order from its top: each parameter's value; for each solid ball, its instances, a list pasted one per line, each line an instance, with the ball's label shown as what the count must satisfy; for each hollow ball, included or not, with no default; for each choice, which alternatives, once choice is built (pattern plan G5). A ball under a ball is asked per instance of the outer one. Then a preview, drawn as a proposal is, from a copy of the case with the use applied; then Apply, one command and one undo step | As listed. A parameter belongs to the innermost solid ball whose branch holds every element that uses it, and is a column of that ball's list (a tab-separated paste, one column per parameter): `{command}`, used only below the ball, varies per line. A parameter used above every ball, or under two balls neither of which holds the other, belongs to none and is asked once | §2:8.2.6: optionality must be declared "explicitly", so nothing is assumed. §2:8.2.7: counts differ per instance. Table 1:3-1: the label is "the cardinality of the relationship", a rule the instances satisfy (§8.2), which the user reads and the tool does not check. PP3: a preview is the same commands on a copy, never a second model. "Never silently change an argument": all of it, or nothing |
+| TP11 | **The dialog** | Asks, in the pattern's order from its top: each parameter's value; for each solid ball, its instances, a list pasted one per line, each line an instance, with the ball's label shown as what the count must satisfy; for each hollow ball, included or not, with no default; for each choice, which alternatives, once choice is built (pattern plan G5). A ball under a ball is asked per instance of the outer one. Then a preview, drawn as a proposal is, from a copy of the case with the use applied; then Apply, one command and one undo step | As listed. A parameter belongs to the innermost solid ball whose branch holds every element that uses it, and is a column of that ball's list (a tab-separated paste, one column per parameter; since #1967 two or more are a table with a field for each value, into which a spreadsheet's rows still paste): `{command}`, used only below the ball, varies per line. A parameter used above every ball, or under two balls neither of which holds the other, belongs to none and is asked once | §2:8.2.6: optionality must be declared "explicitly", so nothing is assumed. §2:8.2.7: counts differ per instance. Table 1:3-1: the label is "the cardinality of the relationship", a rule the instances satisfy (§8.2), which the user reads and the tool does not check. PP3: a preview is the same commands on a copy, never a second model. "Never silently change an argument": all of it, or nothing |
 | TP12 | **What an instance holds** | (a) each element instantiating an uninstantiated pattern element: concrete, `abstractForm` naming it, its texts with each token replaced; each instance of a concrete pattern element: a copy, with no link; no implementation constraint or multiplicity tag copied; no `gid`, as a new node has none (a copy keeps the `gid`, LIB-EDIT-018, which would repeat the pattern element's, SACM-ID-003); the undeveloped mark kept; (b) (a) and every element of the use in an `ArgumentGroup` (§11.2) with the values in tags; (c) a tag on every element naming the use | (a) | §8.2: the form "should" be abstract, and libSACM warns otherwise (SACM-ABS-001), so a concrete pattern element has no `abstractForm` to give; §2:8.2.5: its copies are identical, which GSN accepts. §8.6: a concrete element holds no implementation constraint. (b) would refuse the removal of any node of the use while the group names it (W19, AF-EDIT-015) and draw a code per group (R14, AF-VIEW-006). Re-applying a changed pattern, which a group would serve, is later (item 7 of [the direction](#the-direction-approved)) |
 | TP13 | **Identifiers** | Of the instances: (a) numbered by W10 from the case; (b) the pattern's identifier with each token replaced by a short form of its value (Figure 2:8-1, Table 2:8-1), refused on a clash; (c) the pattern's identifier with a suffix. Of the pattern copied into the case: kept, in a namespace of its own | (a); and AF-GSN-009, W10 and W15 count no element of a pattern package, which is checked on its own (TP8) | §1:3.5.4: instantiation must "meet all the core GSN rules, including uniqueness of element identifiers", and "uninstantiated identifiers in a template only need to be unique within the template". W10 already gives every new node a unique identifier. (b) is what Figure 2:8-1 shows, and needs a short form for every value (Table 2:8-1's square brackets): an open question. (c)'s `G2.1` is not a W10 identifier ("digits only after it"). PT13 named this decision |
 | TP14 | **Copy or reference** | (a) the pattern copied into the case: its root package, abstract, a sub-package of the case's root `AssuranceCasePackage` (§9.2), with its identifier and version; once per identifier and version, a second use naming the same copy; (b) a reference: each `abstractForm` an `href` into the pattern's file; (c) an away element of the pattern's module (modular plan) | (a). The copy is libSACM's `CopyElements`, which maps every SACM reference to the copy and keeps everything else as written; the tags that name an element by its id in their text, a ball's label tag (R18) among them, are rewritten through the same map in the same step, and a `gid` that would repeat one of the case's is cleared, the preview listing it. Shown in the Case Explorer under Patterns, opened as a diagram marked read-only. Any edit inside it is refused with a code; it is removed whole, and only when no element outside it names one of its elements by `abstractForm` (as W54's AF-EDIT-051 refuses clearing a mark so named). A use whose pattern has no identifier or no version is refused, as is one whose pattern has the identifier and version of a copy and other content: the user gives it a new version | "One case is one SACM file" (Phase 0); libSACM resolves no `href` (ADR 0040), and the browser cannot open a path again (MX10). An auditor reads pattern and use together, and the use cannot change when the library does. (c) needs the modular plan's away elements across files, which MX10 left out. §9.2: a package "may contain one or more sub-packages" |
@@ -461,7 +461,8 @@ checked in the running application, and adds its mapping rows and codes.
       dialog or the browser's file input; each parameter asked once with
       its definition behind a (?), each hollow ball answered, none by
       default, each solid ball's instances one a line (columns separated
-      by a tab, as a spreadsheet pastes); the Goal's branch previewed as
+      by a tab, as a spreadsheet pastes; a table since #1967); the Goal's
+      branch previewed as
       the answers complete, made on a copy of the case
       (`Core::pattern_preview`); Apply unavailable with the first answer
       missing as its reason. The copy is listed under Patterns in the
@@ -498,7 +499,12 @@ checked in the running application, and adds its mapping rows and codes.
       is no settings dialog, so folders are added on the tab itself:
       decided by the user on 8 December 2026, option (a), as built. The
       shipped pattern is `argument-over-each-item` 1.0, in English and
-      Japanese.
+      Japanese. An application built from this code can ship further ones:
+      `startApplication` takes them as it takes its views (`FurtherPatterns`
+      in `ui/src/patterns/shipped.ts`), and they are listed, used and told to
+      agents as this one is. The tab shows the pattern chosen with its
+      intent, applicability and consequences (#1973), so that whether it
+      fits is known before it is used.
 - [x] **T7. A ball under a ball.** Asked per outer instance (§2:8.2.7), as
       Figure 2:8-1's hazards and contributions. Lifts T4's refusal
       (AF-EDIT-099); the 99-command pattern used with the list of commands
@@ -575,11 +581,12 @@ checked in the running application, and adds its mapping rows and codes.
       `propose`'s `new_pattern`, the whole file text, with no commands: a
       proposal that changes nothing in the case, so it is never stale, is
       not previewed and nothing is built on it (AF-REVIEW-041). Accepted
-      in the Review tab, it is recorded accepted, the case unchanged;
-      once the case and its review are answered for, it opens in the
+      in the Review tab, once the case and its review are answered for, it
+      is recorded accepted, the case unchanged, and opens in the
       pattern editor as a new pattern with no file, not saved, and Save
-      asks where it goes. Cancelled there, it stays accepted and the
-      Review tab offers Open pattern. af-mcp writes no pattern file
+      asks where it goes. Cancelled there, nothing is accepted (#1949,
+      31 December 2026). For one accepted the Review tab offers Open
+      pattern and Reopen. af-mcp writes no pattern file
       ((c) ruled out). A review report is version 6, and a recovery copy
       version 9, only when it holds a new pattern. Building a pattern by
       proposals (TP18 (a)) needed nothing new: a pattern file open is
@@ -612,7 +619,9 @@ checked in the running application, and adds its mapping rows and codes.
       Goal's instance is supported by one inference from the chosen
       alternatives' instances, with no reasoning, as W85 leaves a choice
       removed. The count is exactly m for a label "m of n", one at least
-      for any other label, a parameter among them, or none; a wrong count
+      for any other label, a parameter among them, or none, of those built:
+      since 27 December 2026 one chosen and then left out by its own ball
+      does not count (#1770); a wrong count
       is refused (`AF-EDIT-115`), an answer naming an alternative twice
       or one not there `AF-EDIT-101`. A choice under a solid ball is
       answered per outer instance (`within`), and a choice or ball inside
@@ -660,9 +669,9 @@ checked in the running application, and adds its mapping rows and codes.
       and on where one is taken), its version `1`, the Goal offered, the
       Goal's own context left with it unless it is notation, and the moved
       elements keeping their ids are the builder's choice, proposed with
-      T10. The security case itself (`docs/assurance/security-1-0.sacm`) is
-      generated (SR14): drawing its 99 commands as a pattern and
-      instantiating it is G6 of the pattern plan, for its generator.
+      T10. The security case itself (`docs/assurance/security-1-0.sacm`) was
+      generated until 30 December 2026 (SR14); drawing its 99 commands as a
+      pattern and instantiating it is G6 of the pattern plan.
       Tested in `af-gsn`, `af-session`, `af-api` and
       `ui/e2e/instantiate.spec.ts` (Chromium).
 
@@ -671,7 +680,7 @@ checked in the running application, and adds its mapping rows and codes.
 | Left out | Why |
 |---|---|
 | A template argument delivered with instantiation data, and the instantiation data reference symbol (§1:3.5, Table 1:3-3) | Gap row 17: no carrier for the data. Item 7 of [the direction](#the-direction-approved); TP16 |
-| Telling a case that a pattern it used has changed, and applying it again | Item 7 of [the direction](#the-direction-approved). Needs a use recorded as a whole (TP12 (b)) and a comparison of two versions |
+| Telling a case that a pattern it used has changed, and applying it again | Item 7 of [the direction](#the-direction-approved). Needs a comparison of two versions: [a plan of its own](pattern-updates.md), proposed |
 | A pattern referenced as an outside file | TP14. The modular plan's cases split across files (MX10) come first |
 | Patterns made from a branch of a case | §1:3.4.4 names "the abstraction of a successfully presented argument" as a motivation; a command of its own, after T6 |
 | A pattern that uses another pattern | Its parameters and copies need rules of their own |

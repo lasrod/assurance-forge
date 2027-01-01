@@ -39,11 +39,14 @@ pub enum Holding {
     Cited,
     /// It holds a description, written for the target it has (W25).
     Described,
+    /// It has a `reasoning` no line of it goes to (E5, E8), which would go
+    /// unseen with it (W19): [`HeldLine::hidden`].
+    Reasoning,
 }
 
 impl Holding {
     /// The word the frontend and an agent are given: the SACM literal of a
-    /// declaration, or `abstract`, `cited` or `described`.
+    /// declaration, or `abstract`, `cited`, `described` or `reasoning`.
     pub fn as_str(self) -> &'static str {
         match self {
             Holding::Assumed => "assumed",
@@ -53,6 +56,7 @@ impl Holding {
             Holding::Abstract => "abstract",
             Holding::Cited => "cited",
             Holding::Described => "described",
+            Holding::Reasoning => "reasoning",
         }
     }
 
@@ -84,10 +88,12 @@ pub struct HeldLine {
     /// The relationship's SACM id.
     pub relationship: ElementId,
     pub holding: Holding,
+    /// With [`Holding::Reasoning`], the element it names as its reasoning.
+    pub hidden: Option<ElementId>,
 }
 
 thread_local! {
-    /// The relationship the last check of W25 refused, while [`watched`]
+    /// The relationship the last check of W19 or W25 refused, while [`watched`]
     /// runs. The checks answer a `Refusal`, which is a code and carries no
     /// id; this is how the refusal is told which line it is for, without
     /// every command answering more than its code.
@@ -110,17 +116,31 @@ pub(crate) fn note(element: SacmElement<'_>, described: bool) {
         Holding::of(element)
     };
     if let Some(holding) = holding {
-        NOTED.with(|noted| {
-            *noted.borrow_mut() = Some(HeldLine {
-                relationship: element.id().clone(),
-                holding,
-            });
+        note_line(HeldLine {
+            relationship: element.id().clone(),
+            holding,
+            hidden: None,
         });
     }
 }
 
-/// Runs `run`, answering with it the relationship the last check of W25
-/// it made refused for what the relationship holds, if any (#940). The
+/// Notes `element` as what a check of W19 refused for its reasoning, which
+/// no line of it goes to.
+pub(crate) fn note_reasoning(element: SacmElement<'_>, reasoning: &ElementId) {
+    note_line(HeldLine {
+        relationship: element.id().clone(),
+        holding: Holding::Reasoning,
+        hidden: Some(reasoning.clone()),
+    });
+}
+
+/// Notes `held`, for the refusal about to be answered.
+pub(crate) fn note_line(held: HeldLine) {
+    NOTED.with(|noted| *noted.borrow_mut() = Some(held));
+}
+
+/// Runs `run`, answering with it the relationship the last check of W19 or
+/// W25 it made refused for what the relationship holds, if any (#940). The
 /// caller names it only when what `run` answers is that refusal
 /// (`AF-EDIT-015`): a check whose refusal was passed over leaves one too.
 /// What an outer call noted is kept for it.

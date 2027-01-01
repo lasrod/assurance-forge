@@ -130,16 +130,23 @@ cross-file references but opens no file.
       Only a file the case already cites, and has read, is offered. The
       desktop's Save As to another folder writes each relative `href` of an
       element's end rewritten to name the same file from there, found by
-      its path resolved, then makes the rewrite a command of its own undo
-      takes back, and its status lists them; one whose file is not there
-      now (AF-SAVE-008) or is on another drive (AF-SAVE-009), or is also
+      its path resolved, then rewrites the case so, and its status lists
+      them (Undo took the rewrite back as a step at first; since #1765 it
+      takes back the last edit, and what it returns to is rewritten with
+      the case); one whose file is not there
+      now or cannot be read (AF-SAVE-008), or is on another drive or not
+      read as a path (AF-SAVE-009), or is reached through a link to another
+      computer, which is not followed (AF-SAVE-017), or is also
       named by a proxy or an expression, which no edit rewrites
       (AF-SAVE-012), refuses the save, naming it, with nothing written, and
-      a file the case cites is never written over (AF-SAVE-010, SF5). While a
+      a file the case cites is never written over (AF-SAVE-010, SF5), one
+      cited by an absolute path or a `file:` URL neither. While a
       proposal is open such a save waits (AF-SAVE-011). The browser
       rewrites nothing: before its first save of an opening it names the
       files cited by a relative path, and the user confirms. The case's own
-      file is never read as a linked file (AF-LINKED-008, #970). Tests in
+      file is never read as a linked file (AF-LINKED-008, #970). A query is
+      kept, a reference that is only a query stays, and two readings of one file that differ and come to one name
+      are both let go, to be read again (#1823). Tests in
       `crates/af-gsn/tests/linked.rs`, `crates/af-api/tests/linked_files.rs`,
       `crates/af-desktop/tests/linked_files.rs` and
       `ui/e2e/linked-files.spec.ts`.
@@ -160,7 +167,9 @@ cross-file references but opens no file.
       waits until its files are read again, and a file read with other
       bytes than the report or copy recorded is listed as changed since
       (`LinkedFile.changed`). A save to another folder names the
-      proposals' files, and their citations, anew with the case's. An
+      proposals' files, and their citations, anew with the case's; a file
+      a proposal cites that has no name from there is kept as written, and
+      the proposal is not made again (AF-REVIEW-077, #1823). An
       agent's `element` and `review_packet` refuse a qualified `file#id`
       with AF-MCP-027: the linked file is read-only here and not reviewed
       in this case. Tests in `crates/af-api/tests/linked_files.rs` and

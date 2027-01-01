@@ -284,7 +284,7 @@ fn an_agent_proposes_the_copys_removal_named_by_its_pattern() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -308,4 +308,32 @@ fn an_agent_proposes_the_copys_removal_named_by_its_pattern() {
         EditResult::Applied { .. }
     ));
     assert!(core.packages().iter().all(|package| !package.pattern));
+}
+
+/// #1770: a token left in a line's description is the line's, named by the
+/// nodes it joins, whose relationship has no identifier.
+#[test]
+fn issue_1770_a_line_with_a_token_left_is_named_by_its_nodes() {
+    let (mut core, _, _) = used(&["open_case"], true);
+    let g2 = row(&core, "G2");
+    let line = core
+        .diagram()
+        .expect("open")
+        .diagram
+        .edges
+        .iter()
+        .find(|edge| edge.to == g2)
+        .map(|edge| edge.relationship.clone())
+        .expect("a line");
+    assert!(matches!(
+        core.set_text_in(&line, TextField::Statement, "Complete by {list}.", "en"),
+        EditResult::Applied { .. }
+    ));
+    let problems = core.problems().expect("open").problems;
+    let left = problems
+        .iter()
+        .find(|problem| problem.code == "AF-GSN-033")
+        .expect("AF-GSN-033");
+    assert_eq!(left.elements[0].id, line);
+    assert_eq!(left.elements[0].identifier.as_deref(), Some("G1 – S1, G2"));
 }

@@ -19,6 +19,7 @@ Or use the beta in your browser, with nothing to install, at
 <https://app.assurance-forge.com>. To connect an agent there, open
 **Review ▸ Agents…**, which offers the file your agent needs for your
 system ([the steps](../security/guide.md#the-web-application-and-your-agent)).
+Skip to [your first case](#4-your-first-case) if you use the browser.
 
 ## 2. Check
 
@@ -26,7 +27,7 @@ Check that the file is the one the project built. On Windows, in
 PowerShell, in the download folder (with your file's name):
 
 ```powershell
-$file = 'assurance-forge-0.7.0-windows-x86_64-setup.exe'
+$file = 'assurance-forge-0.10.0-windows-x86_64-setup.exe'
 (Get-FileHash $file).Hash -eq ((Select-String -Path SHA256SUMS -Pattern ('  ' + [regex]::Escape($file) + '$')).Line -split ' ')[0]
 ```
 
@@ -55,17 +56,27 @@ The start page offers, among others:
 - **Explore an example** opens a sample case, to look around.
 - **Connect an AI agent…** shows how to set up your own agent, such as
   Claude Code. No AI model is built in.
-- **New case** starts an empty case. **File ▸ Save** writes it as a
-  `.sacm` file where you choose.
+- **New case** starts with one goal, G1. **File ▸ Save** writes a
+  `.sacm` file. On the desktop you choose where it goes. The browser
+  downloads it.
 - **Open a file…** opens a SACM 2.3 file you have.
+  In the browser you can also drop the file on the diagram, start page,
+  menu bar or status bar.
+
+**Sharing your screen?** Before you share, turn on **View ▸ Hide recent
+files** and close your case. The start page and **File ▸ Open Recent** now
+hide the list. Try **Explore an example** for your walkthrough. Stop sharing
+before turning the setting off to see your files again.
 
 [Your first case](first-case.md) builds a small one step by step, in about
 ten minutes. In short: select an element to read and edit its text, and
 right-click one to add elements under it.
 
-While you have changes not saved, a recovery copy is kept beside the file, in
-a folder named `<file>.af`, and offered if the application stops before you
-save.
+Save a new case early. On the desktop, after the first save, the
+application keeps unsaved changes in a `<file>.af` folder beside the
+case. In the browser, **open the downloaded file** to enable recovery.
+The browser keeps recovery copies in site storage, keyed by file name.
+Give each case a distinct file name before opening it.
 
 ## 5. Connect your agent
 
@@ -76,7 +87,13 @@ bar at the top of the screen).
 
 1. Choose **Review ▸ Agents…** and tick **Let my agents reach this
    case**.
-2. Under **Set up your agent**, choose **Connect** beside Claude Desktop,
+2. **In the browser**, follow the
+   [web setup steps](../security/guide.md#the-web-application-and-your-agent).
+   Ask your agent to pair with the code shown in this tab before you
+   request a review.
+
+   **In the desktop application**, under **Set up your agent**, choose
+   **Connect** beside Claude Desktop,
    Claude Code or Codex. You see what changes before it is done. For VS
    Code and Cursor, **Install in …** opens the client, which asks you
    before it adds af-mcp. For any other agent, **Manual setup** has the
@@ -87,8 +104,11 @@ bar at the top of the screen).
    request for your agent**, and paste it into your agent.
 4. Assurance Forge asks you before the agent reads the case, and again
    before it files findings. Answer **For this session** to try it.
-5. The findings appear in the Review tab, marked as the agent's. A proposal
-   changes the case only when you choose **Accept**.
+5. The findings appear in the Review tab. After reviewing each element,
+   the agent is asked to propose fixes it can support from what it read.
+   A finding that needs more evidence or a decision should say what is
+   missing. A proposal changes the case only when you choose **Accept**.
+   To skip proposals, add “findings only” to the request you send the agent.
 
 What your agent reads, it sends to its own model provider. Before you let
 an agent read a case, read

@@ -8,7 +8,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { reviewRow } from './reviewRow';
+import { reviewReady, reviewRow } from './reviewRow';
 
 const SAMPLE = 'prechecks.sacm.xmi';
 const REPORT = readFileSync(fileURLToPath(new URL('./fixtures/why.review.json', import.meta.url)), 'utf-8');
@@ -24,6 +24,7 @@ const row = (page: Page, id: string) => rows(page).and(reviewRow(page, id));
 async function choose(page: Page, id: string) {
   await row(page, id).scrollIntoViewIfNeeded();
   await row(page, id).click();
+  await reviewReady(page, id);
 }
 
 async function opened(page: Page, language: 'en' | 'ja' = 'en') {

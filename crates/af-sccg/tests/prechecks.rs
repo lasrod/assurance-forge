@@ -1294,6 +1294,21 @@ fn ev10_fires_on_two_of_its_three_signals_and_not_on_one() {
     );
 }
 
+/// SCCG's ev10-overlapping-paths (#1788). Exercise the two CAE examples
+/// as Solutions too, since the GSN conformance reader leaves out CAE.
+#[test]
+fn ev10_excludes_the_whole_reference_in_either_order() {
+    assert_eq!(
+        ev10_on(&[
+            &en("docs/report.pdf docs/report.pdf#REQ-1,REQ-2"),
+            &en("docs/report.pdf#REQ-1,REQ-2 docs/report.pdf"),
+            &en("(docs/report.pdf), docs/report.pdf#REQ-1,REQ-2 REQ-3 and REQ-4."),
+            &en("(docs/report.pdf), docs/report.pdf#REQ-1,REQ-2 REQ-3."),
+        ]),
+        ["Sn3"]
+    );
+}
+
 #[test]
 fn ev10_reads_identifiers_and_numbers_as_sccg_defines_them() {
     // An identifier: upper case, hyphen-joined, its last part all digits,

@@ -13,7 +13,7 @@ import { caseText } from '../shared/caseText';
 import { Button, Dialog, Field, HelpTip, SegmentedControl, Select, Table, type SelectItem, type TableColumn } from '../design';
 import { DialogForm } from '../shared/DialogForm';
 import type { MessageKey } from '../i18n/messages';
-import type { ReferenceJoin } from '../panels/ReferenceDialog';
+import { allowedJoin, type ReferenceJoin } from '../panels/ReferenceDialog';
 
 type T = (key: MessageKey, values?: Record<string, string | number>) => string;
 
@@ -32,6 +32,13 @@ export interface AwayAsk {
 
 /** An element the away element may cite, with the module that holds it. */
 export interface AwayRow {
+  /**
+   * The table's id of the row: the element's, or, where an earlier module of
+   * a contract lists the same element (a module and one around it may both
+   * publish it, #1771), the element's and the module's. A SACM id holds no
+   * space.
+   */
+  id: string;
   element: AwayCandidate;
   /** `file`: the linked file that holds it, or null for this file's (SF4). */
   module: { id: string; identifier: string; file: string | null };
@@ -59,11 +66,17 @@ export const ALL_MODULES = ':all';
  * (MX21 a).
  */
 export function awayModules(choices: AwayChoices, kind: ElementKind): AwayModuleRows[] {
+  const listed = new Set<string>();
+  const idOf = (element: string, module: string) => {
+    if (listed.has(element)) return `${element} ${module}`;
+    listed.add(element);
+    return element;
+  };
   return choices.modules.filter((module) => !module.holdsModules || module.elements.length > 0).map((module) => {
     const holder = { id: module.id, identifier: module.identifier, file: module.file };
     return {
       ...holder,
-      rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ element, module: holder })),
+      rows: module.elements.filter((element) => element.kind === kind).map((element) => ({ id: idOf(element.id, module.id), element, module: holder })),
       interface: module.interface,
     };
   });
@@ -178,6 +191,15 @@ export function awayJoin(choice: AwayChoice): { asContext: boolean; choosable: b
   return { asContext: !support, choosable: support && context };
 }
 
+/**
+ * Why an away element of the choice cannot cite `element` by each join, or
+ * null: the element's own reason (a circle through another module), then the
+ * node's, which may be of the elements together.
+ */
+export function awayRefusals(choice: AwayChoice, element: AwayCandidate | null): Record<ReferenceJoin, string | null> {
+  return { support: element?.refusal ?? choice.refusal, context: element?.contextRefusal ?? choice.contextRefusal };
+}
+
 const KIND_KEY: Record<ElementKind, MessageKey> = {
   goal: 'awayGoal',
   assumption: 'awayAssumption',
@@ -187,7 +209,7 @@ const KIND_KEY: Record<ElementKind, MessageKey> = {
   context: 'awayContext',
 };
 
-const rowId = (row: AwayRow) => row.element.id;
+const rowId = (row: AwayRow) => row.id;
 
 /** A row's name, in its language (WCAG 3.1.2, #1190); nothing for none. */
 export function awayNameCell(element: AwayCandidate): ReactNode {
@@ -236,8 +258,12 @@ export function AwayDialog(props: {
   ask: AwayAsk | null;
   t: T;
   onCancel: () => void;
-  /** Adds it; answers why it was not, in words, or null. */
-  onDone: (ask: AwayAsk, cites: string, asContext: boolean) => Promise<string | null>;
+  /**
+   * Adds it, citing `cites` of the module `module` it was chosen in: a
+   * contract cites it through that module's interface (#1771). Answers why
+   * it was not, in words, or null.
+   */
+  onDone: (ask: AwayAsk, cites: string, asContext: boolean, module: string) => Promise<string | null>;
 }) {
   // A fresh body for each ask, so its first module and element are chosen.
   const { ask } = props;
@@ -254,7 +280,7 @@ function AwayDialogBody({
   ask: AwayAsk | null;
   t: T;
   onCancel: () => void;
-  onDone: (ask: AwayAsk, cites: string, asContext: boolean) => Promise<string | null>;
+  onDone: (ask: AwayAsk, cites: string, asContext: boolean, module: string) => Promise<string | null>;
 }) {
   const kind = ask?.kind ?? 'goal';
   const modules = useMemo(() => (ask ? awayModules(ask.choices, ask.kind) : []), [ask]);
@@ -264,9 +290,11 @@ function AwayDialogBody({
   const [text, setText] = useState('');
   const inModule = useMemo(() => awayModuleRows(modules, moduleId), [modules, moduleId]);
   const rows = useMemo(() => awayFilter(inModule, text), [inModule, text]);
-  const [elementId, setElementId] = useState<string | null>(() => rows[0]?.element.id ?? null);
-  const chosen = rows.find((row) => row.element.id === elementId) ?? null;
-  const [asContext, setAsContext] = useState(join.asContext);
+  const [chosenId, setChosenId] = useState<string | null>(() => rows[0]?.id ?? null);
+  const chosen = rows.find((row) => row.id === chosenId) ?? null;
+  const [wantedContext, setWantedContext] = useState(join.asContext);
+  const joinedAsContext = (element: AwayCandidate | null) =>
+    ask?.kind === 'goal' ? allowedJoin(wantedContext ? 'context' : 'support', awayRefusals(ask.choice, element)) === 'context' : wantedContext;
   const action = useRef<HTMLButtonElement>(null);
   const published = interfaceHint(modules, moduleId, t);
   const [refusal, setRefusal] = useState<string | null>(null);
@@ -274,20 +302,23 @@ function AwayDialogBody({
   const everyModule = moduleId === ALL_MODULES;
   const columns = useMemo(() => columnsOf(t, everyModule), [t, everyModule]);
   const one = noun(t, kind, 1);
+  const refusals = ask ? awayRefusals(ask.choice, chosen?.element ?? null) : { support: null, context: null };
   const shownModule = modules.find((module) => module.id === moduleId);
 
   /**
-   * What `next` shows keeps the element chosen when it is there; otherwise
-   * its first is chosen. When it shows nothing, the choice waits, for the
+   * What `next` shows keeps the row chosen when it is there, else the same
+   * element in another module; otherwise its first is chosen. When it shows nothing, the choice waits, for the
    * filter's next text.
    */
   const keepOrFirst = (next: readonly AwayRow[]) => {
-    if (next.length > 0 && !next.some((row) => row.element.id === elementId)) setElementId(next[0]!.element.id);
+    if (next.length === 0 || next.some((row) => row.id === chosenId)) return;
+    const same = inModule.find((row) => row.id === chosenId)?.element.id;
+    setChosenId((next.find((row) => row.element.id === same) ?? next[0]!).id);
   };
-  const add = (cites: string | null) => {
-    if (!ask || !cites || busy) return;
+  const add = (row: AwayRow | null) => {
+    if (!ask || !row || busy) return;
     setBusy(true);
-    void onDone(ask, cites, asContext).then((why) => {
+    void onDone(ask, row.element.id, joinedAsContext(row.element), row.module.id).then((why) => {
       setBusy(false);
       setRefusal(why);
     });
@@ -310,7 +341,7 @@ function AwayDialogBody({
             unavailable={chosen === null}
             reason={awayNothingToAdd(kind, text, t)}
             loading={busy}
-            onClick={() => add(chosen?.element.id ?? null)}
+            onClick={() => add(chosen)}
             data-testid="away-confirm"
           >
             {t('awayAdd')}
@@ -319,7 +350,7 @@ function AwayDialogBody({
       )}
     >
       {/* Enter in the filter adds the element chosen. */}
-      <DialogForm action={action} missing={chosen === null} className="af-away-add" onDone={() => add(chosen?.element.id ?? null)} data-testid="away-dialog">
+      <DialogForm action={action} missing={chosen === null} className="af-away-add" onDone={() => add(chosen)} data-testid="away-dialog">
         <div className="af-away-bar">
           {/* MX6: with an interface, only what it publishes is cited;
               said behind DATUM's (?) by Module, out of the select's name. */}
@@ -357,12 +388,12 @@ function AwayDialogBody({
             columns={columns}
             rows={rows}
             getRowId={rowId}
-            selected={chosen?.element.id ?? null}
+            selected={chosen?.id ?? null}
             onSelect={(id) => {
-              setElementId(id);
+              setChosenId(id);
               setRefusal(null);
             }}
-            onAction={(id) => add(id)}
+            onAction={(id) => add(rows.find((row) => row.id === id) ?? null)}
             actionHint={t('awayActionHint')}
             emptyLabel={t('awayNoMatch', { text: text.trim() })}
           />
@@ -382,17 +413,17 @@ function AwayDialogBody({
                 {
                   value: 'support',
                   label: t('referenceInSupport'),
-                  unavailable: ask.choice.refusal === null ? undefined : reasonPhrase(ask.choice.refusal, ask.about, t),
+                  unavailable: refusals.support === null ? undefined : reasonPhrase(refusals.support, ask.about, t),
                 },
                 {
                   value: 'context',
                   label: t('referenceAsContext'),
-                  unavailable: ask.choice.contextRefusal === null ? undefined : reasonPhrase(ask.choice.contextRefusal, ask.about, t),
+                  unavailable: refusals.context === null ? undefined : reasonPhrase(refusals.context, ask.about, t),
                 },
               ]}
-              value={asContext ? 'context' : 'support'}
+              value={joinedAsContext(chosen?.element ?? null) ? 'context' : 'support'}
               onChange={(next) => {
-                setAsContext(next === 'context');
+                setWantedContext(next === 'context');
                 setRefusal(null);
               }}
             />

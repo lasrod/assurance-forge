@@ -108,3 +108,115 @@ fn every_seeded_case_opens_with_no_problem_but_on_its_planted_defects() {
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+/// The unscored migration case stays separate from the frozen answer keys.
+/// Exercise the links in the file people open, including the shared report.
+#[test]
+fn platform_gates_exercises_the_contract_five_profiles() {
+    let mut core = Core::without_fonts(Style::default(), "en");
+    let xmi = std::fs::read(
+        root().join("testdata/review-scenarios/platform-gates/platform-gates.sacm.xmi"),
+    )
+    .expect("platform gate case");
+    assert!(matches!(core.open(&xmi), OpenResult::Opened { .. }));
+    let problems = core.problems().expect("case").problems;
+    assert!(
+        problems
+            .iter()
+            .any(|p| p.requirement.as_deref() == Some("EV.1")
+                && p.elements.iter().any(|node| node.id == "G4"))
+    );
+    for problem in problems {
+        assert_eq!(problem.source, ProblemSource::Guidelines, "{problem:?}");
+    }
+    let mut packet = |node: &str| -> Value {
+        let PacketResult::Packet { packet, .. } = core.packet(node, None) else {
+            panic!("no packet for {node}");
+        };
+        serde_json::from_str(&packet.json).expect("packet JSON")
+    };
+    let package = |p: Value, id: &str| -> Value {
+        p["data_packages"]
+            .as_array()
+            .expect("packages")
+            .iter()
+            .find(|each| each["id"] == id)
+            .expect("package")["data"]
+            .clone()
+    };
+    // An unowned archived trace and a managed live count have different defects.
+    let trace = package(packet("Sn2"), "EVIDENCE_ITEM");
+    assert_eq!(trace["version"], "B");
+    assert!(trace.get("owner").is_none());
+    let live = package(packet("Sn3"), "EVIDENCE_ITEM");
+    assert_eq!(live["owner"], "Station Operations");
+    assert!(live.get("version").is_none());
+    let claims = package(packet("Sn1"), "SUPPORTED_CLAIMS");
+    assert_eq!(claims["supported_claims"][0]["element_id"], "G2");
+    assert_eq!(claims["supported_claims"][1]["element_id"], "G3");
+    // SCCG #107: each claim's other evidence, or that there is none.
+    assert_eq!(
+        claims["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        claims["supported_claims"][1]["other_evidence_ids"],
+        serde_json::json!(["Sn2"])
+    );
+    let trace = package(packet("Sn2"), "SUPPORTED_CLAIMS");
+    assert_eq!(trace["supported_claims"][0]["element_id"], "G3");
+    assert_eq!(
+        trace["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!(["Sn1"])
+    );
+    let count = package(packet("Sn3"), "SUPPORTED_CLAIMS");
+    assert_eq!(count["supported_claims"][0]["element_id"], "G5");
+    assert_eq!(
+        count["supported_claims"][0]["other_evidence_ids"],
+        serde_json::json!(["Sn4"])
+    );
+    // SCCG #108: the claim that covers the restart is beside G2.
+    let siblings = package(packet("G2"), "SIBLING_CLAIMS");
+    let siblings: Vec<&str> = siblings["siblings"]
+        .as_array()
+        .expect("siblings")
+        .iter()
+        .filter_map(|each| each["element_id"].as_str())
+        .collect();
+    assert!(
+        siblings.contains(&"G3") && siblings.contains(&"G4") && !siblings.contains(&"G2"),
+        "{siblings:?}"
+    );
+    let support = package(packet("J1"), "EVIDENCE_PATH");
+    let origins: Vec<_> = support["evidence_items"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|each| (each["element_id"].clone(), each["support_origins"].clone()))
+        .collect();
+    assert_eq!(
+        origins,
+        [
+            ("Sn1".into(), serde_json::json!(["G2", "G3"])),
+            ("Sn2".into(), serde_json::json!(["G3"])),
+        ]
+    );
+    let challenge = packet("CG1");
+    assert_eq!(challenge["profile"]["id"], "challenge_review");
+    assert_eq!(
+        package(challenge.clone(), "DIRECT_CONTEXT")["assumptions"][0]["element_id"],
+        "A1"
+    );
+    assert_eq!(
+        package(challenge, "INHERITED_CONTEXT")["ancestor_assumptions"][0]["element_id"],
+        "A1"
+    );
+    assert_eq!(
+        package(packet("Sn5"), "SUPPORTED_CLAIMS")["supported_claims"][0]["element_id"],
+        "CG1"
+    );
+    assert_eq!(
+        package(packet("G4"), "EVIDENCE_PATH")["evidence_items"],
+        serde_json::json!([])
+    );
+}

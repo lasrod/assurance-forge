@@ -140,14 +140,24 @@ test('Zoom: Ctrl and the wheel zoom about the pointer, + and − about the centr
   for (let press = 0; press < 12; press += 1) await page.keyboard.press('+');
   expect((await viewport(page)).scale).toBe(4);
   await expect(page.getByTestId('zoom')).toHaveText('Zoom 400%');
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' });
+  const zoomOut = page.getByRole('button', { name: 'Zoom out' });
+  await expect(zoomIn).toBeDisabled();
+  await expect(zoomIn).toHaveAccessibleDescription('Maximum zoom is 400%.');
+  await expect(zoomOut).toBeEnabled();
   for (let press = 0; press < 25; press += 1) await page.keyboard.press('-');
   expect((await viewport(page)).scale).toBeCloseTo(0.1, 5);
   await expect(page.getByTestId('zoom')).toHaveText('Zoom 10%');
 
   // The zoom bar's buttons do the same as the keys.
-  await page.getByRole('button', { name: 'Zoom in' }).click();
+  await expect(zoomOut).toBeDisabled();
+  await expect(zoomOut).toHaveAccessibleDescription('Minimum zoom is 10%.');
+  await zoomIn.click();
   expect((await viewport(page)).scale).toBeCloseTo(0.125, 5);
-  await page.getByRole('button', { name: 'Zoom out' }).click();
+  await expect(zoomOut).toBeEnabled();
+  await zoomOut.press('Enter');
+  await expect(zoomOut).toBeFocused();
+  await expect(zoomOut).toBeDisabled();
   expect((await viewport(page)).scale).toBeCloseTo(0.1, 5);
 });
 

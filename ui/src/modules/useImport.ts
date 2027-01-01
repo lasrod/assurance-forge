@@ -1,7 +1,7 @@
 // File ▸ Import GSN Metamodel File… (GF-2, GM5): what is asked of the file,
 // and the case made of it.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { importName, type ImportAsk } from './ImportDialog';
 import type { CaseDocument } from '../document/useDocument';
 
@@ -28,15 +28,24 @@ export function useImport({
   // The focus goes to the diagram, where the case imported or the element
   // shown now is (WCAG 2.4.3); closed otherwise, the dialog gives it back as
   // every one does (design/returnFocus.ts).
-  const importFocusDiagram = useCallback(() => {
-    // Moved here once the dialog, if one was needed, has closed and the case
-    // is drawn, unless another dialog has it by then.
-    requestAnimationFrame(() =>
-      setTimeout(() => {
+  // Wait for React to commit the new diagram. A frame queued when the
+  // import answers can still find the old case and the confirmation dialog.
+  // An import without a dialog needs the same handoff.
+  const [focusRequest, setFocusRequest] = useState(0);
+  const importFocusDiagram = useCallback(() => setFocusRequest((request) => request + 1), []);
+  useEffect(() => {
+    if (!focusRequest) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const frame = requestAnimationFrame(() => {
+      timer = setTimeout(() => {
         if (!document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')) document.querySelector<HTMLElement>('.af-canvas-host')?.focus();
-      }, 0),
-    );
-  }, []);
+      }, 0);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [focusRequest]);
   const { importGsnMetamodel: importWith } = doc;
   const runImport = useCallback(
     (source: string, listed: ImportAsk['listed']) =>

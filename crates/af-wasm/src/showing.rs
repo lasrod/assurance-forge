@@ -115,6 +115,41 @@ impl WasmCore {
             .transpose()
     }
 
+    /// `Found` as JSON: what a search of the case for `typed` finds, at most
+    /// `limit` results a group (#1918), among what `filters` (`FindFilters` as
+    /// JSON) allow, or `None` when nothing is open.
+    pub fn find(
+        &self,
+        typed: &str,
+        limit: u32,
+        filters: &str,
+        near: Option<String>,
+    ) -> Result<Option<String>, JsError> {
+        let filters: af_api::contract::FindFilters =
+            serde_json::from_str(filters).map_err(|_| JsError::new("core-serialize"))?;
+        self.core
+            .find(typed, limit, &filters, near.as_deref())
+            .map(|found| json(&found))
+            .transpose()
+    }
+
+    /// `FindConnections[]` as JSON: what the element `id` is connected to, one
+    /// step away, or `None` when nothing is open.
+    pub fn connections(&self, id: &str) -> Result<Option<String>, JsError> {
+        let connections = self.core.connections(id);
+        connections.map(|each| json(&each)).transpose()
+    }
+
+    /// Takes the problem list in words (`FindProblems` as JSON), for `find` to
+    /// look through.
+    #[wasm_bindgen(js_name = findInProblems)]
+    pub fn find_in_problems(&mut self, problems: &str) -> Result<(), JsError> {
+        let problems: af_api::contract::FindProblems =
+            serde_json::from_str(problems).map_err(|_| JsError::new("core-serialize"))?;
+        self.core.find_in_problems(problems);
+        Ok(())
+    }
+
     /// `Legend` as JSON (#1320): every symbol's diagram and the symbols the
     /// diagram shown draws; `None` before the fonts are handed in.
     pub fn legend(&mut self) -> Result<Option<String>, JsError> {

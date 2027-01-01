@@ -195,8 +195,6 @@ fn after_a_batch_the_next_finding_is_refused_and_the_user_asked() {
 #[test]
 fn a_challenges_doubts_are_counted_as_findings() {
     let mut side = Side::new();
-    side.core
-        .set_agent_challenges(af_agent::ChallengeSetting::WhileBuilding);
     side.side.set_findings_cap(1);
     let challenge = |side: &mut Side, n: u32| {
         let (packet, passes) = side.packet("s1");

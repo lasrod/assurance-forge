@@ -66,6 +66,8 @@ async function used(page: Page, commands: string, assumption: boolean, nodes: nu
   await page.getByTestId('use-pattern-apply').click();
   await expect(dialog(page)).toBeHidden();
   await expect.poll(async () => (await counts(page))?.nodes).toBe(nodes);
+  // All of it in view, so each node can be clicked.
+  await page.getByRole('button', { name: 'Fit to view' }).click();
 }
 
 async function copyMenu(page: Page) {

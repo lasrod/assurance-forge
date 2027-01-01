@@ -101,8 +101,12 @@ pub struct ContractTableElement {
     /// one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
-    /// The module that declares it.
+    /// The participant module it is cited through, or else the one that
+    /// declares it: what a goal is required or addressed by.
     pub module: ContractTableModule,
+    /// The module that declares it: the participant module holding it, or
+    /// else the argument package holding it.
+    pub declared: ContractTableModule,
 }
 
 /// A goal requiring support, and a goal addressing it, or none.

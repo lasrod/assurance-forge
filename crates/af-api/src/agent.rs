@@ -53,6 +53,9 @@ pub(crate) struct Filings {
     /// The guidelines assessed (D3), by node, guideline and when (its
     /// bits), as the marks are.
     assessments: BTreeSet<(String, String, u64)>,
+    /// What it said of prior findings, that they still apply (MF18) or no
+    /// longer do (#832), by finding and when (its bits), as the marks are.
+    said: BTreeSet<(String, u64)>,
 }
 
 /// What the user is shown of the case, put aside while an agent's request is
@@ -72,6 +75,7 @@ impl Filings {
             marks: self.marks.clone(),
             challenged: self.challenged.clone(),
             assessments: self.assessments.clone(),
+            said: self.said.clone(),
         }
     }
 }
@@ -80,17 +84,19 @@ impl Filings {
 #[derive(Debug, Default)]
 pub(crate) struct Current {
     /// The findings' ids.
-    findings: BTreeSet<String>,
+    pub(crate) findings: BTreeSet<String>,
     /// The marks, by node, pass and when (its bits).
     marks: BTreeSet<(String, Option<String>, u64)>,
     /// The CR6 marks, by node and when (its bits).
     challenged: BTreeSet<(String, u64)>,
     /// The assessments, by node, guideline and when (its bits).
     assessments: BTreeSet<(String, String, u64)>,
+    /// What was said of prior findings, by finding and when (its bits).
+    said: BTreeSet<(String, u64)>,
 }
 
 impl Current {
-    fn has_assessment(&self, assessment: &af_review::Assessment) -> bool {
+    pub(crate) fn has_assessment(&self, assessment: &af_review::Assessment) -> bool {
         self.assessments.contains(&(
             assessment.node.clone(),
             assessment.guideline.clone(),
@@ -98,9 +104,15 @@ impl Current {
         ))
     }
 
-    fn has_mark(&self, mark: &af_review::Mark) -> bool {
+    pub(crate) fn has_mark(&self, mark: &af_review::Mark) -> bool {
         self.marks
             .contains(&(mark.node.clone(), mark.pass.clone(), mark.at.to_bits()))
+    }
+
+    /// Whether this session said, `at` then, that `finding` still applies
+    /// or no longer does.
+    pub(crate) fn has_said(&self, finding: &af_review::Finding, at: f64) -> bool {
+        self.said.contains(&(finding.id.clone(), at.to_bits()))
     }
 
     fn has_challenge_mark(&self, mark: &af_review::Mark) -> bool {
@@ -126,16 +138,64 @@ impl Current {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Sessions {
     filed: HashMap<String, Filings>,
+    /// The states of the history in the packets sent of each node (#1788),
+    /// each once: a reference comes back with one of them, or was altered.
+    histories: HashMap<String, Vec<af_review::availability::Supplied>>,
     /// What agents were told of the review (AU7).
     told: Told,
     /// The review request the user cancelled, with its nodes, until they
     /// ask again (RP6): no session reads a packet of those nodes, or files
     /// on them, meanwhile.
-    cancelled: Option<(String, BTreeSet<String>)>,
+    pub(crate) cancelled: Option<(String, BTreeSet<String>)>,
     /// The review request each session took with `review_request`, by its
     /// session (RP8): once the user asks again, a session on an earlier one
     /// is stopped until it takes the new one.
-    taken: HashMap<String, String>,
+    pub(crate) taken: HashMap<String, String>,
+    /// The nodes `review_packets` passed over (#1924): not left to give, and
+    /// not done.
+    pub(crate) passed_over: PassedOver,
+}
+
+/// The nodes of the active review request that `review_packets` passed over
+/// in one state of the case (#1924): of another request or state, it says
+/// nothing. It holds nodes of that request alone, so it is never larger.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PassedOver {
+    request: String,
+    state: String,
+    nodes: HashSet<String>,
+}
+
+impl PassedOver {
+    /// Whether `node` of `request` was passed over, in the case as `state`
+    /// names it.
+    pub(crate) fn has(&self, request: &str, state: &str, node: &str) -> bool {
+        self.request == request && self.state == state && self.nodes.contains(node)
+    }
+
+    /// Records the nodes `given` and those `passed` over in `state`: those
+    /// of `request` alone.
+    pub(crate) fn keep<'a>(
+        &mut self,
+        request: &af_review::Request,
+        state: &str,
+        given: impl Iterator<Item = &'a str>,
+        passed: Vec<String>,
+    ) {
+        if self.request != request.id || self.state != state {
+            request.id.clone_into(&mut self.request);
+            state.clone_into(&mut self.state);
+            self.nodes.clear();
+        }
+        for node in given {
+            self.nodes.remove(node);
+        }
+        self.nodes.extend(
+            passed
+                .into_iter()
+                .filter(|node| request.nodes.contains(node)),
+        );
+    }
 }
 
 /// What agents were told of the review (AU7): each proposal and each
@@ -199,6 +259,37 @@ impl Sessions {
         self.cancelled = None;
     }
 
+    /// What the sessions filed, and the nodes of the request cancelled, go by
+    /// what the review now says of an element taken back, whose id another
+    /// was given (`gone`, #1782): they stay what they were of, and stop
+    /// nothing of the other.
+    pub(crate) fn named_anew(&mut self, gone: &HashMap<String, String>) {
+        if gone.is_empty() {
+            return;
+        }
+        let now = |node: String| gone.get(&node).cloned().unwrap_or(node);
+        for filings in self.filed.values_mut() {
+            for finding in filings.findings.values_mut() {
+                finding.node = now(std::mem::take(&mut finding.node));
+            }
+            filings.marks = std::mem::take(&mut filings.marks)
+                .into_iter()
+                .map(|(node, pass, at)| (now(node), pass, at))
+                .collect();
+            filings.challenged = std::mem::take(&mut filings.challenged)
+                .into_iter()
+                .map(|(node, at)| (now(node), at))
+                .collect();
+            filings.assessments = std::mem::take(&mut filings.assessments)
+                .into_iter()
+                .map(|(node, guideline, at)| (now(node), guideline, at))
+                .collect();
+        }
+        if let Some((_, nodes)) = self.cancelled.as_mut() {
+            *nodes = std::mem::take(nodes).into_iter().map(now).collect();
+        }
+    }
+
     /// Keeps of each session's findings those still as they were filed in
     /// `review` (MF17): one a person resolved, edited, confirmed or removed
     /// since is an earlier review's from now on, even if opened again. An
@@ -219,20 +310,120 @@ impl Sessions {
     }
 }
 
+/// The data package of a packet that holds the review's own history.
+const HISTORY: &str = "CHANGE_HISTORY";
+
+/// A packet written, read back: one that cannot be, or that lacks a field
+/// every packet has, is refused, and no reference is made of nothing.
+fn packet_read(json: &str) -> Result<Value, Refusal> {
+    let is_packet = |packet: &Value| {
+        let words = [
+            &packet["sccg_version"],
+            &packet["element"]["element_id"],
+            &packet["profile"]["id"],
+        ];
+        let packages = packet["data_packages"].as_array();
+        words
+            .iter()
+            .all(|word| word.as_str().is_some_and(|word| !word.is_empty()))
+            && packet["passes"].is_array()
+            && packages.is_some_and(|packages| {
+                !packages.is_empty()
+                    && (packages.iter())
+                        .all(|each| each["id"].is_string() && each["state"].is_string())
+            })
+    };
+    serde_json::from_str(json)
+        .ok()
+        .filter(is_packet)
+        .ok_or_else(|| refused(crate::REVIEW_UNAVAILABLE, Vec::new()))
+}
+
+#[cfg(test)]
+#[test]
+fn what_is_no_packet_is_refused() {
+    let whole = serde_json::json!({
+        "sccg_version": "1.0.0",
+        "element": { "element_id": "G1" },
+        "profile": { "id": "claim_review" },
+        "passes": [],
+        "data_packages": [{ "id": "SELECTED_CLAIM", "state": "available" }],
+    });
+    let code = |json: &str| packet_read(json).map_err(|refusal| refusal.code);
+    assert_eq!(code(&whole.to_string()), Ok(whole.clone()));
+    let refused = Err(crate::REVIEW_UNAVAILABLE.to_owned());
+    for json in ["", r#"{"element":"#, "null", "{}", "[]", "7", r#""G1""#] {
+        assert_eq!(code(json), refused, "{json}");
+    }
+    for field in [
+        "sccg_version",
+        "element",
+        "profile",
+        "passes",
+        "data_packages",
+    ] {
+        for with in [Value::Null, serde_json::json!({}), serde_json::json!([{}])] {
+            let mut part = whole.clone();
+            part[field] = with;
+            // Passes are read as they are.
+            if field != "passes" || !part[field].is_array() {
+                assert_eq!(code(&part.to_string()), refused, "{part}");
+            }
+        }
+    }
+    let mut none = whole;
+    none["data_packages"] = serde_json::json!([]);
+    assert_eq!(code(&none.to_string()), refused);
+}
+
+/// The state the packet `packet` gives its history, if it has one.
+fn history_sent(packet: &Value) -> Option<af_review::availability::Supplied> {
+    let history = packet["data_packages"]
+        .as_array()?
+        .iter()
+        .find(|package| package["id"] == HISTORY)?;
+    let omitted = history.get("omitted").cloned();
+    serde_json::from_value(serde_json::json!({
+        "state": history["state"],
+        "omitted": omitted.unwrap_or_else(|| serde_json::json!({})),
+    }))
+    .ok()
+}
+
 /// A packet reference: what a finding or mark filed from a packet gives
 /// back, to be checked against the packet built again (PK9, MF7).
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PacketRef {
+    digest: String,
     node: String,
     sccg_version: String,
     state: String,
+    /// The state of the history in the packet sent with it, which a review
+    /// filed from it records (#1788): the digest leaves the history out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    history: Option<af_review::availability::Supplied>,
+}
+
+/// The argument a packet reference that cannot be read is refused with:
+/// `packet`, or `packet.` and the first field left out of one that is one
+/// otherwise (#1849).
+fn packet_argument(reference: &str) -> String {
+    let fields = af_agent::meanings::PACKET_REF_FIELDS;
+    let missing = serde_json::from_str::<serde_json::Map<String, Value>>(reference)
+        .ok()
+        .filter(|given| given.keys().any(|key| fields.contains(&key.as_str())))
+        .and_then(|given| {
+            // Whether there is a history to give is known from the packet.
+            (fields.into_iter()).find(|field| *field != "history" && !given.contains_key(*field))
+        });
+    missing.map_or_else(|| "packet".to_owned(), |field| format!("packet.{field}"))
 }
 
 /// The node a packet reference names, to stop a filing on a request the
 /// user cancelled (RP6); none for one that cannot be read, which is refused
 /// as it is checked.
-fn packet_node(reference: &str) -> Vec<String> {
+pub(crate) fn packet_node(reference: &str) -> Vec<String> {
     serde_json::from_str::<PacketRef>(reference)
         .map(|read| read.node)
         .into_iter()
@@ -291,7 +482,7 @@ fn tally(counts: &mut Vec<af_agent::Count>, name: &str) {
 }
 
 /// A value of the contract in its one word, as its JSON says it.
-fn word<T: Serialize>(value: &T) -> String {
+pub(crate) fn word<T: Serialize>(value: &T) -> String {
     match serde_json::to_value(value) {
         Ok(Value::String(word)) => word,
         Ok(other) => other.to_string(),
@@ -551,16 +742,12 @@ impl<'a> Waiting<'a> {
         };
         let mut ids: Vec<String> = found.iter().map(|id| (*id).to_owned()).collect();
         // P2 before P10.
-        ids.sort_by_key(|id| {
-            id.strip_prefix('P')
-                .and_then(|number| number.parse::<u32>().ok())
-                .unwrap_or(u32::MAX)
-        });
+        ids.sort_by_key(|id| af_review::id_number('P', id).unwrap_or(u32::MAX));
         ids
     }
 }
 
-fn refused(code: &str, arguments: Vec<String>) -> Refusal {
+pub(crate) fn refused(code: &str, arguments: Vec<String>) -> Refusal {
     Refusal::new(code, arguments)
 }
 
@@ -708,16 +895,25 @@ fn modules_overview(
 /// application holds (DL17): an id the user remembers from before they
 /// asked again would have the agent review what they did not ask for.
 fn the_active(held: &InApplication, which: WhichRequest) -> Result<(), Refusal> {
-    let Some(named) = which.request else {
-        return Ok(());
-    };
-    let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
-    if latest == Some(named.as_str()) {
-        return Ok(());
+    if let Some(named) = which.request {
+        let latest = held.asked.as_ref().map(|asked| asked.id.as_str());
+        if latest != Some(named.as_str()) {
+            let mut arguments = vec![named];
+            arguments.extend(latest.map(str::to_owned));
+            return Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments));
+        }
+    } else if which.reading.is_some() {
+        return Err(refused(codes::ARGUMENT, vec!["request".to_owned()]));
     }
-    let mut arguments = vec![named];
-    arguments.extend(latest.map(str::to_owned));
-    Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
+    if let Some(node) = which.reading
+        && held
+            .asked
+            .as_ref()
+            .is_none_or(|ask| !ask.nodes.contains(&node))
+    {
+        return Err(refused(codes::ARGUMENT, vec!["reading".to_owned()]));
+    }
+    Ok(())
 }
 
 /// The rows of a page of `tool`: `limit` rows from the cursor, and the
@@ -820,6 +1016,105 @@ fn argument_value(value: &contract::ArgumentValue) -> String {
         contract::ArgumentValue::Text(text) => text.clone(),
         contract::ArgumentValue::Count(count) => count.to_string(),
     }
+}
+
+/// Holds each of `steps` to the two languages the case is written in (LG7),
+/// and names the language as the case holds it (`ja` for `ja-JP` in a case
+/// that holds `ja`). Each is judged on `case` as the steps before it leave
+/// it, as it is when the proposal is accepted
+/// (`af_session::Session::replayed_given`): what one tags or writes may give
+/// the case its second language (W92), and what one makes a later one finds
+/// there (#1772).
+///
+/// # Errors
+///
+/// [`af_review::COMMAND_REFUSED`] with the step's place, and AF-EDIT-127 with
+/// the language asked and the two, or AF-EDIT-129 for a tag that would give
+/// the case a third.
+fn in_the_two_languages(
+    case: &sacm::model::Document,
+    steps: &mut [af_session::Step],
+    writing: &str,
+) -> Result<(), Refusal> {
+    let mut session = af_session::Session::unbounded(case.clone(), 0);
+    let mut ids: HashMap<String, String> = HashMap::new();
+    let last = steps.len();
+    for (index, step) in steps.iter_mut().enumerate() {
+        let place = (index + 1).to_string();
+        let on = session.document();
+        let two = af_terms::text::EditLanguages::of(on, writing);
+        let mut command = step.command.with_ids(&ids);
+        // Another language after the second is a third, refused at its own
+        // step: a later step would be blamed for it otherwise (#1421).
+        if let af_session::Command::TagUntagged { language: tagged } = &command
+            && af_terms::text::is_well_formed_tag(tagged)
+            && two.is_third(on, tagged)
+        {
+            return Err(Refusal::new(
+                af_review::COMMAND_REFUSED,
+                vec![
+                    place,
+                    af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
+                ],
+            ));
+        }
+        // The name of a package it makes is in one of the two as well (#1772).
+        let makes = command.package_made(on).is_some();
+        let mut refused = None;
+        for command in [&mut command, &mut step.command] {
+            if let Some(asked) = command.package_language_mut().filter(|_| makes) {
+                match two.written_in(asked) {
+                    Some(written) => written.clone_into(asked),
+                    None => refused = Some(asked.clone()),
+                }
+            }
+        }
+        // A name may keep the language it has (LG6).
+        let written = refused.map_or_else(|| command.edit_language(on, &two), Err);
+        match written {
+            Ok(None) => {}
+            Ok(Some(written)) => {
+                for command in [&mut command, &mut step.command] {
+                    if let Some(asked) = command.written_language_mut() {
+                        asked.clone_from(&written);
+                    }
+                }
+            }
+            Err(asked) => {
+                let mut arguments = vec![
+                    place,
+                    af_terms::text::LANGUAGE_NOT_EDITED.to_owned(),
+                    // A tag, never text of the agent's (MF10).
+                    if af_terms::text::is_tag(&asked) {
+                        asked
+                    } else {
+                        String::new()
+                    },
+                    two.english,
+                ];
+                arguments.extend(two.second);
+                return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
+            }
+        }
+        if index + 1 == last {
+            break;
+        }
+        // A step the rules refuse: why is said where the steps are made, and
+        // no later step is blamed before it.
+        let Ok(record) = session.run(&command, writing) else {
+            break;
+        };
+        if let Some(record) = record
+            && let Some(made) = record.pairing(&step.created)
+        {
+            for (was, is) in step.created.iter().zip(made) {
+                if was != is {
+                    ids.insert(was.clone(), is.clone());
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 impl Core {
@@ -1053,12 +1348,14 @@ impl Core {
     /// `guidelines`, which is of the catalogue), an `AF-MCP-*` code of the
     /// request, or the core's own code.
     pub fn answer(&mut self, request: Request, context: Context<'_>) -> Result<Answer, Refusal> {
-        self.answer_gated(request, context, &mut || Ok(()))
+        self.answer_gated(request, context, &mut |_| Ok(()))
     }
 
     /// [`Core::answer`], with `gate` asked once a finding `file_finding`
-    /// files has passed every check of the core's, just before it is filed
-    /// (#1151): its refusal is the answer, and nothing is filed. The
+    /// files, or the findings of one node of `record_reviews`, whose number
+    /// it is given, have passed every check of the core's, just before they
+    /// are filed (#1151, #1924): its refusal is the answer, for that node
+    /// of several, and nothing of it is filed. The
     /// application's side counts an agent's findings there, so a finding
     /// refused anyway never asks the user for more.
     ///
@@ -1069,7 +1366,7 @@ impl Core {
         &mut self,
         request: Request,
         context: Context<'_>,
-        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+        gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         // Asked each second while af-mcp waits (AU7): answered from what
         // was told while nothing has moved, the case not put in view.
@@ -1163,6 +1460,7 @@ impl Core {
         let open = self.open.as_mut()?;
         let proposed = open.proposed.as_mut()?;
         std::mem::swap(&mut open.session, &mut proposed.case);
+        proposed.answering = true;
         open.kept = crate::Kept::default();
         let view = open.linked.view(open.session.document(), &open.reads);
         Some((
@@ -1183,6 +1481,7 @@ impl Core {
             return;
         };
         std::mem::swap(&mut open.session, &mut proposed.case);
+        proposed.answering = false;
         open.view = view;
         open.problems = problems;
         open.kept = crate::Kept::default();
@@ -1192,7 +1491,7 @@ impl Core {
         &mut self,
         request: Request,
         context: Context<'_>,
-        gate: &mut dyn FnMut() -> Result<(), Refusal>,
+        gate: &mut dyn FnMut(u32) -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
         match request {
             // The catalogue's, as its resources are: answered before a case
@@ -1210,6 +1509,12 @@ impl Core {
             Request::ArgumentTree(asked) => {
                 let of = self.of(&context)?;
                 self.agent_tree(of, asked).map(Answer::Tree)
+            }
+            Request::Find(asked) => {
+                let of = self.of(&context)?;
+                // Each proposal is found as `review` gives it.
+                self.settle(None, true);
+                self.agent_find(of, &asked).map(Answer::Find)
             }
             Request::Problems(asked) => {
                 let of = self.of(&context)?;
@@ -1236,12 +1541,24 @@ impl Core {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, std::slice::from_ref(&asked.node))?;
                 let current = self.filings(&context);
-                self.agent_packet(of, &asked, &current)
+                let answer = self.agent_packet(of, &asked, &current)?;
+                if let Answer::Packet(packet) = &answer {
+                    self.packet_sent(&asked.node, &packet.packet);
+                }
+                Ok(answer)
+            }
+            Request::ReviewPackets(asked) => {
+                let of = self.of(&context)?;
+                self.agent_packets(of, asked, &context)
+            }
+            Request::RecordReviews(asked) => {
+                let of = self.of(&context)?;
+                self.agent_record(of, asked, &context, gate)
             }
             Request::FileFinding(asked) => {
                 let of = self.of(&context)?;
                 self.not_stopped(&context, &packet_node(&asked.packet))?;
-                self.agent_file(of, asked, context, gate)
+                self.agent_file(of, asked, context, &mut || gate(1))
             }
             Request::MarkNothingFound(asked) => {
                 let of = self.of(&context)?;
@@ -1335,6 +1652,7 @@ impl Core {
             }
             Request::ReviewRequest(held, which) => {
                 let of = self.of(&context)?;
+                let all_nodes = which.all_nodes == Some(true);
                 the_active(&held, which)?;
                 // The request this session took: a later one stops it until
                 // it takes that (RP8). Taking one does not lift a cancel
@@ -1351,7 +1669,9 @@ impl Core {
                         }
                     }
                 }
-                Ok(Answer::ReviewRequested(self.agent_review_request(of, held)))
+                Ok(Answer::ReviewRequested(
+                    self.agent_review_request(of, held, all_nodes),
+                ))
             }
         }
     }
@@ -1361,7 +1681,12 @@ impl Core {
     /// since has no identifier, kind or profile. The view's nodes and ACPs'
     /// descriptions are found by id once, as a whole case's request names
     /// every one; a description is marked (AD2 of #847).
-    fn agent_review_request(&self, of: Of, held: InApplication) -> ReviewRequested {
+    fn agent_review_request(
+        &self,
+        of: Of,
+        held: InApplication,
+        all_nodes: bool,
+    ) -> ReviewRequested {
         let view = self.open.as_ref().map(|open| &open.view);
         let by_id: std::collections::HashMap<&str, (&af_gsn::view::Node, bool)> = view
             .map(|view| {
@@ -1393,13 +1718,23 @@ impl Core {
                 defeated: node.is_some_and(|node| node.defeated),
             }
         };
-        let request = held.asked.map(|asked| Requested {
-            nodes: asked.nodes.iter().map(|id| requested(id)).collect(),
-            // The page tells the request; its kind is the review's (CR3).
-            kind: self.request_kind(&asked.id).to_owned(),
-            id: asked.id,
-            scope: asked.scope,
-            at: asked.at,
+        let request = held.asked.map(|asked| {
+            let nodes: Vec<RequestedNode> = asked.nodes.iter().map(|id| requested(id)).collect();
+            let mut profiles: BTreeMap<String, u32> = BTreeMap::new();
+            for profile in nodes.iter().filter_map(|node| node.profile.clone()) {
+                *profiles.entry(profile).or_default() += 1;
+            }
+            let listed = all_nodes || nodes.len() <= af_agent::REQUEST_NODES_LISTED;
+            Requested {
+                count: u32::try_from(nodes.len()).unwrap_or(u32::MAX),
+                profiles,
+                nodes: if listed { nodes } else { Vec::new() },
+                // The page tells the request; its kind is the review's (CR3).
+                kind: self.request_kind(&asked.id).to_owned(),
+                id: asked.id,
+                scope: asked.scope,
+                at: asked.at,
+            }
         });
         ReviewRequested {
             of,
@@ -1417,47 +1752,6 @@ impl Core {
             })
         });
         if challenge { "challenge" } else { "review" }
-    }
-
-    /// Whether an agent's finding with a kind of doubt is taken on `node`
-    /// under the user's setting (CR11): with `whenAsked`, only on a node of
-    /// the active challenge request; with `never`, not at all.
-    /// Saying of a challenge that it still holds, or no longer does, checks
-    /// a challenge request's node as filing one does (CR6, #832): taken on
-    /// `node` as the setting says (CR11), as a challenge filed there is.
-    fn said_of_a_challenge(&self, finding: &str, node: &str) -> Result<(), Refusal> {
-        let a_challenge = self.open.as_ref().is_some_and(|open| {
-            open.review
-                .finding(finding)
-                .is_some_and(|finding| finding.doubt.is_some())
-        });
-        if a_challenge {
-            self.challenge_taken(node)
-        } else {
-            Ok(())
-        }
-    }
-
-    fn challenge_taken(&self, node: &str) -> Result<(), Refusal> {
-        let setting = self.challenges;
-        let taken = match setting {
-            af_agent::ChallengeSetting::WhileBuilding => true,
-            af_agent::ChallengeSetting::Never => false,
-            af_agent::ChallengeSetting::WhenAsked => self.open.as_ref().is_some_and(|open| {
-                open.review.active_request().is_some_and(|request| {
-                    request.kind == af_review::RequestKind::Challenge
-                        && request.nodes.iter().any(|each| each == node)
-                })
-            }),
-        };
-        if taken {
-            Ok(())
-        } else {
-            Err(refused(
-                codes::CHALLENGE_NOT_ASKED,
-                vec![setting.word().to_owned(), node.to_owned()],
-            ))
-        }
     }
 
     /// A group of the editor's commands, previewed or filed as a proposal
@@ -1501,18 +1795,6 @@ impl Core {
             })?;
             steps.push(step);
         }
-        // CR11: an agent challenges what it builds only when the user lets
-        // it, preview too, so it learns before it files.
-        if self.challenges != af_agent::ChallengeSetting::WhileBuilding
-            && let Some(place) = steps
-                .iter()
-                .position(|step| matches!(step.command, af_session::Command::Challenge { .. }))
-        {
-            return Err(refused(
-                codes::COUNTER_NOT_ASKED,
-                vec![self.challenges.word().to_owned(), (place + 1).to_string()],
-            ));
-        }
         let language = self.language.clone();
         // What its texts are written in, and so what it is made with: the
         // interface language, or the second language the person chose for
@@ -1526,7 +1808,7 @@ impl Core {
             // What a preview says is what filing would do: the finding it
             // answers is checked first.
             open.review
-                .answerable(asked.answers.as_deref())
+                .answerable(&asked.answers)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
             let case = open.session.document();
             // Local names (#999): each `$name` given the id its element has
@@ -1561,55 +1843,7 @@ impl Core {
                 None => None,
             };
             let written_on = left.as_ref().unwrap_or(case);
-            let mut two = af_terms::text::EditLanguages::of(written_on, &writing);
-            let mut tagged_second = false;
-            for (index, step) in steps.iter_mut().enumerate() {
-                // The language a case that holds none but English has its
-                // texts tagged with is its second from there on (W92). Another
-                // after it is a third, refused here at its own step: a later
-                // step would be blamed for it otherwise (#1421).
-                if let af_session::Command::TagUntagged { language: tagged } = &step.command
-                    && af_terms::text::is_well_formed_tag(tagged)
-                    && two.written_in(tagged).is_none()
-                {
-                    if tagged_second || two.is_third(written_on, tagged) {
-                        return Err(Refusal::new(
-                            af_review::COMMAND_REFUSED,
-                            vec![
-                                (index + 1).to_string(),
-                                af_gsn::commands::Refusal::LanguageThird.code().to_owned(),
-                            ],
-                        ));
-                    }
-                    two.second = Some(tagged.clone());
-                    // A tag that finds nothing to tag gives the case no language.
-                    tagged_second = af_gsn::commands::untagged(written_on, Some(tagged)).tagged > 0;
-                }
-                // A name may keep the language it has (LG6).
-                match step.command.edit_language(written_on, &two) {
-                    Ok(None) => {}
-                    Ok(Some(written)) => {
-                        if let Some(asked) = step.command.written_language_mut() {
-                            *asked = written;
-                        }
-                    }
-                    Err(asked) => {
-                        let mut arguments = vec![
-                            (index + 1).to_string(),
-                            af_terms::text::LANGUAGE_NOT_EDITED.to_owned(),
-                            // A tag, never text of the agent's (MF10).
-                            if af_terms::text::is_tag(&asked) {
-                                asked
-                            } else {
-                                String::new()
-                            },
-                            two.english.clone(),
-                        ];
-                        arguments.extend(two.second.iter().cloned());
-                        return Err(Refusal::new(af_review::COMMAND_REFUSED, arguments));
-                    }
-                }
-            }
+            in_the_two_languages(written_on, &mut steps, &writing)?;
             // Built on another (AU4): on the case as that one leaves it. On
             // the one the user has open too, as it is now: an edit of it
             // after this holds this stale until made again (AF-REVIEW-034,
@@ -1738,8 +1972,8 @@ impl Core {
             reached.extend(
                 asked
                     .answers
-                    .as_deref()
-                    .and_then(|id| open.review.finding(id))
+                    .iter()
+                    .filter_map(|id| open.review.finding(id))
                     .map(|finding| finding.node.clone()),
             );
             // #936: what the status line says of a removal in the
@@ -1795,7 +2029,7 @@ impl Core {
                 .propose(
                     case.document,
                     &made,
-                    answers.as_deref(),
+                    &answers,
                     reviewer.as_deref(),
                     context.client,
                     after.as_deref(),
@@ -1941,7 +2175,7 @@ impl Core {
     }
 
     /// What the session asking filed in the review it is doing (MF17).
-    fn filings(&self, context: &Context<'_>) -> Current {
+    pub(crate) fn filings(&self, context: &Context<'_>) -> Current {
         self.open
             .as_ref()
             .and_then(|open| open.sessions.filed.get(context.session))
@@ -2113,12 +2347,16 @@ impl Core {
         // changes nothing the case's edits since could touch.
         self.state_then(&asked.state, &of.state, context.answerer)?;
         let text = asked.new_pattern.unwrap_or_default();
-        let pattern = read_pattern_file(&text)
-            .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+        let pattern =
+            read_pattern_file(&text).map_err(|refusal| refused(refusal.code(), Vec::new()))?;
         let summary = pattern_summary(&pattern, &self.language);
+        if summary.is_none() && af_gsn::lines::too_many(&pattern) {
+            let code = af_gsn::commands::Refusal::PatternLines.code();
+            return Err(refused(code, Vec::new()));
+        }
         if let Some(open) = self.open.as_ref() {
             open.review
-                .answerable(asked.answers.as_deref())
+                .answerable(&asked.answers)
                 .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
         }
         let proposed = |proposal| Proposed {
@@ -2143,7 +2381,7 @@ impl Core {
             review
                 .propose_pattern(
                     &text,
-                    answers.as_deref(),
+                    &answers,
                     reviewer.as_deref(),
                     context.client,
                     why.as_deref(),
@@ -2324,6 +2562,7 @@ impl Core {
                 pass: mark.pass.clone(),
                 state: state(open.review.mark_state(case, mark)).to_owned(),
                 client: mark.client.clone(),
+                packet: mark.packet,
                 challenge: false,
             })
             .chain(
@@ -2337,6 +2576,7 @@ impl Core {
                         pass: None,
                         state: state(open.review.challenge_mark_state(case, mark)).to_owned(),
                         client: mark.client.clone(),
+                        packet: None,
                         challenge: true,
                     }),
             )
@@ -2384,6 +2624,7 @@ impl Core {
                 }
                 .to_owned(),
                 client: each.client.clone(),
+                packet: each.packet,
             })
             .collect()
     }
@@ -3033,10 +3274,12 @@ impl Core {
                     .steps
                     .iter()
                     .flat_map(|step| step.created.iter().cloned())
+                    .filter(|id| !af_review::proposal::stands_in(id))
                     .collect(),
                 renamed: proposal
                     .renamed
                     .iter()
+                    .filter(|pair| !af_review::proposal::stands_in(&pair.is))
                     .map(|pair| af_agent::Renamed {
                         was: pair.was.clone(),
                         is: pair.is.clone(),
@@ -3066,7 +3309,7 @@ impl Core {
                 new_pattern: proposal
                     .pattern
                     .as_deref()
-                    .and_then(read_pattern_file)
+                    .and_then(|text| read_pattern_file(text).ok())
                     .and_then(|pattern| pattern_summary(&pattern, &self.language)),
             })
             .collect()
@@ -3093,6 +3336,7 @@ impl Core {
             Mark(Mark),
             Assessment(Box<Assessment>),
             Proposal(Box<Proposal>),
+            Snapshot(Value),
         }
         let items: Vec<Item> = findings
             .into_iter()
@@ -3108,6 +3352,12 @@ impl Core {
                     .into_iter()
                     .map(|proposal| Item::Proposal(Box::new(proposal))),
             )
+            .chain(
+                open.review
+                    .snapshots()
+                    .iter()
+                    .map(|s| Item::Snapshot(serde_json::json!(s))),
+            )
             .collect();
         // The review moves as findings are filed: its cursor is of the
         // review's revision too, so a page after a filing is read again.
@@ -3119,6 +3369,21 @@ impl Core {
             asked.cursor.as_deref(),
             &review_state,
         )?;
+        let different_data = af_sccg::built_in().map_or_else(
+            |_| Vec::new(),
+            |catalogue| {
+                let case = af_review::Case {
+                    document: open.session.document(),
+                    view: &open.view,
+                    catalogue,
+                };
+                let data = open.review.packet_data();
+                (open.review.coverages(case, &[]).iter())
+                    .filter(|(_, _, passes)| data.differ(passes))
+                    .map(|(node, _, _)| self.node_ref(node))
+                    .collect()
+            },
+        );
         let mut answer = Review {
             of,
             sccg_version: af_sccg::built_in()
@@ -3127,6 +3392,8 @@ impl Core {
             findings: Vec::new(),
             marks: Vec::new(),
             assessments: Vec::new(),
+            snapshots: Vec::new(),
+            different_data,
             proposals: Vec::new(),
             next,
             since,
@@ -3136,6 +3403,7 @@ impl Core {
                 Item::Finding(finding) => answer.findings.push(*finding),
                 Item::Mark(mark) => answer.marks.push(mark),
                 Item::Assessment(each) => answer.assessments.push(*each),
+                Item::Snapshot(s) => answer.snapshots.push(s),
                 Item::Proposal(proposal) => answer.proposals.push(*proposal),
             }
         }
@@ -3151,47 +3419,105 @@ impl Core {
         current: &Current,
     ) -> Result<Answer, Refusal> {
         let node = asked.node.as_str();
-        let intent = asked.intent.as_deref();
+        let (mut whole, reference) = self.packet_read(
+            &of,
+            node,
+            asked.intent.as_deref(),
+            asked.pass.as_deref(),
+            current,
+        )?;
+        if asked.passes_only == Some(true)
+            && let Value::Object(fields) = &mut whole
+        {
+            fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
+            // The scheduler reads pass names alone. Each actual
+            // reviewer receives the rationales with the packages.
+            if let Some(Value::Object(profile)) = fields.get_mut("profile") {
+                profile.remove("data_rationale");
+            }
+        }
+        let whole_asked = asked.pass.is_none() && asked.passes_only != Some(true);
+        let passes = pass_ids(&whole);
+        // The passes alone hold no data to review on: nothing is
+        // filed from them, so no reference is given.
+        let packet_ref = if asked.passes_only == Some(true) {
+            String::new()
+        } else {
+            reference
+        };
+        let answer = Answer::Packet(Packet {
+            packet_ref,
+            packet: whole,
+            guideline_fields: packet_guideline_fields(),
+            of,
+        });
+        // One pass is never refused: it has no smaller part to ask for.
+        if whole_asked && passes.len() > 1 {
+            let size = answer.to_value().to_string().len();
+            if size > af_agent::PACKET_BYTES_MAX {
+                return Err(too_large(size, passes));
+            }
+        }
+        Ok(answer)
+    }
+
+    /// The packet of `node` for an agent, each guideline abridged (MF14),
+    /// and the reference what is filed from it gives back (MF7).
+    pub(crate) fn packet_read(
+        &self,
+        of: &Of,
+        node: &str,
+        intent: Option<&str>,
+        pass: Option<&str>,
+        current: &Current,
+    ) -> Result<(Value, String), Refusal> {
         // SF6: an element of a linked file is not reviewed in this case.
         if let Some(open) = self.open.as_ref()
             && linked_element(open.case().document(), node)
         {
             return Err(refused(codes::LINKED_ELEMENT, vec![node.to_owned()]));
         }
-        match self.packet_for(node, intent, asked.pass.as_deref(), &current.findings) {
+        match self.packet_for(node, intent, pass, &current.findings) {
             contract::PacketResult::Packet { packet, .. } => {
+                let mut whole = packet_read(&packet.json)?;
                 let reference = PacketRef {
+                    digest: af_review::availability::packet_digest(
+                        &whole["data_packages"],
+                        &whole["element"],
+                    ),
                     node: node.to_owned(),
                     sccg_version: packet.sccg_version.clone(),
                     state: of.state.clone(),
+                    history: history_sent(&whole),
                 };
-                let mut whole: Value = serde_json::from_str(&packet.json).unwrap_or(Value::Null);
                 abridge_guidelines(&mut whole);
-                if asked.passes_only == Some(true)
-                    && let Value::Object(fields) = &mut whole
-                {
-                    fields.retain(|name, _| PASSES_ONLY.contains(&name.as_str()));
-                }
-                Ok(Answer::Packet(Packet {
-                    packet_ref: serde_json::to_string(&reference).unwrap_or_default(),
-                    packet: whole,
-                    guideline_fields: packet_guideline_fields(),
-                    of,
-                }))
+                Ok((whole, serde_json::to_string(&reference).unwrap_or_default()))
             }
             contract::PacketResult::Refused { code, arguments } => Err(Refusal { code, arguments }),
         }
     }
 
+    /// Records that `packet` of `node` was sent: what is filed from it
+    /// carries the state of its history (#1788).
+    pub(crate) fn packet_sent(&mut self, node: &str, packet: &Value) {
+        if let (Some(open), Some(sent)) = (self.open.as_mut(), history_sent(packet)) {
+            let of_node = open.sessions.histories.entry(node.to_owned()).or_default();
+            if !of_node.contains(&sent) {
+                of_node.push(sent);
+            }
+        }
+    }
+
     /// The packet a reference names, built again for the case as it is, and
     /// checked to be of this case and this catalogue (MF7, MF13).
-    fn packet_again(
+    pub(crate) fn packet_again(
         &self,
         of: &Of,
         reference: &str,
+        session: &str,
     ) -> Result<(String, af_review::Packet), Refusal> {
         let reference: PacketRef = serde_json::from_str(reference)
-            .map_err(|_| refused(codes::ARGUMENT, vec!["packet".to_owned()]))?;
+            .map_err(|_| refused(codes::ARGUMENT, vec![packet_argument(reference)]))?;
         if reference.state != of.state {
             return Err(refused(
                 codes::STATE_CHANGED,
@@ -3208,19 +3534,45 @@ impl Core {
             view: &open.view,
             catalogue,
         };
-        // Checked by its node, pass and guidelines: its history is not read.
-        let none = BTreeSet::new();
+        let current = open
+            .sessions
+            .filed
+            .get(session)
+            .map(Filings::current)
+            .unwrap_or_default();
         let sources = af_review::Sources {
             glossary: &glossary,
             review: &open.review,
-            current: &none,
+            current: &current.findings,
         };
-        let packet = af_review::packet(case, sources, &reference.node, None)
+        let mut packet = af_review::packet(case, sources, &reference.node, None)
             .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        // A packet with a history was sent with its state.
+        let has_history = packet.data_packages.iter().any(|p| p.id == HISTORY);
+        match reference.history {
+            Some(sent)
+                if (open.sessions.histories.get(&reference.node))
+                    .is_some_and(|each| each.contains(&sent)) =>
+            {
+                packet.history_as_sent(sent);
+            }
+            None if !has_history => {}
+            None => {
+                return Err(refused(codes::ARGUMENT, vec!["packet.history".to_owned()]));
+            }
+            _ => return Err(refused(codes::ARGUMENT, vec!["packet".to_owned()])),
+        }
         if reference.sccg_version != packet.sccg_version {
             return Err(refused(
                 af_review::ANOTHER_VERSION,
                 vec![reference.sccg_version, packet.sccg_version.clone()],
+            ));
+        }
+        let snapshot = packet.snapshot();
+        if snapshot.digest != reference.digest || snapshot.not_performed.is_some() {
+            return Err(refused(
+                codes::STATE_CHANGED,
+                vec![reference.digest, snapshot.digest],
             ));
         }
         Ok((reference.node, packet))
@@ -3233,59 +3585,77 @@ impl Core {
         context: Context<'_>,
         gate: &mut dyn FnMut() -> Result<(), Refusal>,
     ) -> Result<Answer, Refusal> {
-        let (node, packet) = self.packet_again(&of, &asked.packet)?;
-        {
-            let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
-                return Err(refused(codes::NO_CASE, Vec::new()));
-            };
-            let case = af_review::Case {
-                document: open.session.document(),
-                view: &open.view,
-                catalogue,
-            };
-            af_review::check_from_packet(
-                case,
-                &packet,
-                &node,
-                asked.pass.as_deref(),
-                &cited(&asked.guideline),
-            )
-            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        }
-        if asked.doubt.is_some() {
-            self.challenge_taken(&node)?;
-        }
-        let content = af_review::Content {
-            guidelines: cited(&asked.guideline),
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
+        let found = af_agent::FoundProblem {
+            pass: asked.pass,
+            guideline: asked.guideline,
             problem: asked.problem,
             repair: asked.repair,
-            doubt: asked.doubt.map(review_doubt),
+            doubt: asked.doubt,
         };
+        let content = self.finding_checked(&node, &packet, found, &context)?;
         // Every check of the core's passed, the shell's own last word
         // before it is filed (#1151).
-        if let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) {
-            let case = af_review::Case {
-                document: open.session.document(),
-                view: &open.view,
-                catalogue,
-            };
-            open.review
-                .may_file_by(case, &node, &content, context.client)
-                .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
-        }
         gate()?;
-        let reviewer = asked.reviewer;
+        self.finding_filed(
+            of,
+            &node,
+            &packet,
+            content,
+            asked.reviewer.as_deref(),
+            &context,
+        )
+    }
+
+    /// What `found` files on `node`, once it passed every check of the
+    /// core's against `packet` and the review: nothing is filed yet.
+    pub(crate) fn finding_checked(
+        &self,
+        node: &str,
+        packet: &af_review::Packet,
+        found: af_agent::FoundProblem,
+        context: &Context<'_>,
+    ) -> Result<af_review::Content, Refusal> {
+        let (Some(open), Ok(catalogue)) = (self.open.as_ref(), af_sccg::built_in()) else {
+            return Err(refused(codes::NO_CASE, Vec::new()));
+        };
+        let case = af_review::Case {
+            document: open.session.document(),
+            view: &open.view,
+            catalogue,
+        };
+        let guidelines = cited(&found.guideline);
+        af_review::check_from_packet(case, packet, node, found.pass.as_deref(), &guidelines)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        let content = af_review::Content {
+            guidelines,
+            problem: found.problem,
+            repair: found.repair,
+            doubt: found.doubt.map(review_doubt),
+        };
+        open.review
+            .may_file_by(case, node, &content, context.client)
+            .map_err(|refusal| Refusal::new(refusal.code, refusal.arguments))?;
+        Ok(content)
+    }
+
+    /// Files `content`, checked ([`Self::finding_checked`]), on `node`.
+    pub(crate) fn finding_filed(
+        &mut self,
+        of: Of,
+        node: &str,
+        packet: &af_review::Packet,
+        content: af_review::Content,
+        reviewer: Option<&str>,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
         let result = self.reviewed(|review, case| {
             review
-                .file_by(
-                    case,
-                    &node,
-                    content,
-                    reviewer.as_deref(),
-                    context.client,
-                    context.at,
-                )
+                .file_by(case, node, content, reviewer, context.client, context.at)
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
         let warnings = match &result {
             contract::ReviewResult::Done {
@@ -3297,7 +3667,7 @@ impl Core {
                     .and_then(|open| open.review.finding(id))
                     .cloned();
                 let warnings = self.identifier_warnings(id);
-                self.filed_by(&context, |filings| {
+                self.filed_by(context, |filings| {
                     filings.findings.extend(finding.map(|f| (f.id.clone(), f)));
                 });
                 warnings
@@ -3389,7 +3759,7 @@ impl Core {
     ) -> Result<Answer, Refusal> {
         // The packet is of this case (MF13); the pass is checked by the
         // core against the node's profile, as a person's mark is (PK7).
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         let reviewer = asked.reviewer;
         let pass = asked.pass;
         if asked.challenge == Some(true) {
@@ -3397,8 +3767,6 @@ impl Core {
             if pass.is_some() {
                 return Err(refused(codes::ARGUMENT, vec!["pass".to_owned()]));
             }
-            // Challenging, with nothing found, is challenging (CR11).
-            self.challenge_taken(&node)?;
             let result = self.reviewed(|review, case| {
                 review
                     .mark_challenged_by(
@@ -3435,6 +3803,7 @@ impl Core {
                     context.at,
                 )
                 .map(|_| None)
+                .inspect(|_| review.record_packet_of_mark(packet.snapshot(), pass.as_deref()))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let mark = self.open.as_ref().and_then(|open| {
@@ -3462,31 +3831,34 @@ impl Core {
         asked: af_agent::AssessRequest,
         context: Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
-        let reviewer = asked.reviewer;
-        let items: Vec<af_review::Assess> = asked
-            .assessments
-            .into_iter()
-            .map(|each| af_review::Assess {
-                guideline: each.guideline,
-                code: each.code,
-                package: each.package,
-                state: each.state,
-                reason: each.reason,
-            })
-            .collect();
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
+        let items = asked_to_assess(asked.assessments);
+        self.assessed(
+            of,
+            &node,
+            &packet,
+            &items,
+            asked.reviewer.as_deref(),
+            &context,
+        )
+    }
+
+    /// Records `items` on `node`, all or none.
+    pub(crate) fn assessed(
+        &mut self,
+        of: Of,
+        node: &str,
+        packet: &af_review::Packet,
+        items: &[af_review::Assess],
+        reviewer: Option<&str>,
+        context: &Context<'_>,
+    ) -> Result<Answer, Refusal> {
         let guidelines: Vec<String> = items.iter().map(|each| each.guideline.clone()).collect();
         let result = self.reviewed(|review, case| {
             review
-                .assess_by(
-                    case,
-                    &node,
-                    &items,
-                    reviewer.as_deref(),
-                    context.client,
-                    context.at,
-                )
+                .assess_by(case, node, items, reviewer, context.client, context.at)
                 .map(|()| None)
+                .inspect(|_| review.record_packet_of_assessments(packet.snapshot(), &guidelines))
         });
         if matches!(result, contract::ReviewResult::Done { .. }) {
             let made: Vec<(String, String, u64)> = self
@@ -3501,7 +3873,7 @@ impl Core {
                         .collect()
                 })
                 .unwrap_or_default();
-            self.filed_by(&context, |filings| {
+            self.filed_by(context, |filings| {
                 filings.assessments.extend(made);
             });
         }
@@ -3519,16 +3891,16 @@ impl Core {
         asked: af_agent::CiteRequest,
         context: &Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
-        self.said_of_a_challenge(&asked.finding, &node)?;
         let pass = asked.pass;
         let reviewer = asked.reviewer;
         // A challenge recorded whose counter goal is gone is open again,
         // and cited as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
                 .still_applies_in(
                     case.view,
@@ -3540,7 +3912,15 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }
@@ -3551,29 +3931,27 @@ impl Core {
     /// of `cite_finding`, refused as it is for a finding this session filed
     /// in the review it is doing (MF17), which it withdraws instead. The
     /// finding stays open for the person to resolve. Said of a challenge, it
-    /// checks a challenge request's node as a citation does, so it is taken
-    /// only as the user's setting for when an agent may challenge says
-    /// (CR11). Not counted among what the session filed: the finding is an
-    /// earlier review's.
+    /// checks a challenge request's node as a citation does. Not counted
+    /// among what the session filed: the finding is an earlier review's.
     fn agent_no_longer(
         &mut self,
         of: Of,
         asked: af_agent::NoLongerAppliesRequest,
         context: &Context<'_>,
     ) -> Result<Answer, Refusal> {
-        let (node, _) = self.packet_again(&of, &asked.packet)?;
+        let (node, packet) = self.packet_again(&of, &asked.packet, context.session)?;
         if self.filings(context).findings.contains(&asked.finding) {
             return Err(refused(codes::NOT_PRIOR, vec![asked.finding]));
         }
-        self.said_of_a_challenge(&asked.finding, &node)?;
         let pass = asked.pass;
         let reviewer = asked.reviewer;
         // A challenge recorded whose counter goal is gone is open again,
         // and said no longer to hold as one (CR7).
         let result = self.reviewed(|review, case| {
+            let pass = review.pass_as_filed(case, &asked.finding, pass.as_deref())?;
             review
-                .no_longer_applies_in(
-                    case.view,
+                .no_longer_applies_by(
+                    case,
                     &asked.finding,
                     &node,
                     pass.as_deref(),
@@ -3583,7 +3961,15 @@ impl Core {
                     context.at,
                 )
                 .map(|finding| Some(finding.id.clone()))
+                .inspect(|_| {
+                    review.record_packet(packet.snapshot());
+                })
         });
+        if matches!(result, contract::ReviewResult::Done { .. }) {
+            self.filed_by(context, |filings| {
+                (filings.said).insert((asked.finding, context.at.to_bits()));
+            });
+        }
         filed(of, result)
     }
 }
@@ -3666,6 +4052,8 @@ fn published_catalogue() -> Result<Value, Refusal> {
 /// one reviewer per pass and to merge what they found, and what each
 /// returns (`review_result`, G5 of the SCCG 0.12 plan).
 const PASSES_ONLY: &[&str] = &[
+    "status",
+    "reason",
     "sccg_version",
     "schema_version",
     "element",
@@ -3681,6 +4069,37 @@ fn abridge_guidelines(packet: &mut Value) {
     if let Some(guidelines) = packet.get_mut("guidelines").and_then(Value::as_array_mut) {
         guidelines.iter_mut().for_each(abridge);
     }
+}
+
+/// The ids of the passes `packet` names.
+pub(crate) fn pass_ids(packet: &Value) -> Vec<String> {
+    packet["passes"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|pass| pass["id"].as_str().map(str::to_owned))
+        .collect()
+}
+
+/// A packet of `size` bytes that is not sent whole: its passes are what to
+/// ask for (#1788).
+pub(crate) fn too_large(size: usize, passes: Vec<String>) -> Refusal {
+    let mut arguments = vec![size.to_string()];
+    arguments.extend(passes);
+    refused(codes::PACKET_TOO_LARGE, arguments)
+}
+
+/// The guidelines an agent assessed, as the review takes them.
+fn asked_to_assess(assessments: Vec<af_agent::AssessGuideline>) -> Vec<af_review::Assess> {
+    assessments
+        .into_iter()
+        .map(|each| af_review::Assess {
+            guideline: each.guideline,
+            code: each.code,
+            package: each.package,
+            reason: each.reason,
+        })
+        .collect()
 }
 
 /// The one guideline an agent's finding cites (D1 of the SCCG 0.12 plan),
@@ -3763,7 +4182,7 @@ fn agent_guidelines(asked: &af_agent::GuidelinesRequest) -> Result<Guidelines, R
     })
 }
 
-fn packet_guideline_fields() -> Vec<String> {
+pub(crate) fn packet_guideline_fields() -> Vec<String> {
     af_agent::PACKET_GUIDELINE_FIELDS
         .iter()
         .map(|field| (*field).to_owned())
@@ -3808,11 +4227,15 @@ fn summary_of(
     })
 }
 
-/// [`summary_of`] a pattern read, with its own view.
+/// [`summary_of`] a pattern read, with its own view; none for one of more
+/// lines than a file is opened with, whose view is not made.
 fn pattern_summary(
     pattern: &sacm::model::Document,
     language: &str,
 ) -> Option<af_agent::PatternSummary> {
+    if af_gsn::lines::too_many(pattern) {
+        return None;
+    }
     let view = af_gsn::view::view(pattern, language);
     summary_of(pattern, &view, language)
 }
@@ -3893,7 +4316,7 @@ pub(crate) fn keyed(
             kept.push(before.swap_remove(at));
             continue;
         }
-        let Some(read) = read_pattern_file(&pattern.text) else {
+        let Ok(read) = read_pattern_file(&pattern.text) else {
             continue;
         };
         kept.push(Kept {
@@ -3933,23 +4356,31 @@ fn listed(
 }
 
 /// The text `text` read strictly as a file is opened, if it is a pattern
-/// file (TP2).
-fn read_pattern_file(text: &str) -> Option<sacm::model::Document> {
+/// file (TP2); else why not: over a limit, or no pattern.
+fn read_pattern_file(text: &str) -> Result<sacm::model::Document, af_gsn::commands::Refusal> {
+    use af_gsn::commands::Refusal::{NotAPattern, PatternLines};
     use sacm::xmi::{self, Mode, ReadOptions};
+    if af_gsn::lines::ids(text.as_bytes()) > af_gsn::lines::IDS_MAX {
+        return Err(PatternLines);
+    }
     let read = xmi::read(
         text.as_bytes(),
         &ReadOptions::default().with_mode(Mode::Strict),
     )
-    .ok()?
+    .map_err(|_| NotAPattern)?
     .into_document();
-    af_gsn::pattern::is_pattern(&read).then_some(read)
+    if af_gsn::pattern::is_pattern(&read) {
+        Ok(read)
+    } else {
+        Err(NotAPattern)
+    }
 }
 
 /// The pattern file whose text is `text` as `patterns` lists it, at `path`;
 /// `None` for a text that is no pattern file (TP15; T8). af-mcp lists the
 /// files of its folders so.
 pub fn pattern_listed(text: &str, path: &str, language: &str) -> Option<af_agent::PatternListed> {
-    let pattern = read_pattern_file(text)?;
+    let pattern = read_pattern_file(text).ok()?;
     Some(listed(
         None,
         Some(path.to_owned()),
@@ -3963,15 +4394,15 @@ pub fn pattern_listed(text: &str, path: &str, language: &str) -> Option<af_agent
 ///
 /// # Errors
 ///
-/// AF-EDIT-094 for a text that is no pattern file; what Use pattern…
-/// refuses of the pattern (AF-EDIT-095 to 100).
+/// AF-EDIT-094 for a text that is no pattern file, and AF-EDIT-146 for one
+/// over a limit; what Use pattern… refuses of the pattern (AF-EDIT-095 to
+/// 100).
 pub fn pattern_file_read(
     text: &str,
     path: &str,
     language: &str,
 ) -> Result<af_agent::PatternRead, Refusal> {
-    let pattern = read_pattern_file(text)
-        .ok_or_else(|| refused(af_gsn::commands::Refusal::NotAPattern.code(), Vec::new()))?;
+    let pattern = read_pattern_file(text).map_err(|refusal| refused(refusal.code(), Vec::new()))?;
     let mut read = pattern_read(&pattern, language)?;
     read.path = Some(path.to_owned());
     read.text = Some(text.to_owned());
@@ -4092,7 +4523,8 @@ fn doubt_word(doubt: af_review::Doubt) -> &'static str {
 }
 
 /// How a challenge ended, as an agent reads it (CR7): `fixed`, `refuted` or
-/// `recorded`, and for one recorded, or refuted and recorded in the case
+/// `recorded`; `no_longer_applies` for a finding a person confirmed so
+/// (#1929); and for one recorded, or refuted and recorded in the case
 /// (CR8), its counter goal's SACM id.
 /// How a challenge ended, and the counter goal it names in `view`
 /// ([`af_review::Finding::counter_goal_in`]).
@@ -4104,17 +4536,10 @@ fn outcome_words(
         af_review::Status::Resolved {
             outcome: Some(outcome),
             ..
-        } => {
-            let how = match outcome {
-                af_review::Outcome::Fixed => "fixed",
-                af_review::Outcome::Refuted { .. } => "refuted",
-                af_review::Outcome::Recorded { .. } => "recorded",
-            };
-            (
-                Some(how.to_owned()),
-                finding.counter_goal_in(view).map(str::to_owned),
-            )
-        }
+        } => (
+            Some(outcome.word().to_owned()),
+            finding.counter_goal_in(view).map(str::to_owned),
+        ),
         _ => (None, None),
     }
 }

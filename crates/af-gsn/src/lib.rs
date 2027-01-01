@@ -16,11 +16,14 @@
 //! the well-formedness checks, [`wellformed::check`].
 //! Rule ids in comments (R1, E5a, T3 and so on) are that section's.
 
+mod across;
 pub mod architecture;
+pub mod challenges;
 pub mod commands;
 pub mod contract_table;
 pub mod evidence;
 pub mod interfaces;
+pub mod lines;
 pub mod metamodel;
 pub mod parameters;
 pub mod pattern;

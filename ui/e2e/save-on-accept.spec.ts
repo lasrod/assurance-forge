@@ -31,8 +31,8 @@ test('the browser offers no Save when I accept a proposal in the Agents dialog',
   await page.getByRole('menuitem', { name: 'Review', exact: true }).click();
   await page.getByRole('menu', { name: 'Review' }).getByRole('menuitem', { name: 'Agents…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Agents (MCP)' });
-  // The challenge setting is there; the save setting beside it is not.
-  await expect(dialog.getByTestId('agents-challenges')).toBeVisible();
+  // The cap on findings is there; the save setting beside it is not.
+  await expect(dialog.getByTestId('agents-findings-cap')).toBeVisible();
   await expect(dialog.getByTestId('agents-save-on-accept')).toHaveCount(0);
   await expect(dialog.getByRole('checkbox', { name: /Save when I accept a proposal/ })).toHaveCount(0);
 });
@@ -51,7 +51,6 @@ test('a setting kept as on saves nothing on accept in the browser', async ({ pag
   await page.locator('.af-canvas-host').focus();
   await reviewTab(page);
   await page.getByTestId('review-proposal-accept').click();
-  await page.getByTestId('proposal-accept-confirm').click();
   await expect(page.getByTestId('status')).toHaveText('Proposal P1 accepted.');
   await expect(page.getByTestId('modified')).toHaveText('Case not saved');
   await expect(page.getByTestId('review-modified')).toBeVisible();

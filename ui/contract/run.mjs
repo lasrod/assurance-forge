@@ -43,7 +43,7 @@ async function buildPage() {
     mode: 'contract',
     publicDir: false,
     worker: { format: 'es' },
-    build: { outDir: pages, emptyOutDir: true, target: 'es2022', rollupOptions: { input: join(ui, `contract/${runtime}.ts`), output: { entryFileNames: 'page.js' } } },
+    build: { outDir: pages, emptyOutDir: true, target: 'es2022', rolldownOptions: { input: join(ui, `contract/${runtime}.ts`), output: { entryFileNames: 'page.js' } } },
   });
   writeFileSync(join(pages, 'index.html'), '<!doctype html><meta charset="utf-8"><title>Contract</title><script type="module" src="/page.js"></script>');
 }

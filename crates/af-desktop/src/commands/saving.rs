@@ -2,10 +2,9 @@
 //! itself says.
 
 use crate::commands::{header, raw};
-use crate::saving::{NOT_WRITABLE, SHELL_FAILED, SavedThenReview, with_review};
+use crate::saving::{SHELL_FAILED, SavedThenReview, with_review};
 use crate::{CASE_EXTENSIONS, Shared, face_index, file_name, lock, recent};
 use af_api::contract::{ReviewOpened, SaveResult, SvgExport};
-use af_files::write_whole;
 use af_layout::FaceName;
 use std::path::{Path, PathBuf};
 use tauri::ipc::Request;
@@ -20,9 +19,9 @@ pub(crate) fn save_refused(code: &str) -> SaveResult {
 
 /// The save dialog, for a file of the kind `filter` names, starting at
 /// `start` or with the name `name`.
-fn choose_path(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+fn choose_path<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     start: Option<PathBuf>,
     name: &str,
     filter: (&str, &[&str]),
@@ -48,9 +47,9 @@ fn choose_path(
 /// `name` when there is none; `None` when it is cancelled. The window is its
 /// parent, so nothing else can be done in the window while it is open. It
 /// blocks: not on the main thread.
-pub(crate) fn choose_save_path(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+pub(crate) fn choose_save_path<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     start: Option<PathBuf>,
     name: &str,
 ) -> Option<PathBuf> {
@@ -87,11 +86,12 @@ pub fn claims_evidence_name(case: &str) -> String {
 /// or last saved to; Save As… when there is none (S6). `name` is the file
 /// name the page shows, which the save dialog then starts with. Then the
 /// review at `review_revision`, the one on screen, when it has something
-/// to save (SG5 of the agent save plan); `None` saves the case alone.
+/// to save (SG5 of the agent save plan); `None` saves the case alone. Of any
+/// runtime, as [`save_as`] is, for the tests to call it as the page does.
 #[tauri::command]
-pub(crate) async fn save(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+pub(crate) async fn save<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
     name: String,
     revision: u32,
     review_revision: Option<u32>,
@@ -119,9 +119,9 @@ pub(crate) async fn save(
 /// plan): where the review goes asked, when [`Desktop::save_with_review`](crate::Desktop::save_with_review)
 /// left it to ask, as Save Review asks (RR7). Cancelled, the case stays
 /// saved and the review not.
-fn review_then(
-    app: &tauri::AppHandle,
-    window: &tauri::WebviewWindow,
+fn review_then<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    window: &tauri::WebviewWindow<R>,
     state: &Shared<'_>,
     then: SavedThenReview,
 ) -> Result<SaveResult, String> {
@@ -133,13 +133,8 @@ fn review_then(
             revision,
             review_revision,
         } => {
-            let review = match choose_path(
-                app,
-                window,
-                Some(start),
-                "review.json",
-                ("Review", &["json"]),
-            ) {
+            let review = match choose_path(app, window, start, "review.json", ("Review", &["json"]))
+            {
                 // The case is on disk now: a lock that cannot be taken
                 // refuses the review alone, not the save.
                 Some(path) => match lock(state) {
@@ -148,6 +143,7 @@ fn review_then(
                         revision,
                         review_revision,
                         recent::now() as f64,
+                        true,
                     ),
                     Err(_) => save_refused(SHELL_FAILED),
                 },
@@ -171,17 +167,17 @@ pub(crate) async fn save_review(
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let known = lock(&state)?.review_path().map(Path::to_owned);
-    let path = match known {
-        Some(path) => path,
+    let (path, chosen) = match known {
+        Some(path) => (path, false),
         None => {
-            let beside = lock(&state)?.beside("json");
-            match choose_path(&app, &window, beside, "review.json", ("Review", &["json"])) {
-                Some(path) => path,
+            let start = lock(&state)?.report_start();
+            match choose_path(&app, &window, start, "review.json", ("Review", &["json"])) {
+                Some(path) => (path, true),
                 None => return Ok(SaveResult::Cancelled),
             }
         }
     };
-    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at, chosen))
 }
 
 /// File ▸ Save Review As…: to a report the user names, beside the case by
@@ -195,17 +191,11 @@ pub(crate) async fn save_review_as(
     at: f64,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let start = {
-        let desktop = lock(&state)?;
-        desktop
-            .review_path()
-            .map(Path::to_owned)
-            .or_else(|| desktop.beside("json"))
-    };
+    let start = lock(&state)?.report_start();
     let Some(path) = choose_path(&app, &window, start, "review.json", ("Review", &["json"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at))
+    Ok(lock(&state)?.save_review_to(&path, revision, review_revision, at, true))
 }
 
 /// File ▸ Open Review…: a report the user chooses, in place of the review
@@ -259,9 +249,7 @@ pub(crate) fn open_review_bytes(
 /// (RR9).
 #[tauri::command]
 pub(crate) fn review_beside(state: Shared<'_>) -> Result<bool, String> {
-    Ok(lock(&state)?
-        .beside("json")
-        .is_some_and(|path| path.is_file()))
+    Ok(lock(&state)?.has_report_beside())
 }
 
 /// Opens the report beside the open case, in place of the review (RR9).
@@ -270,11 +258,7 @@ pub(crate) fn open_review_beside(
     at: f64,
     state: Shared<'_>,
 ) -> Result<Option<ReviewOpened>, String> {
-    let mut desktop = lock(&state)?;
-    let Some(path) = desktop.beside("json") else {
-        return Ok(None);
-    };
-    desktop.open_review_from(&path, at).map(Some)
+    lock(&state)?.open_report_beside(at)
 }
 
 /// Export Findings… (CR9 of the challenge round): `text`, which the page
@@ -286,6 +270,7 @@ pub(crate) async fn save_findings(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     format: String,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
@@ -299,15 +284,7 @@ pub(crate) async fn save_findings(
     let Some(path) = choose_path(&app, &window, start, &name, (kind, &[extension])) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// Export as CSV… of the Claims and evidence tab (CA-5 of
@@ -319,6 +296,7 @@ pub(crate) async fn save_claims_evidence(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
     let start = lock(&state)?.claims_evidence_beside();
@@ -331,15 +309,7 @@ pub(crate) async fn save_claims_evidence(
     ) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// File ▸ Export Review as Markdown…: `text`, which the page made, to a
@@ -350,21 +320,14 @@ pub(crate) async fn save_review_markdown(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     text: String,
+    revision: u32,
     state: Shared<'_>,
 ) -> Result<SaveResult, String> {
-    let start = lock(&state)?.beside("md");
+    let start = lock(&state)?.review_markdown_start();
     let Some(path) = choose_path(&app, &window, start, "review.md", ("Markdown", &["md"])) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, text.as_bytes()).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(&state)?.export_to(&path, revision, text.as_bytes()))
 }
 
 /// What the export dialog offers to split the diagram shown at (X2).
@@ -410,7 +373,7 @@ fn export_with(
 ) -> Result<SaveResult, String> {
     // Drawn while the core is held; its faces embedded after, so the page's
     // calls and the agent's are not kept waiting while they are compressed.
-    let (drawn, fonts, beside) = {
+    let (drawn, revision, fonts) = {
         let mut desktop = lock(state)?;
         let drawn = draw(&mut desktop.core);
         let fonts = FaceName::ALL.map(|face| {
@@ -420,11 +383,7 @@ fn export_with(
                 .map(<[u8]>::to_vec)
                 .unwrap_or_default()
         });
-        let folder = desktop
-            .file
-            .as_ref()
-            .and_then(|file| file.path.parent().map(Path::to_owned));
-        (drawn, fonts, folder)
+        (drawn, desktop.core.revision(), fonts)
     };
     let export = match drawn {
         Ok(export) => export,
@@ -442,19 +401,11 @@ fn export_with(
     } else {
         ("SVG", &["svg"])
     };
-    let start = beside.map(|folder| folder.join(name));
+    let start = lock(state)?.export_start(name);
     let Some(path) = choose_path(app, window, start, name, filter) else {
         return Ok(SaveResult::Cancelled);
     };
-    if write_whole(&path, &bytes).is_err() {
-        return Ok(save_refused(NOT_WRITABLE));
-    }
-    Ok(SaveResult::Saved {
-        revision: 0,
-        name: file_name(&path),
-        relinked: None,
-        review: None,
-    })
+    Ok(lock(state)?.export_to(&path, revision, &bytes))
 }
 
 /// File ▸ Save As… of the document at `revision`: to a file the user names
@@ -462,9 +413,9 @@ fn export_with(
 /// when it holds something (SG5 of the agent save plan), at
 /// `review_revision`; `None` saves the case alone.
 #[tauri::command]
-pub(crate) async fn save_as(
-    app: tauri::AppHandle,
-    window: tauri::WebviewWindow,
+pub(crate) async fn save_as<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
     name: String,
     revision: u32,
     review_revision: Option<u32>,
@@ -483,4 +434,12 @@ pub(crate) async fn save_as(
     };
     let then = lock(&state)?.save_with_review(&path, revision, true, review_revision);
     review_then(&app, &window, &state, then)
+}
+
+/// File ▸ Save and Save As… as the window's page calls them, for the test that
+/// they write nothing after a fault (`tests/save_after_fault.rs`): the
+/// application has them among all its commands.
+#[doc(hidden)]
+pub fn save_commands<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> bool {
+    tauri::generate_handler![save, save_as]
 }

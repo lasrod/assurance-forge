@@ -4,6 +4,8 @@
 // The draft is what the field shows. `base` is the element's text the draft
 // started from; `pending` is a text sent to the core and not yet answered.
 
+import type { NodeKind } from '../core/Core';
+
 /** What the core made of a text sent to it. */
 export type TextOutcome = 'applied' | 'unchanged' | 'refused';
 
@@ -21,6 +23,38 @@ export interface TextRefusal {
    */
   said?: boolean;
 }
+
+/** Told what became of an edit beside its outcome: not answered, or refused with this code, of an element of this kind. */
+interface Hearing {
+  unanswered: () => void;
+  refused?: (code: string, about: NodeKind | null) => void;
+}
+
+let hearing: Hearing | null = null;
+
+/**
+ * Sends a text with `send`, and calls `unanswered` when the core does not
+ * answer the edit it asks for, before that edit's outcome is given: the
+ * outcome is a refusal's then, as every other caller reads it, and a field
+ * is not to take it for one (#1784). The edit is the one `send` asks for
+ * before it first waits. `refused` is told why the core refused it, for the
+ * field to show also where its answer does not say (S11).
+ */
+export function sendHearing<T>(send: () => T, unanswered: () => void, refused?: Hearing['refused']): T {
+  const before = hearing;
+  hearing = { unanswered, refused };
+  try {
+    return send();
+  } finally {
+    hearing = before;
+  }
+}
+
+/** What to call if the core does not answer the edit asked for now: asked before anything is waited for. */
+export const heardBy = (): (() => void) | null => hearing?.unanswered ?? null;
+
+/** What to tell why the core refused the edit asked for now: asked before anything is waited for. */
+export const refusalHeardBy = (): Hearing['refused'] | null => hearing?.refused ?? null;
 
 /** What a field hears of a text sent: its outcome, or a refusal it says. */
 export type TextAnswer = TextOutcome | TextRefusal;
@@ -68,17 +102,4 @@ export function followValue(draft: string, base: string, pending: string | null,
  */
 export function followAnswer(draft: string, base: string, pending: string | null, value: string, applied: string | null): string {
   return pending !== null ? draft : followValue(draft, base, null, value, applied);
-}
-
-/**
- * The draft once the core has answered for `sent`. Applied or unchanged, it
- * stays. Refused, a single line shows the element's text as it stands
- * (`current`, {@link standing}) again, if the user has not typed since;
- * prose (`keeps`), and a single line refused with a reason it says, keep
- * what was written, which would otherwise be lost, for the user to change or
- * cancel with Escape (#1300).
- */
-export function afterAnswer(draft: string, sent: string, outcome: TextOutcome, current: string, keeps: boolean): string {
-  if (outcome !== 'refused' || keeps) return draft;
-  return draft === sent ? current : draft;
 }

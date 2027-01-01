@@ -171,7 +171,7 @@ fn setting_g3(state: &str, answers: Option<&str>, preview: bool) -> Request {
     };
     Request::Propose(ProposeRequest {
         commands: vec![ProposedCommand(command)],
-        answers: answers.map(str::to_owned),
+        answers: answers.map(str::to_owned).into_iter().collect(),
         state: state.to_owned(),
         preview: Some(preview),
         reviewer: None,
@@ -188,7 +188,7 @@ fn connecting(state: &str, element: &str, to: &str) -> Request {
     };
     Request::Propose(ProposeRequest {
         commands: vec![ProposedCommand(command)],
-        answers: None,
+        answers: Vec::new(),
         state: state.to_owned(),
         preview: Some(true),
         reviewer: None,
@@ -403,6 +403,8 @@ fn rp8_a_replaced_requests_session_is_refused_until_it_takes_the_new_one() {
             held,
             WhichRequest {
                 request: Some(r1.clone()),
+                reading: None,
+                all_nodes: None,
             },
         ),
     );

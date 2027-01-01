@@ -58,6 +58,8 @@ fn away(cites: &str, module: &str, module_name: &str) -> Option<Away> {
         package: format!("{STEERING}#pkg_steering"),
         file: Some(STEERING.to_owned()),
         differs: Vec::new(),
+        // Its interface publishes SG2 alone (AF-GSN-016).
+        unpublished: (cites != "SG2").then(|| "Steering".to_owned()),
     })
 }
 
@@ -267,6 +269,102 @@ fn sf3_an_away_elements_own_text_is_checked_against_the_linked_file() {
 }
 
 #[test]
+fn af_gsn_016_what_a_linked_files_interface_does_not_publish_is_said() {
+    // MX6 (c) holds for a linked file's modules as for this file's (SF4):
+    // Steering has an interface, which publishes SG2 alone. SA1 is cited in
+    // a second file, whose module is Suspension.
+    const SUSPENSION: &str = "linked-suspension.sacm.xmi";
+    let changed = |name: &str, from: &str, to: &str| {
+        let path = format!("{}/../../testdata/sacm/{name}", env!("CARGO_MANIFEST_DIR"));
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        assert!(text.contains(from), "setup: {name}");
+        match xmi::read(
+            text.replace(from, to).as_bytes(),
+            &ReadOptions::default().with_mode(Mode::Strict),
+        ) {
+            Ok(output) => output.into_document(),
+            Err(error) => panic!("setup: {name}: {error:?}"),
+        }
+    };
+    let case = changed(
+        "linked-case.sacm.xmi",
+        "linked-steering.sacm.xmi#SA1",
+        "linked-suspension.sacm.xmi#SA1",
+    );
+    let steering = sample(STEERING);
+    let steering_view = view(&steering, "en");
+    let suspension = changed(
+        STEERING,
+        r#"<name content="Steering" />"#,
+        r#"<name content="Suspension" />"#,
+    );
+    let suspension_view = view(&suspension, "en");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    linked.read(SUSPENSION, &suspension, &suspension_view);
+    linked.failed(ABSENT);
+    let drawn = view_linked(&case, "en", &linked);
+    let found: Vec<_> = wellformed::check(&case, &drawn)
+        .into_iter()
+        .filter(|finding| finding.rule == wellformed::Rule::AwayNotPublished)
+        .collect();
+    // One for each away element, with the module that file names (MX5).
+    let named: Vec<(&[String], Option<String>)> = found
+        .iter()
+        .map(|finding| {
+            (
+                finding.nodes.as_slice(),
+                wellformed::unpublished_module(&case, &drawn, finding),
+            )
+        })
+        .collect();
+    let each = |id: &str, module: &str| (vec![id.to_owned()], Some(module.to_owned()));
+    let expected = [
+        each("away_SG1", "Steering"),
+        each("away_SA1", "Suspension"),
+        each("away_SSn1", "Steering"),
+        each("away_SC1", "Steering"),
+    ];
+    assert_eq!(
+        named,
+        expected
+            .iter()
+            .map(|(nodes, module)| (nodes.as_slice(), module.clone()))
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        wellformed::unpublished(&case, &drawn),
+        ["away_SG1", "away_SA1", "away_SSn1", "away_SC1"]
+    );
+
+    // With no interface, anything of it may be cited (§2:9.2.2).
+    let text = std::fs::read_to_string(format!(
+        "{}/../../testdata/sacm/{STEERING}",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap_or_default();
+    let from = text
+        .find("    <argumentElement xmi:type=\"sacm:ArgumentPackageInterface\"")
+        .expect("setup: the interface");
+    let to = text.find("  </argumentPackage>").expect("setup: the end");
+    let open = format!("{}{}", &text[..from], &text[to..]);
+    let steering = match xmi::read(
+        open.as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    ) {
+        Ok(output) => output.into_document(),
+        Err(error) => panic!("setup: {error:?}"),
+    };
+    let steering_view = view(&steering, "en");
+    let case = sample("linked-case.sacm.xmi");
+    let mut linked = Linked::default();
+    linked.read(STEERING, &steering, &steering_view);
+    let drawn = view_linked(&case, "en", &linked);
+    assert!(node(&drawn, "away_SG1").3.is_some(), "setup: read through");
+    assert!(wellformed::unpublished(&case, &drawn).is_empty());
+}
+
+#[test]
 fn sf3_a_contract_modules_away_element_of_a_linked_file_is_not_said_outside_the_contract() {
     // Whether a module of a linked file takes part in a contract is not
     // decided: an away element of a contract module read through to one
@@ -333,7 +431,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
         .expect("the linked file's module is offered");
     assert_eq!(module.package, format!("{STEERING}#pkg_steering"));
     assert_eq!(module.identifier, "Steering");
-    assert!(module.interface && !module.referable);
+    assert!(module.interface && !module.reference.refusal.is_none());
     // SG1, SA1, SSn1 and SC1 are not published by its interface.
     assert_eq!(module.elements, [format!("{STEERING}#SG2")]);
     // Not offered without the file read, nor of this file's own modules.
@@ -347,7 +445,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
     // MX6 c: an element its interface does not publish is refused.
     let refused = |cites: &str, kind: ElementKind| {
         let mut copy = case.clone();
-        match add_away_linked(&mut copy, &shown, &linked, "G1", kind, cites, false) {
+        match add_away_linked(&mut copy, &shown, &linked, "G1", kind, cites, false, None) {
             Err(AddError::Refused(refusal)) => {
                 assert_eq!(copy, case, "nothing changed for {cites}");
                 refusal
@@ -376,6 +474,7 @@ fn sf4_an_element_of_a_linked_file_is_cited_by_href() {
         ElementKind::Goal,
         &format!("{STEERING}#SG2"),
         false,
+        None,
     )
     .expect("added");
     let away = case.get(added.element.as_str()).expect("the away element");

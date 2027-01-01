@@ -139,6 +139,7 @@ fn an_edit_inside_the_copy_is_refused_and_taken_back() {
         Command::AddTerm {
             package: Some(glossary),
             new_package_name: "Glossary".to_owned(),
+            new_package_language: None,
             name: "Shell".to_owned(),
             text: "shell".to_owned(),
             definition: String::new(),
@@ -222,6 +223,7 @@ fn a_term_of_the_case_goes_into_the_cases_glossary_written_as_a_parameter_is() {
             &Command::AddTerm {
                 package: None,
                 new_package_name: "Glossary".to_owned(),
+                new_package_language: None,
                 name: "Command".to_owned(),
                 text: "{command}".to_owned(),
                 definition: String::new(),
@@ -871,4 +873,33 @@ fn a_use_with_a_ball_before_a_choice_is_one_undo_step_and_is_made_again() {
     let read: Vec<Step> = serde_json::from_str(&json).expect("read");
     let again = Session::replayed(before, 1, &read, "en").expect("made again");
     assert_eq!(view(again.document(), "en"), view(&after, "en"));
+}
+
+/// The copy a use took from the case is the case's, not the session's to
+/// make again: its id stays one that may be reserved (#1782). What the use
+/// made is the session's, while undo or redo holds it.
+#[test]
+fn the_cases_own_copy_is_no_id_the_session_makes_again() {
+    let made = new_case("Shell case", "Main argument").expect("made");
+    let mut first = Session::new(made.document, 1);
+    first
+        .run(&use_on(None, &[]), "en")
+        .expect("used")
+        .expect("a change");
+    let copy = first.records()[0].given.last().expect("the copy").clone();
+    let mut again = Session::new(first.document().clone(), 2);
+    let record = again
+        .run(&use_on(Some(&made.goal), &["open_case"]), "en")
+        .expect("used")
+        .expect("a change");
+    assert_eq!(record.given.last(), Some(&copy), "setup: the case's own");
+    let made = record.created[0].clone();
+    for undone in [false, true] {
+        if undone {
+            assert!(again.undo().is_some());
+        }
+        let ids: Vec<&String> = again.replayable_ids().collect();
+        assert!(!ids.contains(&&copy), "{undone}");
+        assert!(ids.contains(&&made), "{undone}");
+    }
 }

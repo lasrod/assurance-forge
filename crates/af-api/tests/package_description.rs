@@ -175,7 +175,7 @@ fn propose_all(
                 af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
             })
             .collect(),
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,

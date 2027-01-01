@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   editShortcut,
+  findShortcutOf,
+  isApplyShortcut,
+  languageShortcutOf,
   isNewCaseShortcut,
   isOpenShortcut,
   newCaseKeyShortcuts,
@@ -67,6 +70,24 @@ describe('the new case shortcut', () => {
   });
 });
 
+describe('the Find shortcuts', () => {
+  it('are Ctrl+F, F3 and Shift+F3, and on macOS ⌘F, ⌘G and ⇧⌘G', () => {
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF' }), false)).toBe('find');
+    expect(findShortcutOf(key({ key: 'F3', code: 'F3' }), false)).toBe('next');
+    expect(findShortcutOf(key({ shiftKey: true, key: 'F3', code: 'F3' }), false)).toBe('previous');
+    expect(findShortcutOf(key({ metaKey: true, key: 'f', code: 'KeyF' }), true)).toBe('find');
+    expect(findShortcutOf(key({ metaKey: true, key: 'g', code: 'KeyG' }), true)).toBe('next');
+    expect(findShortcutOf(key({ metaKey: true, shiftKey: true, key: 'G', code: 'KeyG' }), true)).toBe('previous');
+  });
+
+  it('are no other key, nor one an input method is composing with', () => {
+    expect(findShortcutOf(key({ ctrlKey: true, shiftKey: true, key: 'F', code: 'KeyF' }), false)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF' }), true)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'g', code: 'KeyG' }), false)).toBeNull();
+    expect(findShortcutOf(key({ ctrlKey: true, key: 'f', code: 'KeyF', isComposing: true }), false)).toBeNull();
+  });
+});
+
 describe('the undo and redo shortcuts', () => {
   it('are Ctrl+Z and Ctrl+Y on Windows and Linux, and Ctrl+Shift+Z redoes too', () => {
     expect([undoShortcut(false), redoShortcut(false)]).toEqual(['Ctrl+Z', 'Ctrl+Y']);
@@ -115,4 +136,20 @@ describe('the save shortcuts', () => {
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', repeat: true }), false)).toBe('save');
     expect(saveShortcutOf(key({ ctrlKey: true, key: 's', code: 'KeyS', isComposing: true }), false)).toBeNull();
   });
+});
+
+describe('keys owned by the input method', () => {
+  for (const mac of [false, true]) {
+    it(`ignores the last conversion key even after composition ends on ${mac ? 'Mac' : 'Windows or Linux'}`, () => {
+      const converting = (letter: string) => key({
+        key: 'Process', code: 'Key' + letter, keyCode: 229, ctrlKey: !mac, metaKey: mac,
+      });
+      expect(isOpenShortcut(converting('O'), mac)).toBe(false);
+      expect(isNewCaseShortcut(converting('N'), mac)).toBe(false);
+      expect(editShortcut(converting('Z'), mac)).toBeNull();
+      expect(saveShortcutOf(converting('S'), mac)).toBeNull();
+      expect(isApplyShortcut(key({ key: 'Enter', keyCode: 229, ctrlKey: !mac, metaKey: mac }), mac)).toBe(false);
+      expect(languageShortcutOf(key({ key: 'F8', keyCode: 229 }))).toBeNull();
+    });
+  }
 });

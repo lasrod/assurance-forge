@@ -3,10 +3,9 @@
 // always allowed to file, kept per user as the layout is, and which agent
 // the status bar names.
 
-import type { AgentChallenges, Agents } from '../core/Core';
+import type { Agents } from '../core/Core';
 
 const AGENTS_KEY = 'assurance-forge.agents.v1';
-const CHALLENGES_KEY = 'assurance-forge.agent-challenges.v1';
 const SAVE_ON_ACCEPT_KEY = 'assurance-forge.save-on-accept.v1';
 const FINDINGS_CAP_KEY = 'assurance-forge.agent-findings-cap.v1';
 
@@ -17,6 +16,11 @@ export interface AgentsSetting {
 }
 
 const OFF: AgentsSetting = { on: false, always: [] };
+
+/** How many sessions of one client wait on the question shown, the first: each has its own (#1735). */
+export function sessionsAsking(asks: Agents['asks']): number {
+  return asks.filter((ask) => ask.client === asks[0]!.client && ask.need === asks[0]!.need).length;
+}
 
 /** The setting kept; off, with nobody always allowed, when none is or it cannot be read. */
 export function loadAgents(): AgentsSetting {
@@ -49,29 +53,6 @@ export function agentsKeptChanged(event: StorageEvent): boolean {
   return event.key === null || event.key === AGENTS_KEY;
 }
 
-const CHALLENGES: readonly AgentChallenges[] = ['whenAsked', 'whileBuilding', 'never'];
-
-/**
- * When an agent may challenge (CR11 of the challenge round), kept per user
- * as the setting is; When I ask when none is kept or it cannot be read.
- */
-export function loadAgentChallenges(): AgentChallenges {
-  try {
-    const stored = localStorage.getItem(CHALLENGES_KEY);
-    return CHALLENGES.find((setting) => setting === stored) ?? 'whenAsked';
-  } catch {
-    return 'whenAsked';
-  }
-}
-
-export function saveAgentChallenges(setting: AgentChallenges): void {
-  try {
-    localStorage.setItem(CHALLENGES_KEY, setting);
-  } catch {
-    // Not kept: the setting holds for this session only.
-  }
-}
-
 /** The fewest and most findings the cap can be (#1151), as the core keeps it. */
 export const FINDINGS_CAP_MIN = 1;
 export const FINDINGS_CAP_MAX = 500;
@@ -80,8 +61,8 @@ export const FINDINGS_CAP = 50;
 
 /**
  * How many findings an agent files on the case before the user is
- * asked whether it may file more (ASVS V2.4.1, #1151), kept per user as the
- * challenge setting is; 50 when none is kept, it cannot be read, or it is
+ * asked whether it may file more (ASVS V2.4.1, #1151), kept per user;
+ * 50 when none is kept, it cannot be read, or it is
  * not a whole number within the bounds.
  */
 export function loadFindingsCap(): number {
@@ -102,8 +83,8 @@ export function saveFindingsCap(cap: number): void {
 }
 
 /**
- * Save when I accept a proposal (SG9 of the agent save plan): kept per user
- * as the challenge setting is, never in a file; off until the user turns it
+ * Save when I accept a proposal (SG9 of the agent save plan): kept per user,
+ * never in a file; off until the user turns it
  * on, and when what is kept cannot be read.
  */
 export function loadSaveOnAccept(): boolean {

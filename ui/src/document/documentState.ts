@@ -1,7 +1,7 @@
 // What the page says of the document and of what was last done to it, and the
 // types its commands and the features share.
 import type { CoversSaid } from '../properties/Covers';
-import type { ArtifactField, BallGone, ChangeVerdict, SaveResult, Declaration, HeldLine, Core, DiagramAt, NodeKind, OpenPhase, OpenResult, MoveTargets, ConnectTarget, MultiplicityKind, RemovalCiter, TextField, PatternTopic, Relinked } from '../core/Core';
+import type { ArtifactField, BallGone, ChangeVerdict, SaveResult, Declaration, HeldLine, Core, DiagramAt, NodeKind, OpenPhase, OpenResult, MoveTargets, ConnectTarget, MultiplicityKind, RemovalCiter, TextField, PatternTopic, Relinked, Unmarked } from '../core/Core';
 import { StartError } from '../core/start';
 import type { StartCause } from '../core/startCause';
 import type { HeldChange } from '../diagram/addMenu';
@@ -25,6 +25,8 @@ export interface ProposalAccepted {
   kind: 'proposalAccepted';
   ids: readonly string[];
   modules?: ModuleSharing[];
+  /** An element could not be read, so `modules` may leave some out (#1799). */
+  sharingUnread?: boolean;
   saved?: SaveResult;
   made?: number;
 }
@@ -33,6 +35,8 @@ export interface ProposalAccepted {
 export interface ProposalRejected {
   kind: 'proposalRejected';
   ids: readonly string[];
+  /** Those built on the first that were to be rejected with it and were not, with why (#1799). */
+  refused?: readonly { id: string; code: string }[];
 }
 
 /** Proposals open again (#1655). */
@@ -47,19 +51,22 @@ export type ProposalDecided = ProposalAccepted | ProposalRejected;
 /**
  * `made`: the revision of the edit whose Undo the status line offers;
  * `edit`: that edit's own message, when this one is an agent's news said
- * beside it (#1075).
+ * beside it (#1075); `marksTaken`: the marks of passes the edit took away, a
+ * challenge open again with its counter goal gone (PK7, #1854).
  */
-export type DocumentState = Said & { made?: number; edit?: Said & { made?: number } };
+export type DocumentState = Said & { made?: number; marksTaken?: readonly Unmarked[]; edit?: Said & { made?: number; marksTaken?: readonly Unmarked[] } };
 
 /**
  * A module whose sharing a public mark changed (MX16): narrowed, it shares
- * only its public elements, and `cited` names the away elements that are
- * reported for it; or it shares all its elements again.
+ * only its public elements, `cited` names the away elements that are
+ * reported for it, and `references` the module references that stand for
+ * other goals (V16); or it shares all its elements again.
  */
 export interface ModuleSharing {
   module: string;
   narrowed: boolean;
   cited?: string;
+  references?: string;
 }
 
 /**
@@ -71,6 +78,8 @@ export interface Promotion {
   modules: string[];
   context: string[];
   sharing: ModuleSharing[];
+  /** The away elements that cite what is not public since, named. */
+  unpublished?: string;
 }
 
 export type Said =
@@ -81,6 +90,7 @@ export type Said =
   | { kind: 'empty' }
   /** The recent files cleared from the welcome page: said, as the list going is not (#1065). */
   | { kind: 'recentCleared' }
+  | { kind: 'recentClearFailed' }
   | { kind: 'unreadable' }
   /** The example's file could not be fetched. */
   | { kind: 'exampleMissing' }
@@ -104,15 +114,16 @@ export type Said =
   | { kind: 'challenged'; added: NodeKind; identifier: string }
   /** An assurance claim point added: its identifier. */
   | { kind: 'acpAdded'; identifier: string }
-  /** An assurance claim point removed: its label, and whether its confidence argument went too. */
-  | { kind: 'acpRemoved'; label: string; withArgument: boolean }
+  /** An assurance claim point removed: its label, whether its confidence argument went too, and the module references that stand for the goal it kept (V16, #1827). */
+  | { kind: 'acpRemoved'; label: string; withArgument: boolean; references?: RemovalCiter[] }
   /**
    * A line removed: the identifiers of its ends, the labels of the ACPs
-   * that went with it, and the ball on it, which went too (W37, W55).
+   * that went with it, the ball on it, which went too (W37, W55), and the
+   * module references that stand for a goal its ACP kept (V16, #1827).
    */
-  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null }
-  /** A goal that exists named as an assurance claim point: the ACP's label. */
-  | { kind: 'acpLinked'; label: string }
+  | { kind: 'lineRemoved'; from: string; to: string; acps: string[]; ball: BallGone | null; references?: RemovalCiter[] }
+  /** A goal that exists named as an assurance claim point: the ACP's label, and the module references that stand for it since (W36, #1827). */
+  | { kind: 'acpLinked'; label: string; references?: RemovalCiter[] }
   | { kind: 'textChanged'; field: TextField }
   /**
    * A statement's text said to be in another language, or removed (#1307):
@@ -132,9 +143,10 @@ export type Said =
   /**
    * A node removed, with `more` elements under it, the labels of the ACPs
    * that went with it, and the modules whose interface went too, which share
-   * all their elements again (MX16).
+   * all their elements again (MX16), and the module references that stand for
+   * a goal its ACP kept (V16, #1827).
    */
-  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[] }
+  | { kind: 'removed'; removed: NodeKind; identifier: string; more: number; acps: string[]; publications: string[]; sharedAgain: string[]; described: string[]; references?: RemovalCiter[] }
   /** A node moved; to the top level (`to` null), the ball on its line went with the line (W21, W55). */
   | { kind: 'moved'; moved: NodeKind; identifier: string; to: string | null; ball: BallGone | null; described: string[] }
   /** A node moved into another module (W105, #1359), with `more` nodes under it only through it: the module's identifier. */
@@ -155,10 +167,11 @@ export type Said =
   /**
    * A node's public mark set or cleared (W67): with `module`, the module that
    * now shares only its public elements, or everything again (MX16); with
-   * `cited`, the away elements that first mark reports, named. With
+   * `cited`, the away elements that first mark reports, and `references`,
+   * the module references it gives other goals (V16), named. With
    * `promotion`, where its module is held in others (W107), in which.
    */
-  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; promotion?: Promotion }
+  | { kind: 'publicSet'; isPublic: boolean; identifier: string; module?: string; cited?: string; references?: string; promotion?: Promotion }
   /**
    * A Goal's to-be-supported-by-contract mark set or cleared (W70, MX18):
    * its identifier, and whether it was undeveloped, which the mark replaced.
@@ -280,7 +293,7 @@ export type Said =
   | { kind: 'changesOpened'; name: string; again: number; unknown: { reports: number; others: number } }
   | { kind: 'changesRefused'; code: string; arguments: string[] }
   | { kind: 'changesClosed' }
-  | { kind: 'restored' }
+  | { kind: 'restored'; unread?: string[] }
   | { kind: 'findingsRestored' }
   /** A proposal started, closed, accepted or rejected (milestone 4, step 2); `decided`, what was accepted or rejected just before the one shown was opened (RT9), or opened again with it (#1655). */
   | { kind: 'proposalShown'; id: string; decided?: ProposalDecided | ProposalReopened }
@@ -298,6 +311,7 @@ export type Said =
   | { kind: 'changeDecided'; name: string | null; verdict: ChangeVerdict | null }
   | { kind: 'suggestionDismissed'; name: string | null }
   | { kind: 'markTaken'; node: string; pass: string }
+  | { kind: 'challengeMarkTaken'; node: string }
   /** A linked file read, or not, by the user's choice (SF2 of docs/roadmap/modular-files.md). */
   | { kind: 'linkedRead'; document: string }
   | { kind: 'linkedNotRead'; document: string; code: string; cause: string | null }
@@ -324,15 +338,32 @@ export type Said =
   | { kind: 'addressFailed'; address: string; code: string }
   /** The review request's words copied for the user's agent, or not (R9 of the UI text plan). */
   | { kind: 'requestCopied'; copied: boolean }
+  /** Go back found no field of a text not applied (S11). */
+  | { kind: 'unappliedGone' }
+  /** Go back did not find it, though the case has the text, or does not say (S11). */
+  | { kind: 'unappliedNotShown' }
   /** Agents (MCP) turned on from the review request (R10). */
   | { kind: 'agentsTurnedOn' }
-  | { kind: 'agentChallengesNotSet' }
   /** The cap on an agent's findings not taken by the shell's link (#1151). */
   | { kind: 'agentFindingsCapNotSet' }
+  /** Agents (MCP) kept or turned off, as the link did not take the user's limit on findings (#1922). */
+  | { kind: 'agentsKeptOff' }
   /** Always for this client withdrawn from a client in the Agents dialog, or not (#1280): by the name it is shown by. */
   | { kind: 'agentAlwaysStopped'; client: string; stopped: boolean }
   /** A stale finding said to still apply (RV5). */
   | { kind: 'findingConfirmed'; id: string }
+  /** A finding resolved; `left` when an agent's word that it no longer applies was confirmed: how many are left to confirm (#1929); `together`, how many were in that step, where more than it. */
+  | { kind: 'findingResolved'; id: string; left?: number; together?: number }
+  /** A decision on a finding taken back (#1929); `together`, how many confirmed with it were too. */
+  | { kind: 'findingTakenBack'; id: string; together?: number }
+  /** Undo of the decision on finding `id` refused, as it has changed since; null for a decision that was not made (#1929). */
+  | { kind: 'notTakenBack'; id: string | null }
+  /** Undo took back nothing: something was changed since it was pressed. */
+  | { kind: 'notUndone' }
+  /** The new pattern `id` is accepted, and was not opened. */
+  | { kind: 'patternNotOpened'; id: string }
+  /** The proposals `ids` not accepted, as the finding `changed` is not as it was read (#1929). */
+  | { kind: 'notAccepted'; ids: readonly string[]; changed: string }
   /** A finding removed in the Review tab: said, as focus goes on to another row (#1054). */
   | { kind: 'findingRemoved'; id: string }
   /** Why a proposal is proposed, saved (AU8): said, as the heading focus goes to says nothing new (#1054). */
@@ -341,13 +372,19 @@ export type Said =
   | { kind: 'reviewCancelled'; id: string; findings: number; challenge?: boolean }
   /** Asking, withdrawing or dismissing a review request refused (DL16): why, in words. */
   | { kind: 'reviewRequestRefused'; text: string }
-  | { kind: 'recoveryDiscarded' }
-  | { kind: 'reportDiscarded' }
+  /** What was answered of a copy or a review kept; `unread`, what could not be read as the file opened, said with it still. */
+  | { kind: 'recoveryDiscarded'; unread?: string[] }
+  | { kind: 'recoveryNotDiscarded'; unread?: string[] }
+  | { kind: 'unreadCopyKept'; unread?: string[] }
+  | { kind: 'reportDiscarded'; unread?: string[] }
+  | { kind: 'reportNotDiscarded' }
   /** Copies found that cannot be read (R7), each code in the order met: every one said (#1106). */
   | { kind: 'recoverySetAside'; codes: string[] }
   | { kind: 'recoveryNotKept'; code: string }
-  /** The desktop set aside an earlier session's copy beside the file before keeping this one (#1062, #1088). */
-  | { kind: 'recoveryEarlierSetAside' };
+  /** A copy no longer needed that could not be deleted (#1795): of the file `name`. */
+  | { kind: 'recoveryNotRemoved'; name: string }
+  /** This session's copy is kept with another's there: beside the file on the desktop, in the browser's storage (#1062, #1747, #1828). */
+  | { kind: 'recoveryEarlierSetAside'; inBrowser?: boolean };
 
 /**
  * What an accepted edit gave, for the view to follow before it is painted:

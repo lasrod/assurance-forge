@@ -20,6 +20,17 @@ pub enum Role {
 }
 
 impl Role {
+    /// Every role.
+    pub const ALL: [Self; 7] = [
+        Self::Claim,
+        Self::Strategy,
+        Self::Evidence,
+        Self::Context,
+        Self::Assumption,
+        Self::Justification,
+        Self::Challenge,
+    ];
+
     /// As the catalogue writes it (`element_role`).
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -42,7 +53,8 @@ impl Role {
 /// package drawn in this one, and an away element, have none here: an away
 /// element repeats one of another module, which is reviewed where it
 /// belongs, so it has no role, profile, packet or pre-check (modular plan
-/// MX20). A module or contract reference has none for the same reason: it
+/// MX20). A typed away Solution with an unavailable target is reviewed
+/// locally for its uses (SCCG 0.14.0). A module or contract reference has none for the same reason: it
 /// stands for the whole argument of a module reviewed where it is (M8).
 /// An ACP's description (R17), which the view holds apart from its nodes,
 /// is a justification: a confidence argument written as text (SCCG 0.12's
@@ -50,6 +62,9 @@ impl Role {
 pub fn role(view: &View, node: &Node) -> Option<Role> {
     if described(view, &node.id) {
         return Some(Role::Justification);
+    }
+    if unresolved_solution(view, node) {
+        return Some(Role::Evidence);
     }
     role_by(node, |id| {
         view.edges
@@ -71,7 +86,12 @@ pub fn roles(view: &View) -> HashMap<&str, Role> {
     view.nodes
         .iter()
         .filter_map(|node| {
-            role_by(node, |id| challenging.contains(id)).map(|role| (node.id.as_str(), role))
+            let role = if unresolved_solution(view, node) {
+                Some(Role::Evidence)
+            } else {
+                role_by(node, |id| challenging.contains(id))
+            };
+            role.map(|role| (node.id.as_str(), role))
         })
         .chain(
             view.descriptions
@@ -85,6 +105,17 @@ pub fn roles(view: &View) -> HashMap<&str, Role> {
 /// the ACP, not a node.
 pub fn described(view: &View, id: &str) -> bool {
     view.descriptions.iter().any(|node| node.id == id)
+}
+
+// A typed away solution can still have local uses when its original
+// is unavailable. Never guess the type of a neutral citation.
+fn unresolved_solution(view: &View, node: &Node) -> bool {
+    node.elsewhere.is_none()
+        && node.kind == NodeKind::Solution
+        && node
+            .away
+            .as_ref()
+            .is_some_and(|away| !view.nodes.iter().any(|n| n.id == away.cites))
 }
 
 /// [`role`], `challenges` saying whether a challenge line leaves a node.
@@ -120,9 +151,9 @@ fn role_by(node: &Node, challenges: impl Fn(&str) -> bool) -> Option<Role> {
 /// GSN element of that role (SCCG: no choice is needed).
 pub fn profile_of(catalogue: &Catalogue, role: Role) -> Option<&Profile> {
     let elements: Vec<&str> = catalogue
-        .selectable_elements
+        .element_types
         .iter()
-        .filter(|element| element.notation == "GSN" && element.element_role == role.as_str())
+        .filter(|element| element.is_gsn(role))
         .map(|element| element.element.as_str())
         .collect();
     catalogue.review_profiles.iter().find(|profile| {

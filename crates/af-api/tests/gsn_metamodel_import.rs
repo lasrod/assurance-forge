@@ -12,6 +12,7 @@ use af_api::contract::{
     WriteResult,
 };
 use af_layout::Style;
+use sacm::model::ReferenceEnd;
 
 fn testdata(path: &str) -> Vec<u8> {
     let path = format!("{}/../../testdata/{path}", env!("CARGO_MANIFEST_DIR"));
@@ -142,6 +143,16 @@ fn a_file_with_each_decision_made_is_imported_whole() {
         Some(af_api::contract::MultiplicityKind::Optional)
     );
     assert_eq!(node("Ch1").statement.as_deref(), Some("1 of 2"));
+    // The away context cites the Context the file's did (R25), in the case
+    // as in the diagram.
+    assert_eq!(
+        node("AC1").away.map(|away| away.cites),
+        Some("C2".to_owned())
+    );
+    let citing = &xmi[xmi.find(r#"xmi:id="AC1""#).expect("AC1")..];
+    let citing = &citing[..citing.find('>').expect("AC1 ends")];
+    assert!(citing.contains(r#"isCitation="true""#), "{citing}");
+    assert!(citing.contains(r#"citedElement="C2""#), "{citing}");
     // Every GSN class is gone: the file names no GSN namespace.
     assert!(!xmi.contains("scsc.acwg.gsn"), "{xmi}");
 }
@@ -357,6 +368,27 @@ fn content_of_a_context_the_import_does_not_carry_is_refused() {
 }
 
 #[test]
+fn a_second_name_the_import_would_not_carry_is_refused() {
+    // A Context, a choice and an away context are each kept whole, so what
+    // SACM allows once (its name) may stand there twice.
+    for id in ["C1", "Ch1", "AC1"] {
+        let core = opened_bytes(&variant(
+            &format!(r#"<name content="{id}"/>"#),
+            &format!(r#"<name content="{id}"/><name content="Another"/>"#),
+        ));
+        assert_eq!(
+            refusals(core.import_gsn_metamodel()),
+            [(
+                "AF-IMPORT-003".to_owned(),
+                id.to_owned(),
+                Some("name".to_owned())
+            )],
+            "{id}"
+        );
+    }
+}
+
+#[test]
 fn an_away_context_that_cites_nothing_is_refused() {
     let core = opened_bytes(&variant(r#" isCitation="true" citedElement="C2""#, ""));
     let found = refusals(core.import_gsn_metamodel());
@@ -509,6 +541,198 @@ fn a_ball_on_a_line_left_as_read_is_refused() {
     );
 }
 
+#[test]
+fn a_line_left_as_read_is_refused_with_no_ball_too() {
+    // Left in GSN's direction, the case would say it the other way round:
+    // that G2 is a premise. No diagram draws it, so nothing else would say so.
+    let core = opened_bytes(&variant(
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+        r#"<argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r13" assertionDeclaration="asserted" source="G2" target="G99">
+      <name content="r13"/>
+    </argumentElement>
+    <argumentElement xsi:type="gsn_:SupportedBy" xmi:id="r1""#,
+    ));
+    let found = refusals(core.import_gsn_metamodel());
+    assert_eq!(
+        found,
+        [("AF-IMPORT-004".to_owned(), "r13".to_owned(), None)]
+    );
+}
+
+#[test]
+fn a_line_made_again_that_holds_more_than_its_name_is_refused() {
+    // The line to a Context and the one to a Solution are made again, as a
+    // relationship of another class: what it holds besides its ends and its
+    // name, such as the claim of its assurance claim point, would be lost.
+    for more in [
+        r#"metaClaim="G7""#,
+        r#"gid="context-line""#,
+        r#"xmi:uuid="u-10""#,
+    ] {
+        let core = opened_bytes(&variant(
+            r#"xmi:id="r10" assertionDeclaration="asserted""#,
+            &format!(r#"xmi:id="r10" assertionDeclaration="asserted" {more}"#),
+        ));
+        assert_eq!(
+            refusals(core.import_gsn_metamodel()),
+            [("AF-IMPORT-004".to_owned(), "r10".to_owned(), None)],
+            "{more}"
+        );
+    }
+    let solution = String::from_utf8(testdata("sacm/gsn-metamodel.xmi")).expect("UTF-8");
+    let line = r#"xmi:id="r4" assertionDeclaration="asserted""#;
+    assert!(solution.contains(line), "setup");
+    let core = opened_bytes(
+        solution
+            .replacen(line, &format!(r#"{line} metaClaim="G2""#), 1)
+            .as_bytes(),
+    );
+    let found = refusals(core.import_gsn_metamodel());
+    assert!(
+        found.contains(&("AF-IMPORT-004".to_owned(), "r4".to_owned(), None)),
+        "{found:?}"
+    );
+}
+
+/// A refused import's codes, each with its element and detail.
+fn said(result: ImportResult) -> String {
+    refusals(result)
+        .into_iter()
+        .map(|(code, element, detail)| match detail {
+            Some(detail) => format!("{code} {element} {detail}"),
+            None => format!("{code} {element}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+/// The imported case as libSACM reads it.
+fn document(xmi: &str) -> sacm::model::Document {
+    sacm::xmi::read(xmi.as_bytes(), &sacm::xmi::ReadOptions::default())
+        .unwrap_or_else(|error| panic!("the import does not read: {error:?}"))
+        .into_document()
+}
+
+#[test]
+fn no_line_loses_its_confidence_claim() {
+    // On each line of the file: imported with it, on that line alone, or
+    // refused, naming the line or the Strategy it joins.
+    let mut found = Vec::new();
+    for number in 1..=12 {
+        let id = format!("r{number}");
+        let line = format!(r#"xmi:id="{id}" assertionDeclaration="asserted""#);
+        let core = opened_bytes(&variant(&line, &format!(r#"{line} metaClaim="G7""#)));
+        found.push(match core.import_gsn_metamodel() {
+            ImportResult::Written { xmi } => {
+                let made = document(&xmi);
+                let claimed: Vec<&str> = made
+                    .elements()
+                    .filter(|element| !element.meta_claims().is_empty())
+                    .map(|element| {
+                        let claims: Vec<&str> =
+                            element.meta_claims().iter().map(|id| id.as_str()).collect();
+                        assert_eq!(claims, ["G7"], "{id}");
+                        element.id().as_str()
+                    })
+                    .collect();
+                format!("{id}: on {}", claimed.join(" "))
+            }
+            refused @ ImportResult::Refused { .. } => {
+                format!("{id}: refused, {}", said(refused))
+            }
+        });
+    }
+    assert_eq!(
+        found,
+        [
+            "r1: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r2: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r3: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r4: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r5: refused, AF-IMPORT-004 r5",
+            "r6: refused, AF-IMPORT-004 r6",
+            "r7: refused, AF-IMPORT-004 r7",
+            "r8: on r8",
+            "r9: on r9",
+            "r10: refused, AF-IMPORT-004 r10",
+            "r11: refused, AF-IMPORT-004 r11",
+            "r12: refused, AF-IMPORT-004 r12",
+        ]
+    );
+}
+
+#[test]
+fn content_of_another_namespace_is_not_read_as_sacms() {
+    // A name or a description of another tool's is not this Context's.
+    for (from, to, named) in [
+        (
+            r#"<name content="C1"/>"#,
+            r#"<name content="C1"/><vendor:description xmlns:vendor="urn:vendor"><content><value content="Internal note"/></content></vendor:description>"#,
+            "description",
+        ),
+        (
+            r#"<name content="C1"/>"#,
+            r#"<vendor:name xmlns:vendor="urn:vendor" content="C1"/>"#,
+            "name",
+        ),
+        (
+            r#"<description><content><value lang="en" content="The vehicle's braking system."/></content></description>"#,
+            r#"<description><vendor:content xmlns:vendor="urn:vendor"><value content="Internal note"/></vendor:content></description>"#,
+            "description",
+        ),
+        (
+            r#"<value lang="en" content="The vehicle's braking system."/>"#,
+            r#"<vendor:value xmlns:vendor="urn:vendor" content="Internal note"/>"#,
+            "description",
+        ),
+    ] {
+        let core = opened_bytes(&variant(from, to));
+        assert_eq!(
+            refusals(core.import_gsn_metamodel()),
+            [(
+                "AF-IMPORT-003".to_owned(),
+                "C1".to_owned(),
+                Some(named.to_owned())
+            )],
+            "{to}"
+        );
+    }
+}
+
+#[test]
+fn a_descriptions_id_is_kept() {
+    let core = opened_bytes(&variant(
+        r#"<description><content><value lang="en" content="The vehicle's braking system."/>"#,
+        r#"<description xmi:id="supplier_review_427"><content><value lang="en" content="The vehicle's braking system."/>"#,
+    ));
+    let xmi = written(core.import_gsn_metamodel());
+    let made = document(&xmi);
+    let descriptions: Vec<(&str, Vec<&str>)> = made
+        .get("C1")
+        .expect("the Context")
+        .descriptions()
+        .map(|description| {
+            let texts = description
+                .content()
+                .into_iter()
+                .flat_map(|texts| texts.iter())
+                .map(|text| text.content().unwrap_or_default());
+            (description.id().as_str(), texts.collect())
+        })
+        .collect();
+    assert_eq!(
+        descriptions,
+        [("supplier_review_427", vec!["The vehicle's braking system."])]
+    );
+    assert_eq!(
+        reopened(&xmi)
+            .element("C1")
+            .and_then(|context| context.statement)
+            .as_deref(),
+        Some("The vehicle's braking system.")
+    );
+}
+
 /// GF-2: the case is offered as `<stem>.sacm`, never the file's own name.
 #[test]
 fn the_case_is_offered_a_name_of_its_own() {
@@ -519,4 +743,98 @@ fn the_case_is_offered_a_name_of_its_own() {
     assert_eq!(import_name("argument.sacm"), "argument-imported.sacm");
     assert_eq!(import_name("Argument.SACM"), "Argument-imported.sacm");
     assert_eq!(import_name(".xmi"), ".xmi.sacm");
+}
+
+#[test]
+fn no_line_loses_what_it_names_in_another_file() {
+    // Each end of each line names an element of another file instead: the
+    // imported case names it too, or the import is refused.
+    let file = String::from_utf8(testdata("sacm/gsn-metamodel-import.xmi")).expect("UTF-8");
+    let mut found = Vec::new();
+    for number in 1..=12 {
+        for end in ["source", "target"] {
+            let id = format!("r{number}");
+            let start = file.find(&format!(r#"xmi:id="{id}""#)).expect("the line");
+            let (before, line) = file.split_at(start);
+            let at = line.find(&format!(" {end}=\"")).expect("the end");
+            let value = line[at + end.len() + 3..].find('"').expect("closed");
+            let mut line = line.to_owned();
+            line.replace_range(at..at + end.len() + 3 + value + 1, "");
+            let name = format!(r#"<name content="{id}"/>"#);
+            assert!(line.contains(&name), "setup: {id}");
+            let line = line.replacen(&name, &format!(r#"{name}<{end} href="a%3Ab.xmi#G9"/>"#), 1);
+            let core = opened_bytes(format!("{before}{line}").as_bytes());
+            found.push(match core.import_gsn_metamodel() {
+                ImportResult::Written { xmi } => {
+                    let made = document(&xmi);
+                    let mut named = Vec::new();
+                    for element in made.elements() {
+                        for at in [
+                            ReferenceEnd::Source,
+                            ReferenceEnd::Target,
+                            ReferenceEnd::Reasoning,
+                            ReferenceEnd::MetaClaim,
+                        ] {
+                            for href in element.hrefs(at) {
+                                assert_eq!(href.as_str(), "a%3Ab.xmi#G9", "{id}");
+                                named.push(format!("{} {at:?}", element.id().as_str()));
+                            }
+                        }
+                    }
+                    format!("{id} {end}: {}", named.join(" "))
+                }
+                refused @ ImportResult::Refused { .. } => {
+                    format!("{id} {end}: refused, {}", said(refused))
+                }
+            });
+        }
+    }
+    assert_eq!(
+        found,
+        [
+            "r1 source: refused, AF-IMPORT-005 S1 AF-EDIT-041",
+            "r1 target: refused, AF-IMPORT-005 S1 AF-EDIT-041",
+            "r2 source: r2 Target",
+            "r2 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r3 source: r3 Target",
+            "r3 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r4 source: r4 Target",
+            "r4 target: refused, AF-IMPORT-005 S1 AF-EDIT-015",
+            "r5 source: refused, AF-IMPORT-004 r5",
+            "r5 target: refused, AF-IMPORT-004 Ch1",
+            "r6 source: r6 Target",
+            "r6 target: refused, AF-IMPORT-004 r6",
+            "r7 source: r7 Target",
+            "r7 target: refused, AF-IMPORT-004 r7",
+            "r8 source: r8 Target",
+            "r8 target: r8 Source",
+            "r9 source: r9 Target",
+            "r9 target: r9 Source",
+            "r10 source: refused, AF-IMPORT-004 r10",
+            "r10 target: refused, AF-IMPORT-004 C1",
+            "r11 source: refused, AF-IMPORT-004 r11",
+            "r11 target: r11 Source",
+            "r12 source: refused, AF-IMPORT-004 r12",
+            "r12 target: refused, AF-IMPORT-004 AC1, AF-IMPORT-004 C2",
+        ]
+    );
+}
+
+#[test]
+fn a_strategys_line_to_another_file_is_refused_not_folded() {
+    let core = opened_bytes(&variant(
+        r#"assertionDeclaration="asserted" source="S1" target="G2">
+      <name content="r2"/>"#,
+        r#"assertionDeclaration="asserted" source="S1">
+      <name content="r2"/>
+      <target href="a%3Ab.xmi#G9"/>"#,
+    ));
+    assert_eq!(
+        refusals(core.import_gsn_metamodel()),
+        [(
+            "AF-IMPORT-005".to_owned(),
+            "S1".to_owned(),
+            Some("AF-EDIT-015".to_owned())
+        )]
+    );
 }

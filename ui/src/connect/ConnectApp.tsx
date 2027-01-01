@@ -27,20 +27,31 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
   /** What the last button came to; keyed, so the same words twice are said twice. */
   const [said, setSaid] = useState<{ text: string; failed: boolean; key: number } | null>(null);
   const setups = useRef<HTMLDivElement>(null);
+  // A clipboard permission prompt or a slow shell can answer after
+  // another action. Only the latest action may speak in the footer.
+  const latest = useRef(0);
+  const clearFeedback = useCallback(() => {
+    latest.current += 1;
+    setSaid(null);
+  }, []);
+  const choose = (tool: SetupClient) => {
+    clearFeedback();
+    setClient(tool);
+  };
   // What the footer said of the button before is not said of the tool changed now.
   const tools = useMemo<ConnectShell['tools']>(
     () => ({
       look: () => shell.tools.look(),
       connect: (...asked) => {
-        setSaid(null);
+        clearFeedback();
         return shell.tools.connect(...asked);
       },
       disconnect: (...asked) => {
-        setSaid(null);
+        clearFeedback();
         return shell.tools.disconnect(...asked);
       },
     }),
-    [shell],
+    [shell, clearFeedback],
   );
   useEffect(() => {
     shell.server().then(setServer, () => setServer(null));
@@ -51,21 +62,32 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
     setups.current?.querySelector<HTMLElement>('pre')?.focus();
     setFocusText(false);
   }, [focusText, byHand, client]);
-  const say = (text: string, failed = false) => setSaid((last) => ({ text, failed, key: (last?.key ?? 0) + 1 }));
+  const report = (action: Promise<void>, success: string | null, failure: string) => {
+    clearFeedback();
+    const key = latest.current;
+    void action.then(
+      () => {
+        if (key === latest.current && success !== null) setSaid({ key, text: success, failed: false });
+      },
+      () => {
+        if (key === latest.current) setSaid({ key, text: failure, failed: true });
+      },
+    );
+  };
   const open = (which: AgentFile) => {
     const name = which === 'vscode' ? 'VS Code' : which === 'cursor' ? 'Cursor' : null;
-    shell.openFile(which).then(
-      () => say(name ? t('agentsInstallOpened', { client: name }) : t('connectBundleAsked')),
-      () => say(name ? t('agentsInstallNotOpened', { client: name }) : t('connectBrowserUnopened'), true),
+    report(
+      shell.openFile(which),
+      name ? t('agentsInstallOpened', { client: name }) : t('connectBundleAsked'),
+      name ? t('agentsInstallNotOpened', { client: name }) : t('connectBrowserUnopened'),
     );
   };
   const copy = (text: string, named: string) => {
-    void Promise.resolve()
-      .then(() => navigator.clipboard.writeText(text))
-      .then(
-        () => say(t('agentsSetupCopied', { client: named })),
-        () => say(t('packetCopyFailed'), true),
-      );
+    report(
+      Promise.resolve().then(() => navigator.clipboard.writeText(text)),
+      t('agentsSetupCopied', { client: named }),
+      t('packetCopyFailed'),
+    );
   };
   const usable = server?.found && !server.temporary ? server : null;
   const shown = setupClientName(client, t);
@@ -92,7 +114,7 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
               onTools={() => undefined}
               onOpenFile={open}
               onByHand={(tool) => {
-                setClient(tool);
+                choose(tool);
                 setByHand(true);
                 setFocusText(true);
               }}
@@ -103,7 +125,7 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
                 name="connect-setup-client"
                 options={SETUP_CLIENTS.map((value) => ({ value, label: setupClientName(value, t) }))}
                 value={client}
-                onChange={setClient}
+                onChange={choose}
               />
               <div className="af-agents-setups" ref={setups} data-testid="connect-setup">
                 {setupForms(client, usable).map((form, index) => {
@@ -151,12 +173,7 @@ export function ConnectApp({ shell, language }: { shell: ConnectShell; language:
         </span>
         <Button
           data-testid="connect-open-web"
-          onClick={() =>
-            shell.openWebApplication().then(
-              () => setSaid(null),
-              () => say(t('connectBrowserUnopened'), true),
-            )
-          }
+          onClick={() => report(shell.openWebApplication(), null, t('connectBrowserUnopened'))}
         >
           {t('connectOpenWeb')}
         </Button>

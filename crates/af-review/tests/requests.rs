@@ -218,3 +218,19 @@ fn ids_are_never_given_twice_after_a_restore() {
     let none = serde_json::to_value(Review::new()).unwrap_or_default();
     assert!(none.get("requests").is_none() && none.get("lastRequest").is_none());
 }
+
+/// Were two requests ever to have one id, the active one is the one ended:
+/// it is what the user sees and cancels.
+#[test]
+fn the_active_request_is_ended_whatever_has_its_id() {
+    let document = parse();
+    let mut kept = Review::new();
+    for at in [1.0, 2.0] {
+        let _ = ask(&mut kept, &document, &["G1"], at);
+    }
+    let mut json = serde_json::to_value(&kept).unwrap_or_default();
+    json["requests"][0]["id"] = "R2".into();
+    let mut review: Review = serde_json::from_value(json).unwrap_or_else(|error| panic!("{error}"));
+    assert!(review.withdraw_request("R2", 3.0).is_ok());
+    assert!(review.active_request().is_none());
+}

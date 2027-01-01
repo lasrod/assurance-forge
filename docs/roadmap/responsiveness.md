@@ -265,8 +265,11 @@ test seen to fail.
   each is): one `Repairs` for the list makes that once (`Numbering`). The
   line menu is linear and needed no fix.
 - **H5, the matching.** The matcher tried every term at every character:
-  it now tries only the terms that start with the character there, in the
-  same order. A diagram's term marks made a shaper (five faces parsed) for
+  it then tried only the terms that start with the character there, in the
+  same order; since 26 December 2026 it looks the place up among them, as
+  a pattern's parameters all start with `{`, and goes from one to the
+  longest it starts with that can be used there, as terms may each start
+  the next. A diagram's term marks made a shaper (five faces parsed) for
   each node and measured every mark again at every edit: one `TermMarker`
   a diagram, and the widths kept by text, size and font until the cache is
   dropped. One matcher shared by the term uses, the marks and the
@@ -1133,6 +1136,7 @@ Numbered when built; none reaches an agent, so none needs a meaning in
 | `AF-OPEN-004` | A refusal: an open the user cancelled (RS8). The desktop's core answers it; in the browser the worker is stopped and the page answers it in the core's words (`ui/src/core/wasmCore.ts`) |
 | `AF-OPEN-005` | Not a refusal: the file opened is a GSN Metamodel file, open read-only (GF-1, [GM1 b](gsn-metamodel-files.md)); `OpenResult::Opened.read_only` and `History.read_only` carry it |
 | `AF-OPEN-006` | A refusal: a GSN Metamodel file with a SupportedBy or InContextOf, its ends all elements, that libSACM will not turn round to SACM's direction (GF-1, #1027), with the line's id (`relationship`) and libSACM's code (`code`); an agent meets it in AF-MCP-003, the line's id and libSACM's code after it, and has its meaning |
+| `AF-OPEN-007` | Not a refusal: the desktop opened the file through a link into another folder, and the case cites files by relative references, which are read from the link's folder (S4 of the [save plan](milestone-2-save.md), #1901). Said once in the status bar as the file opens, by the way the recovery copies beside it are; no agent meets it |
 
 ## The pieces
 
@@ -1390,7 +1394,9 @@ In order; each is small and checked on its own.
       2 s, Cancel, in the middle of the canvas while the open is shown
       there, else in the status bar. A cancelled open leaves nothing open,
       the welcome shown, and the status bar says "Opening safety-case.sacm
-      was cancelled". The open and its end are announced politely; the
+      was cancelled". When Cancel disappears, focus returns to the
+      chosen welcome action or recent file, or to **Open a file…** if
+      the open started elsewhere. The open and its end are announced politely. The
       bar has its role and value. In English and Japanese. A new case or
       pattern, made by the core in an instant, is not watched.
       Checked by `crates/af-api/tests/open_phases.rs` (the phases in order
@@ -1479,7 +1485,8 @@ In order; each is small and checked on its own.
       of a chain and Make again wait for it (Reject and Remove do not). The
       review is read again once none waits, and the recovery copy kept
       again, as one kept while they waited records them as not current
-      (PP11). A core no shell asks (af-mcp
+      (PP11). Accept and open next has the one it opens next made again
+      first (`settleProposal`), and the review read then too (#1926). A core no shell asks (af-mcp
       on its own, the tests) makes them inside the change, as before. The
       review read compares each distinct case a proposal was made against
       with the case once (`CaseNow`), not about three times a proposal;
@@ -1563,7 +1570,7 @@ changes (`ui/src/canvas/DiagramCanvas.tsx`). The median of three, on 23 December
 | Starting the application (WebAssembly, fonts) | Not a function of the case's size |
 | A core with threads of its own | Against the rule that the core is pure; the shells give the parallelism |
 | Progress for an agent's call over MCP | MCP's progress notifications are optional; the agent's own client shows its waiting |
-| Search | Not built; it gets its budget when planned |
+| Search | Its budget is in [its page](../architecture/find.md): 100 ms at 10,000 nodes |
 | SVG export | Not built |
 
 ## Open questions

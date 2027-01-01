@@ -151,13 +151,16 @@ fn propose(core: &mut Core, commands: &[serde_json::Value]) -> Result<af_agent::
         at: 1_764_000_000_000.0,
         mode: af_agent::modes::FILE,
     };
+    let packages = core.glossary().expect("open").packages;
+    let has_tp = packages.iter().any(|package| package.id == "tp");
     let state = match core.answer(Request::CaseOverview, context()) {
         Ok(Answer::Overview(overview)) => {
             assert!(
-                overview
-                    .packages
-                    .iter()
-                    .any(|package| package.name.ends_with("(TerminologyPackage, id tp)")),
+                !has_tp
+                    || overview
+                        .packages
+                        .iter()
+                        .any(|package| package.name.ends_with("(TerminologyPackage, id tp)")),
                 "{:?}",
                 overview.packages
             );
@@ -172,7 +175,7 @@ fn propose(core: &mut Core, commands: &[serde_json::Value]) -> Result<af_agent::
                 af_agent::ProposedCommand(command.as_object().cloned().unwrap_or_default())
             })
             .collect(),
-        answers: None,
+        answers: Vec::new(),
         state,
         preview: Some(false),
         reviewer: None,
@@ -272,4 +275,41 @@ fn an_agent_proposes_a_term_in_a_category_it_adds_and_the_change_names_it() {
         .map(|element| element.id.as_str())
         .collect();
     assert_eq!(named, [filed.changes[0].created[0].as_str()]);
+}
+
+/// The language of the name of a glossary an agent's command makes is one of
+/// the case's two (LG7); where the case has one, or a command before it made
+/// one, none is made and it is of nothing (#1772).
+#[test]
+fn issue_1772_an_agents_package_name_is_in_one_of_the_two_where_one_is_made() {
+    let without = CASE.replace(
+        r#"<terminologyPackage xmi:id="tp"><name lang="en" content="Glossary"/></terminologyPackage>"#,
+        "",
+    );
+    assert!(without.len() < CASE.len(), "setup");
+    let add = |name: &str, language: &str| {
+        serde_json::json!({ "command": "addCategory", "package": null, "newPackageName": "Glossaire",
+            "newPackageLanguage": language, "name": name, "language": "en" })
+    };
+    let proposed = |case: &str, commands: &[serde_json::Value]| {
+        let mut core = Core::without_fonts(Style::default(), "en");
+        let opened = core.open(case.as_bytes());
+        assert!(matches!(opened, OpenResult::Opened { .. }), "setup");
+        propose(&mut core, commands).map(|_| core)
+    };
+    let refusal = proposed(&without, &[add("Risk", "fr")]).map(|_| ());
+    let refusal = refusal.expect_err("refused");
+    assert_eq!(refusal.code, "AF-REVIEW-028", "{refusal:?}");
+    assert_eq!(refusal.arguments[..3], ["1", "AF-EDIT-127", "fr"]);
+    proposed(CASE, &[add("Risk", "fr")]).expect("none is made");
+    // `ja-JP` as the case writes it.
+    let mut core = proposed(&without, &[add("Risk", "ja-JP"), add("Scope", "fr")])
+        .expect("the first makes it");
+    let filed = core.review().expect("a review").proposals.remove(0);
+    applied(core.accept_proposal(&filed.id, None, None, 2.0));
+    let text = written(&mut core);
+    assert!(
+        text.contains(r#"<name lang="ja" content="Glossaire" />"#),
+        "{text}"
+    );
 }

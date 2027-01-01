@@ -24,3 +24,9 @@ id = "RUSTSEC-2024-0370"
 ignoreUntil = 2027-03-31
 reason = "proc-macro-error unmaintained: a build-time macro of gtk-rs 0.18, Linux desktop only. Upstream: #690"
 
+# npm.
+
+[[IgnoredVulns]]
+id = "GHSA-p9q2-3w37-w9wr"
+ignoreUntil = 2027-01-02
+reason = "minimatch 11.0.10 is slow on a pattern made for it: used only by typescript-eslint when the interface is linted, on this repository's own patterns; in nothing that ships. 11.0.25 and what it needs are in their first week until 1 January 2027. #1910"

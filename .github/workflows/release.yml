@@ -17,8 +17,8 @@ name: Release
 # missing from the release or from SHA256SUMS. Nothing is signed yet
 # (#793): the macOS application is signed ad hoc, with no certificate.
 #
-# A pull request that changes this workflow or what it runs, or a run by
-# hand, is a dry run: everything is built and checked, of the version the
+# A pull request that changes this workflow or what it runs, once it is no
+# draft, main each night, or a run by hand, is a dry run: everything is built and checked, of the version the
 # branch would release, with no release, no attestation and no write
 # permission. Its files are the run's artifacts.
 #
@@ -29,16 +29,19 @@ name: Release
 on:
   push:
     tags: ['[0-9]+.[0-9]+.[0-9]+*']
+  schedule:
+    # Each night at 17:17 UTC, an hour before the nightly run, which reports it
+    # (nightly.yml): what a new version of a package breaks here is found then,
+    # not on each pull request that changes a lockfile.
+    - cron: '17 17 * * *'
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - .github/workflows/release.yml
       - ui/scripts/release.mjs
       - ui/scripts/release.test.mjs
       - ui/scripts/package.mjs
       - ui/scripts/kept-dmgs.mjs
-      # The interface's packages: their licences and the SBOM's npm part.
-      - ui/package.json
-      - ui/pnpm-lock.yaml
       - ui/scripts/licences.mjs
       - crates/af-desktop/packaging/**
       - crates/af-desktop/tauri.conf.json
@@ -74,6 +77,7 @@ jobs:
   # are the Unreleased section).
   prepare:
     name: Version and notes
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -165,7 +169,7 @@ jobs:
       - run: rustup toolchain install   # what rust-toolchain.toml names
       # Each download checked against taiki-e's manifest of SHA-256s; the
       # SBOM tools at the versions the Security workflow's SBOM job pins.
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-pack@0.15.0,cargo-cyclonedx@0.5.10,syft@1.57.2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -390,7 +394,7 @@ jobs:
       # af-sccg builds the SCCG catalogue in from this submodule (SG2).
       - run: git submodule update --init --depth 1 external/safety-case-core-guidelines
       - run: rustup toolchain install   # what rust-toolchain.toml names
-      - uses: taiki-e/install-action@8ec25d6ca4de8cb6c8261af8377a9b9bab4fa112 # v2.91.5
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: wasm-pack@0.15.0,cargo-cyclonedx@0.5.10,syft@1.57.2
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -527,7 +531,10 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/release
       - run: cargo xtask plugin-repository "$RUNNER_TEMP/release" "$RUNNER_TEMP/plugins"
+      # With pipefail, which `shell: bash` sets: af-mcp must end well once its
+      # input has ended, not only answer (#1963).
       - name: af-mcp starts by the plugin's command
+        shell: bash
         run: |
           said=$(printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release","version":"0"}}}' |
             timeout 30 "$RUNNER_TEMP/plugins/plugins/assurance-forge/server/af-mcp" | jq -r 'select(.id == 1) | .result.serverInfo | "\(.name) \(.version)"')
@@ -542,16 +549,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # Only for a pushed tag: the CI and Security runs of the commit on main
+  # passed (#1758). Runs not finished, as when the tag is pushed soon after
+  # the merge, are waited for, as web.yml's gate does. Written here and not
+  # shared with it, so that both are held by the fingerprints in
+  # crates/xtask/tests/web_hosting.rs. Checks out nothing.
+  checks:
+    name: The commit passed its checks
+    needs: [assemble, plugins] # so that what it reads is not old when the files are attested
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 120 # as web.yml's gate
+    permissions:
+      actions: read # the CI and Security runs of the commit
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: CI and Security passed
+        run: |
+          # The latest run of each on the commit's push to main: only
+          # completed/success passes. Both are asked for again, once a
+          # minute, until both have ended or 105 minutes have gone; one that
+          # is not there is waited for five, as GitHub makes it soon after
+          # the push.
+          run() {
+            gh api "repos/$GH_REPO/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end' || echo unread
+          }
+          until=$((SECONDS + 6300))
+          there=$((SECONDS + 300))
+          while true; do
+            ci=$(run ci.yml)
+            security=$(run security.yml)
+            echo "$GITHUB_SHA: CI $ci, Security $security"
+            if [ "$ci" = completed/success ] && [ "$security" = completed/success ]; then exit 0; fi
+            waiting=false
+            for result in "$ci" "$security"; do
+              case "$result" in
+                completed/*) ;;
+                none) if [ "$SECONDS" -lt "$there" ]; then waiting=true; fi ;;
+                *) waiting=true ;;
+              esac
+            done
+            if [ "$waiting" = false ] || [ "$SECONDS" -ge "$until" ]; then break; fi
+            sleep 60
+          done
+          echo "::error::$GITHUB_SHA has not passed its CI and Security runs on main: re-run this workflow's failed jobs once it has"
+          exit 1
+
   # Only for a pushed tag: every file attested, and the draft release made
   # with them. The only job with write permissions; it checks out nothing
   # and builds nothing.
   release:
     name: Attest and draft the release
-    needs: [prepare, assemble, plugins]
+    needs: [prepare, checks, assemble, plugins]
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
+      actions: read # the CI and Security runs of the commit, looked at again
       contents: write # to create the draft release and upload its files
       id-token: write # to sign the attestations with the workflow's identity (Sigstore)
       attestations: write # to store the attestations in the repository
@@ -570,17 +627,27 @@ jobs:
         with:
           name: release-notes
           path: ${{ runner.temp }}/notes
-      # Before anything is attested: a run that would be refused leaves no
-      # attestation of files that are never released.
+      # Before anything is attested, so that no file is attested that is never
+      # released, and the only check of it: `gh release create --draft` looks
+      # for no other draft. The list holds the drafts too, for a token that may
+      # write. It is never empty, as earlier versions are in it: a list not
+      # read, or an empty one, says nothing (#1963).
       - name: No release of the tag yet
         run: |
           if [ "$TAG" != "$VERSION" ]; then echo "::error::tag $TAG, version $VERSION"; exit 1; fi
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            echo "::error::a release of $TAG is there already: delete the draft to make it again"
+          if ! releases=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name') || [ -z "$releases" ]; then
+            echo "::error::the releases could not be read, so whether $TAG is one of them is not known: re-run this job"
             exit 1
           fi
+          case $'\n'"$releases"$'\n' in
+            *$'\n'"$TAG"$'\n'*)
+              echo "::error::a release of $TAG is there already: delete the draft to make it again"
+              exit 1
+              ;;
+          esac
       # Every file here in SHA256SUMS, and every file it names here.
       - name: SHA256SUMS read back, and it names every file
+        shell: bash
         working-directory: ${{ runner.temp }}/release
         run: |
           sha256sum --strict -c SHA256SUMS
@@ -588,6 +655,20 @@ jobs:
           awk '{ print $2 }' SHA256SUMS | LC_ALL=C sort > "$RUNNER_TEMP/summed"
           diff "$RUNNER_TEMP/here" "$RUNNER_TEMP/summed" ||
             { echo "::error::SHA256SUMS and the release's files differ (<: here, not in SHA256SUMS; >: in SHA256SUMS, not here)"; exit 1; }
+      # `checks` is not run again with this job alone, and the commit's CI may
+      # have been since (#1963). Looked at once, and last before the files are
+      # attested: only completed/success passes, as there.
+      - name: CI and Security still passed
+        run: |
+          for workflow in ci.yml security.yml; do
+            result=$(gh api "repos/$GH_REPO/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&branch=main&event=push&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "none" else "\(.status)/\(.conclusion)" end') || result=unread
+            echo "$GITHUB_SHA: $workflow $result"
+            if [ "$result" != completed/success ]; then
+              echo "::error::$workflow of $GITHUB_SHA on main is $result, no longer passed: re-run this job once it has"
+              exit 1
+            fi
+          done
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: ${{ runner.temp }}/release/*
@@ -601,6 +682,7 @@ jobs:
       # Every file uploaded: the release holds each file SHA256SUMS names, and
       # SHA256SUMS, and nothing else.
       - name: The release holds every file
+        shell: bash
         working-directory: ${{ runner.temp }}/release
         run: |
           ls -1 | LC_ALL=C sort > "$RUNNER_TEMP/files"

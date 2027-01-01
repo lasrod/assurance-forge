@@ -109,7 +109,8 @@ fn the_form_says_what_a_use_asks_or_why_none_can_be_made() {
         assert_eq!(
             core.pattern_form(&text),
             PatternFormResult::Refused {
-                code: code.to_owned()
+                code: code.to_owned(),
+                line: None,
             }
         );
     }
@@ -201,7 +202,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state,
             preview: Some(false),
             reviewer: None,
@@ -263,7 +264,7 @@ fn an_agent_proposes_a_use_which_is_named_by_its_pattern_and_accepted() {
             commands: vec![af_agent::ProposedCommand(
                 on_top.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -1012,7 +1013,7 @@ fn an_agent_proposes_a_use_with_answers_per_outer_instance() {
             commands: vec![af_agent::ProposedCommand(
                 command.as_object().cloned().unwrap_or_default(),
             )],
-            answers: None,
+            answers: Vec::new(),
             state: overview.of.state,
             preview: Some(false),
             reviewer: None,
@@ -1076,4 +1077,24 @@ fn w109_a_line_of_the_kept_copy_is_not_described() {
         panic!("written");
     };
     assert_eq!(after, before);
+}
+
+/// #1770: a pattern refused for a line names the line.
+#[test]
+fn issue_1770_a_pattern_refused_for_a_line_names_it() {
+    let core = Core::without_fonts(Style::default(), "en");
+    let name = r#"<name content="I1" />"#;
+    let text = testdata("pattern-use.sacm.xmi").replace(
+        name,
+        &format!(
+            r#"{name}<note xmi:id="n_I1"><content><value xmi:type="sacm:ExpressionLangString" expression="term_list" /></content></note>"#
+        ),
+    );
+    assert_eq!(
+        core.pattern_form(&text),
+        PatternFormResult::Refused {
+            code: "AF-EDIT-145".to_owned(),
+            line: Some("G1 – S1, G2".to_owned()),
+        }
+    );
 }

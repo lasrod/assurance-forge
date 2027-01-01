@@ -22,7 +22,15 @@ interface Built {
   branches: string[];
 }
 
-/** Nests depth-first rows by their level. `node` gives a row's own part of its tree node. */
+/**
+ * How many levels a tree nests. DATUM's Tree makes a call for each level, and
+ * a browser allows only so many: a chain of some thousand goals under each
+ * other left the page blank (#1681). Rows deeper than this are listed at the
+ * last level, in their order; `outlineTree` has each say its own level.
+ */
+export const DEEPEST = 1000;
+
+/** Nests depth-first rows by their level, no deeper than `DEEPEST`. `node` gives a row's own part of its tree node. */
 export function nest<R extends Levelled>(rows: readonly R[], node: (row: R) => Omit<TreeNode<string>, 'value' | 'children'>): Built {
   const nodes: TreeNode<string>[] = [];
   const parents = new Map<string, string | null>();
@@ -37,7 +45,7 @@ export function nest<R extends Levelled>(rows: readonly R[], node: (row: R) => O
     (parent ? parent.children : nodes).push(made);
     parents.set(row.id, parent ? parent.id : null);
     if (parent && parent.children.length === 1) branches.push(parent.id);
-    path.push({ id: row.id, level: row.level, children });
+    if (path.length < DEEPEST - 1) path.push({ id: row.id, level: row.level, children });
   }
   return { nodes, parents, branches };
 }
@@ -153,7 +161,12 @@ export function outlineTree(rows: readonly OutlineRow[], say: Say = english, pro
     return row.reference ? { ...row, id: referenceValue(path[row.level - 2] ?? '', row.line?.relationship ?? '', row.id) } : row;
   });
   return nest(valued, (row) => {
-    const own = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
+    const made = ownRow(row, say, rowStatus(row, say, problems?.get(nodeOf(row.id))));
+    // Not nested under its parent: its level says that it is deeper than shown.
+    const own =
+      row.level > DEEPEST
+        ? { ...made, meta: createElement(Fragment, null, trailing(say('outlineLevel', { level: row.level })), '\u00A0', made.meta) }
+        : made;
     return row.defeated ? { ...own, label: defeatedMark(own.label, say('outlineDefeated')) } : own;
   });
 }
@@ -350,4 +363,31 @@ export function ancestors(parents: ReadonlyMap<string, string | null>, id: strin
     at = parents.get(at) ?? null;
   }
   return found;
+}
+
+/** How many lines are named one within another, as in the core. */
+const NESTED_LINES = 4;
+
+/**
+ * A line, its relationship `id`, named by the nodes it joins as the core
+ * names one in a problem: "G1 – S1, G2"; a challenge that points at a line,
+ * with that line in brackets: "G5 – (G1 – G2)" (#1770). Undefined for what
+ * is no line; `within`, the lines being named, as one may point back or a
+ * file nest them without end: such a line is named by its SACM id.
+ */
+export function lineByNodes(
+  edges: readonly Pick<DiagramEdge, 'relationship' | 'from' | 'to' | 'toRelationship'>[],
+  id: string,
+  node: (id: string) => string | undefined,
+  separator: string,
+  within: readonly string[] = [],
+): string | undefined {
+  const drawn = edges.filter((edge) => edge.relationship === id);
+  const first = drawn[0];
+  if (!first || within.length === NESTED_LINES || within.includes(id)) return undefined;
+  const lower = drawn.map((edge) => {
+    if (!edge.toRelationship) return node(edge.to) ?? edge.to;
+    return `(${lineByNodes(edges, edge.to, node, separator, [...within, id]) ?? edge.to})`;
+  });
+  return `${node(first.from) ?? first.from} – ${lower.join(separator)}`;
 }

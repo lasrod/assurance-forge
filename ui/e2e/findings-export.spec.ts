@@ -28,8 +28,6 @@ const call = (page: Page, tool: string, args: Record<string, unknown> = {}) =>
 async function opened(page: Page, language: 'en' | 'ja' = 'en') {
   await page.addInitScript(() => {
     localStorage.setItem('assurance-forge.agents.v1', JSON.stringify({ on: true, always: [] }));
-    // An agent may challenge at any time: no request is needed for the test.
-    localStorage.setItem('assurance-forge.agent-challenges.v1', 'whileBuilding');
     localStorage.setItem('assurance-forge.workspace.v3', JSON.stringify({ open: { start: true, end: true, bottom: true }, size: { bottom: 34 } }));
   });
   await page.setViewportSize({ width: 1280, height: 1000 });

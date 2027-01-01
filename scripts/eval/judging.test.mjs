@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { failedPasses } from './eval-lib.mjs';
 import { judgeBatch, judgingManifest, loadEval, manifestDifference, parseJudgeArguments, readJudging } from './judge-findings.mjs';
 import { batchAnswers, batchesOf, batchPrompt, caseOutline, findingPrompt, inNightlyWindow, isOpus, itemId, judgeAnswer, judgeRecord, judgeSystem, majorityOf, pendingJobs, recordProblem, ruling } from './judging.mjs';
 import { spotCheckHtml, spotCheckIndex, spotCheckPicks } from './spot-check.mjs';
@@ -158,7 +159,7 @@ test('a later start with another model, system prompt or catalogue is refused', 
   assert.match(manifestDifference({ ...pinned, version: 0 }, pinned), /damaged/);
 });
 
-test('the judges read an output only with the keys and frozen cases its manifest pins, and a damaged record as none', () => {
+test('the judges read an output only with the keys and frozen cases its manifest pins, and treats a damaged judge record as unjudged', () => {
   const root = mkdtempSync(join(tmpdir(), 'judging-test-'));
   try {
     const out = join(root, 'out');
@@ -204,6 +205,14 @@ test('the pack: a sample of the tie-broken rulings, the lost defects, the unsure
   const page = spotCheckHtml({ picks: [lost], cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
   assert.doesNotMatch(page, /new version|old one|baseline|candidate/);
   assert.match(spotCheckIndex([lost])[0].reason, /new version stopped finding D3/);
+  // A lost defect's is always the old version's, so it reads as those drawn at random do.
+  assert.ok(picks.filter(({ reason }) => reason === 'Drawn at random.').every(({ shown }) => shown === lost.shown));
+  // The order tells no side (#1902): those drawn at random do not alternate
+  // from the baseline in every pack, nor do the kinds come in one order.
+  const packs = Array.from({ length: 20 }, (_, seed) => spotCheckPicks(score, { seed }));
+  const alternates = (pack) => pack.filter(({ reason }) => reason === 'Drawn at random.').every(({ entry: one }, at) => one.side === (at % 2 ? 'candidate' : 'baseline'));
+  assert.ok(packs.filter(alternates).length < 10);
+  assert.ok(new Set(packs.map((pack) => pack.findIndex(({ reason }) => reason === 'Drawn at random.'))).size > 1);
   const sides = picks.filter(({ reason }) => reason === 'Drawn at random.').map(({ entry: one }) => one.side);
   assert.ok(sides.includes('baseline') && sides.includes('candidate'));
 });
@@ -218,6 +227,9 @@ test('the page shows each item with its tree and every answer, escaped, and name
   assert.match(html, /Judge 2: D1 \(high\)/);
   assert.doesNotMatch(html, /baseline|candidate|<script/);
   assert.deepEqual(spotCheckIndex(picks)[0].side, 'baseline');
+  // An unresolved ruling is no tie the third judge broke (#1902).
+  const of = (...states) => spotCheckHtml({ picks: states.map((state, n) => ({ reason: 'Drawn at random.', entry: entry(n, { state }) })), cases: new Map([['c/x.sacm.xmi', { xmi: XMI }]]), keys: new Map([['c/x.sacm.xmi', { defects: [] }]]), title: 'T' });
+  assert.match(of('settled', 'settled', 'unresolved', 'agreed'), /4 item\(s\): 2 where the third judge broke a tie, 1 where the three have no majority, 1 where judges 1 and 2 agreed/);
 });
 
 // ===== batched judging (19 December 2026, "a cheaper deciding eval") =====
@@ -333,4 +345,54 @@ test('the judging pins its mode: a batched start into a per-finding folder is re
   const { mode: _, ...older } = per;
   assert.equal(manifestDifference(older, per), null, 'a manifest from before the modes is per-finding');
   assert.equal(parseJudgeArguments(['out', '--model', 'claude-opus-5-5', '--batched']).batched, true);
+});
+
+test('a record under the right name still has to match its pinned build, run mode, node and passes', () => {
+  const out = mkdtempSync(join(tmpdir(), 'judging-test-'));
+  try {
+    mkdirSync(join(out, 'unit'));
+    const unit = { dir: 'unit', side: 'candidate', node: 'G1', case: 'case', run: 1 };
+    const build = { sha: 'a'.repeat(40), sccgVersion: '0.12.2' };
+    const node = { identifier: 'G1', sacmId: 'goal', passes: [{ id: 'wording' }, { id: 'structure' }] };
+    const manifest = { units: [unit], sides: { candidate: build }, pins: { dryRun: false }, plan: [{ side: 'candidate', case: 'case', nodes: [node] }] };
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest));
+    // The second pass is yet to arrive. An interruption leaves a valid partial record.
+    const record = { ...build, case: 'case', casePath: 'case', node: 'G1', sacmId: 'goal', side: 'candidate', run: 1, dryRun: false, passes: failedPasses(node.passes.slice(0, 1), []) };
+    const write = (change) => writeFileSync(join(out, 'unit', 'record.json'), JSON.stringify({ ...record, ...change }));
+    write({});
+    assert.equal(loadEval(out).records.length, 1);
+    for (const change of [
+      { sha: 'b'.repeat(40) }, { sccgVersion: '0.11.0' }, { dryRun: true }, { sacmId: 'other' },
+      { passes: [...record.passes, ...record.passes] }, { passes: failedPasses([{ id: 'other' }], []) },
+    ]) {
+      write(change);
+      assert.throws(() => loadEval(out), /record\.json.*damaged/, JSON.stringify(change));
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('a missing unit can still arrive, but a damaged evaluation record blocks judging', () => {
+  const out = mkdtempSync(join(tmpdir(), 'judging-test-'));
+  try {
+    mkdirSync(join(out, 'unit'));
+    writeFileSync(join(out, 'manifest.json'), JSON.stringify({ units: [{ dir: 'unit', side: 'candidate' }] }));
+    assert.deepEqual(loadEval(out).records, []);
+    const other = { case: 'case', casePath: 'case', node: 'G2', side: 'baseline', run: 1, dryRun: true, passes: [] };
+    for (const damaged of ['{', '{}', JSON.stringify(other)]) {
+      writeFileSync(join(out, 'unit', 'record.json'), damaged);
+      assert.throws(() => loadEval(out), /unit.*record\.json.*damaged/);
+    }
+  } finally {
+    rmSync(out, { recursive: true, force: true });
+  }
+});
+
+test('the clean sample is opt-in and can be estimated before judging (#1614)', () => {
+  const args = ['out', '--model', 'claude-opus-5-5'];
+  assert.equal(parseJudgeArguments(args).cleanOnly, false);
+  const options = parseJudgeArguments([...args, '--cases', 'a', '--clean-only', '--estimate', '--batched']);
+  assert.deepEqual(options.cases, ['a']);
+  assert.ok(options.cleanOnly && options.estimate && options.batched);
 });

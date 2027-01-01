@@ -1,0 +1,523 @@
+# Searches with known answers: see README.md beside this file.
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "identifier"
+typed = "G4?"
+right = ["G4"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "identifier"
+typed = "sn2"
+right = ["Sn2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "identifier"
+typed = "[Braking function]G3"
+right = ["G3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "identifier"
+typed = "Hazard analysis HG2"
+right = ["HG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "identifier"
+typed = "\uFF26\uFF27\uFF17"
+right = ["FG7"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "identifier"
+typed = "ev 82"
+right = ["EV_82"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "TT-12"
+right = ["Sn2", "Sn7", "Sn8"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "tt12"
+right = ["Sn2", "Sn7", "Sn8"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "FIT-07"
+right = ["Sn1", "Sn4"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "FR-118"
+right = ["Sn5"]
+mentions = ["CG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "DFA-03"
+right = ["Sn3"]
+mentions = ["FC2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "ISO 26262"
+right = ["HC1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "HARA-BRK-01"
+right = ["HSn1", "HSn2", "HSn3"]
+mentions = ["C1", "HC1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "maintenance"
+right = ["G5", "Sn3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "prototype"
+right = ["Sn5", "Sn6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "\"action priority\""
+right = ["FG1", "FG5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "試験報告書 TT-12"
+right = ["Sn2", "Sn7", "Sn8"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "電源"
+right = ["G5", "Sn3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "研修"
+right = ["FSn1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "試作車"
+right = ["Sn5", "Sn6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "\uFF98\uFF7D\uFF78\uFF71\uFF7E\uFF7D\uFF92\uFF9D\uFF84"
+right = ["HC1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "every"
+typed = "単一故障"
+right = ["FG1", "G2", "G6", "G7"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "every"
+typed = "UL 4600"
+right = ["G9", "G25", "S19", "EV_31"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "every"
+typed = "ISO 21448"
+right = ["G57", "S49", "EV_65"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "every"
+typed = "hazard analysis"
+# G37 and S45 in a further description, which the diagram does not draw.
+right = ["G53", "S33", "EV_61", "G37", "S45"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "sensor failure"
+right = ["C3", "G3", "S2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "fault detection time"
+right = ["J1", "Sn1", "G3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "loss of braking"
+right = ["G2", "Sn1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "excess braking"
+right = ["G6", "Sn4", "CG1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "operating temperature"
+right = ["S3", "C2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "freezing"
+right = ["G8", "G9", "S3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "what happens below freezing"
+right = ["G9", "S3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "when the driver requests braking"
+right = ["G2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "software fault"
+right = ["CG2", "Sn6", "G5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "shared causes"
+right = ["G5", "S2", "FC2", "Sn3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "independent review"
+right = ["FG7"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hazardous events rated"
+right = ["HG4", "HSn3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "design changes"
+right = ["FG6", "FSn5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "training of the team"
+right = ["FSn1", "FG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "how fast does the backup brake"
+right = ["G4", "Sn2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "wet road"
+right = ["C2", "Sn2", "Sn7"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "operating conditions"
+right = ["C2", "G1", "HG1", "HG3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "guide words"
+right = ["HSn1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "prototype braked by itself"
+right = ["Sn5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "where do we argue about sensor failure"
+right = ["C3", "G3", "S2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "is the FMEA up to date"
+right = ["FG6", "FSn5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "who was in the FMEA team"
+right = ["FG2", "FSn1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "time budget"
+right = ["J1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "test of braking force"
+right = ["Sn7"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "ペダル センサー"
+right = ["C3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "\uFF8D\uFF9F\uFF80\uFF9E\uFF99 \uFF7E\uFF9D\uFF7B\uFF70"
+right = ["C3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "ぺだるせんさー"
+right = ["C3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "故障 検出"
+right = ["G3", "S2", "J1", "Sn1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "氷点未満"
+right = ["S3"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "共通の原因"
+right = ["S2", "FC2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "設計変更"
+right = ["FG6", "FSn5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "運転状況"
+right = ["HG3", "HSn2", "HS1"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "安全目標"
+right = ["C1", "HG1", "HG4", "HSn3", "G2", "G6", "G7"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "レビュー 指摘"
+right = ["FG7", "FSn6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "危険事象 評価"
+right = ["HG4"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "ペダル 不具合"
+right = ["C3", "G5", "CG2", "Sn6", "Sn8"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "センサー 故障"
+right = ["C3", "G3", "S2"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "how is remote operation handled"
+right = ["G74", "EV_82"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "ethics"
+right = ["S17", "EV_29"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "crash"
+right = ["G73", "EV_81"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "first responders"
+right = ["G75", "EV_83"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "trip interruption"
+right = ["G72", "EV_80"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "safety board"
+right = ["G21", "CTX_15", "EV_27"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "regulation"
+right = ["G22", "S16", "EV_28"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "data recording"
+right = ["G44", "S36"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "security standards"
+right = ["G42"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "ハザード分析"
+right = ["G53", "S33", "S45", "EV_61", "G37"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "subject"
+typed = "倫理"
+right = ["S17", "EV_29"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "absent"
+typed = "cybersecurity"
+nowhere = ["cybersecurity"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "absent"
+typed = "ISO 21448"
+nowhere = ["21448"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "absent"
+typed = "winter test"
+nowhere = ["winter"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "absent"
+typed = "TR-114"
+nowhere = ["TR-114"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "absent"
+typed = "冬期 試験"
+nowhere = ["冬期"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "absent"
+typed = "safety culture"
+nowhere = ["culture"]
+
+[[search]]
+case = "sacm/oasc-ja.sacm.xmi"
+task = "absent"
+typed = "訓練"
+nowhere = ["訓練"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "TT-12 table-3"
+right = ["Sn2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "cites"
+typed = "Change log CL-4.2"
+right = ["FSn5"]
+
+# Typed otherwise than the case has it (FN8, FN9).
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydralic backup"
+right = ["G4", "C3", "G5"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "hydrualics"
+right = ["G4", "C3", "G5", "FG2"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "failure mode and effects analysis"
+right = ["FC1", "FG1", "FG2", "FG3", "FG6"]
+
+[[search]]
+case = "demo/braking/braking.sacm"
+task = "subject"
+typed = "detecting failures"
+right = ["G3", "G4"]

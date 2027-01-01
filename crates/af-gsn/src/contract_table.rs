@@ -92,9 +92,13 @@ pub struct Cited {
     /// for one in no language.
     pub name_language: Option<String>,
     pub statement_language: Option<String>,
+    /// The module that takes part for it: the participant module whose interface
+    /// it is cited through, or else the one holding it, or, when no
+    /// participant holds it, the argument package holding it.
+    pub module: ModuleAt,
     /// The module that declares it: the participant module holding it, or,
     /// when no participant holds it, the argument package holding it.
-    pub module: ModuleAt,
+    pub declared: ModuleAt,
 }
 
 /// A row of the goals matched (§2:9.4.2 step 1): "Goal", "Required by",
@@ -192,11 +196,26 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         }
         None
     };
+    // The participant module whose interface it is cited through: the one
+    // the user chose where several publish it (W72, #1771).
+    let through = |id: &str| -> Option<&str> {
+        document
+            .get(id)
+            .filter(|module| module.kind() == SacmKind::ArgumentPackageInterface)
+            .and_then(|interface| modules.get(interface.implements()?.as_str()).copied())
+    };
     let cited = |node: &Node| -> Option<Cited> {
         let away = node.away.as_ref()?;
-        let module = participant_of(&away.cites)
+        let declared = participant_of(&away.cites)
             .and_then(module_at)
             .or_else(|| module_at(&away.package))?;
+        let module = node
+            .contract
+            .as_ref()
+            .filter(|_| document.contains(away.cites.as_str()))
+            .and_then(|_| through(&away.module))
+            .and_then(module_at)
+            .unwrap_or_else(|| declared.clone());
         Some(Cited {
             away: node.id.clone(),
             held: node.module.clone(),
@@ -208,6 +227,7 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             name_language: node.name_language.clone(),
             statement_language: node.statement_language.clone(),
             module,
+            declared,
         })
     };
 
@@ -272,16 +292,23 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
             if away_goal(below) {
                 found.push(below);
             } else if below.kind == NodeKind::Solution {
-                evidenced = true;
+                // One step 2 lists, and no other, so that a goal is never
+                // missing from both tables: an away solution whose module is
+                // known. A Solution of the contract module's own is no
+                // evidence a participant gives: SACM 2.3 §11.5 lets a binding
+                // hold only citations.
+                evidenced |= cited(below).is_some();
             } else if let Some(further) = support.get(id) {
                 stack.extend(further.iter().rev().copied());
             }
         }
         under.push((node, found, evidenced));
     }
-    // An away goal that another addresses is that one's support.
+    // An away goal that another addresses is that one's support, where that
+    // one has a row to say so.
     let addresses: HashSet<&str> = under
         .iter()
+        .filter(|(node, _, _)| cited(node).is_some())
         .flat_map(|(_, found, _)| found.iter().map(|node| node.id.as_str()))
         .collect();
     let mut matched = Vec::new();
@@ -359,7 +386,7 @@ pub fn contract_table(document: &Document, view: &View, contract: &str) -> Optio
         .collect();
 
     // Away element references between participant modules (step 3).
-    let may_cite = crate::wellformed::CitedInContract::new(document, view);
+    let may_cite = crate::wellformed::CitedInContract::new(document);
     let cross_references: Vec<CrossReference> = view
         .nodes
         .iter()

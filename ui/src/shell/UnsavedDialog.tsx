@@ -154,6 +154,55 @@ export function UnsavedDialog({
 }
 
 /**
+ * Asks before a text the core refused is lost with the open file (S11):
+ * it is in its field alone, so no save keeps it and none is offered.
+ * Changes to the case not saved are asked about here too, once.
+ */
+export function UnappliedTextDialog({
+  name,
+  asked,
+  t,
+  onBack,
+  onWithout,
+}: {
+  /** The open file's name. */
+  name: string;
+  /** How many texts, whether the case has changes not saved, and whether the file is closed, not another opened; null for no question. */
+  asked: { count: number; modified: boolean; closes: boolean } | null;
+  t: T;
+  onBack: () => void;
+  onWithout: () => void;
+}) {
+  const { count = 1, modified = false, closes = false } = asked ?? {};
+  const title: MessageKey = closes ? (modified ? 'unappliedCloseUnsaved' : 'unappliedClose') : modified ? 'unappliedOpenUnsaved' : 'unappliedOpen';
+  // The text and the changes are more than one thing.
+  const things = modified ? count + 1 : count;
+  return (
+    <Dialog
+      role="alertdialog"
+      title={t(title, { count, name })}
+      open={asked !== null}
+      onOpenChange={(next) => {
+        if (!next) onBack();
+      }}
+      actions={(close) => (
+        <>
+          <Button data-testid="unapplied-back" onClick={close}>
+            {t('unappliedBack')}
+          </Button>
+          <Button variant="danger" data-testid="unapplied-without" onClick={onWithout}>
+            {t(closes ? 'unappliedCloseWithout' : 'unappliedOpenWithout', { count: things })}
+          </Button>
+        </>
+      )}
+    >
+      {/* The title asks it all (DU1). */}
+      {null}
+    </Dialog>
+  );
+}
+
+/**
  * Asks before a review report replaces a review with changes not saved to
  * a report (RR6).
  */

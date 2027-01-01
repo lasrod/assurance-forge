@@ -106,6 +106,9 @@ Overview has now.
      after Cancel stopped an open comes from the same worker; it was always
      this one's.
 
+Since then too, `startApplication` takes further patterns that ship with an
+application ([the library](pattern-templates.md), T6).
+
 Added since, as views need it:
 
 - `select` chooses an element and stays in the view; `showElement` leaves for

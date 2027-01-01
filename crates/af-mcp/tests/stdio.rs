@@ -9,10 +9,13 @@
 #[path = "../../af-files/tests/common/tried.rs"]
 mod tried;
 
+mod folder;
+
 use std::io::{BufRead as _, BufReader, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 
+use folder::Folder;
 use serde_json::{Value, json};
 use tried::tried;
 
@@ -24,6 +27,8 @@ struct Client {
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
     next: u64,
+    /// How many bytes the last answer `send` gave was, its line whole.
+    received: usize,
     /// The revision spoken: the handshake's, or metadata on each request.
     revision: &'static str,
     /// What the handshake answered, on the revision that has one.
@@ -83,6 +88,7 @@ impl Client {
             stdin,
             stdout,
             next: 0,
+            received: 0,
             revision,
             initialized: Value::Null,
             rest: Vec::new(),
@@ -165,6 +171,13 @@ impl Client {
                 .read_line(&mut line)
                 .unwrap_or_else(|error| panic!("read: {error}"));
             assert!(read > 0, "af-mcp closed its output");
+            // MC7, of every answer to every test: the line, as it is sent.
+            assert!(
+                line.len() <= af_agent::ANSWER_BYTES_MAX,
+                "{method}: {} bytes",
+                line.len()
+            );
+            self.received = line.len();
             let message: Value =
                 serde_json::from_str(&line).unwrap_or_else(|error| panic!("{error}: {line}"));
             if message["id"] == id {
@@ -279,9 +292,8 @@ impl Drop for Client {
 
 /// A scratch folder for one test, with `cases` copied into it from the
 /// samples.
-fn scratch(test: &str, cases: &[&str]) -> PathBuf {
-    let folder = std::env::temp_dir().join(format!("af-mcp-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
+fn scratch(test: &str, cases: &[&str]) -> Folder {
+    let folder = Folder::new(test);
     std::fs::create_dir_all(&folder).unwrap_or_else(|error| panic!("setup: {error}"));
     for case in cases {
         let from =
@@ -326,6 +338,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "element",
                 "cited_file",
                 "argument_tree",
+                "find",
                 "problems",
                 "patterns",
                 "pattern",
@@ -334,6 +347,8 @@ fn both_revisions_list_the_tools_with_their_schemas() {
                 "review_request",
                 "guidelines",
                 "review_packet",
+                "review_packets",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -358,6 +373,7 @@ fn both_revisions_list_the_tools_with_their_schemas() {
             let read_only = tool["annotations"]["readOnlyHint"] == true;
             let writes = [
                 "open_case",
+                "record_reviews",
                 "file_finding",
                 "mark_nothing_found",
                 "assess",
@@ -605,9 +621,6 @@ fn af_mcps_log_is_json_lines_naming_each_refusal_and_never_the_token() {
     let token = &app.server.record().token;
     assert!(token.len() >= 32 && !log.contains(token.as_str()), "{log}");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -668,8 +681,28 @@ fn a_path_out_of_the_allowed_folders_is_refused() {
     let cases = client.answered("cases", json!({}));
     assert_eq!(cases["cases"].as_array().map(Vec::len), Some(1), "{cases}");
     assert_eq!(cases["more"], false);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
+}
+
+// #1924: on a file there is no request to review, so one named is refused
+// and nothing is recorded; and no count is given of what is left.
+#[test]
+fn many_nodes_on_a_file_are_of_no_request() {
+    let allowed = scratch("many-on-a-file", &["prechecks.sacm.xmi"]);
+    let mut client = Client::start(&[&allowed], LEGACY);
+    client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+    let packets = client.answered("review_packets", json!({ "nodes": ["G1", "G3"] }));
+    assert!(packets.get("skipped_total").is_none(), "{packets}");
+    let reviews =
+        json!([{ "packet": packets["nodes"][0]["packet_ref"], "others_no_finding": true }]);
+    let of_none = ("AF-MCP-017".to_owned(), Vec::new());
+    let asked = json!({ "request": "R1" });
+    assert_eq!(client.refused("review_packets", asked), of_none);
+    let asked = json!({ "request": "R1", "reviews": reviews });
+    assert_eq!(client.refused("record_reviews", asked), of_none);
+    let recorded = client.answered("record_reviews", json!({ "reviews": reviews }));
+    assert!(recorded["reviews"][0]["assessed"].as_u64() > Some(0));
+    assert!(recorded.get("left").is_none(), "{recorded}");
+    assert!(recorded.get("skipped_total").is_none(), "{recorded}");
 }
 
 // #1025: over stdio, on a file, the text a Solution cites is given as data,
@@ -725,7 +758,6 @@ fn on_a_file_the_text_a_solution_cites_is_read_and_the_rest_refused() {
         client.refused("cited_file", json!({ "node": "G1" })).0,
         "AF-MCP-038"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A link at `link` to the file `target`. Making one needs a right Windows
@@ -775,8 +807,6 @@ fn a_case_linked_from_outside_has_no_report_there() {
     let other = scratch("report-other", &[]);
     let link = other.join("brake.sacm.xmi");
     if !link_file(&allowed.join("prechecks.sacm.xmi"), &link) {
-        let _ = std::fs::remove_dir_all(&allowed);
-        let _ = std::fs::remove_dir_all(&other);
         return;
     }
     let mut client = Client::start(&[&allowed], LEGACY);
@@ -794,8 +824,6 @@ fn a_case_linked_from_outside_has_no_report_there() {
     );
     assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-001");
     assert_eq!(listed(&other), vec!["brake.sacm.xmi".to_owned()]);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -813,8 +841,6 @@ fn a_report_is_not_written_through_a_folder_linked_out() {
     // report there yet: the report is not written through it.
     assert!(std::fs::rename(&inner, allowed.join("moved")).is_ok());
     if !link_folder(&other, &inner) {
-        let _ = std::fs::remove_dir_all(&allowed);
-        let _ = std::fs::remove_dir_all(&other);
         return;
     }
     let (code, arguments) = client.refused("save_review", json!({}));
@@ -841,8 +867,6 @@ fn a_report_is_not_written_through_a_folder_linked_out() {
             .is_file()
     );
     assert_eq!(listed(&other), vec!["into".to_owned()]);
-    let _ = std::fs::remove_dir_all(&allowed);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -857,7 +881,6 @@ fn a_report_that_is_a_link_refuses_the_case() {
     let kept = folder.join("kept.review.json");
     assert!(std::fs::rename(&report, &kept).is_ok());
     if !link_file(&kept, &report) {
-        let _ = std::fs::remove_dir_all(&folder);
         return;
     }
     let written = std::fs::read(&kept).unwrap_or_default();
@@ -873,7 +896,6 @@ fn a_report_that_is_a_link_refuses_the_case() {
     // Put there after the case opened, it is refused at the save.
     assert_eq!(client.refused("save_review", json!({})).0, "AF-MCP-002");
     assert_eq!(std::fs::read(&kept).unwrap_or_default(), written);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1022,7 +1044,6 @@ fn a_finding_is_saved_beside_the_case_and_read_back() {
         Some(1),
         "{review}"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The finding ids of a packet's `CHANGE_HISTORY.prior_findings`.
@@ -1148,7 +1169,6 @@ fn a_later_pass_on_a_file_does_not_read_what_an_earlier_pass_filed() {
     // The review is the reviewing agent's: all of it.
     let review = client.answered("review", json!({}));
     assert_eq!(review["findings"].as_array().map(Vec::len), Some(2));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A reviewer corrects a slip in a finding it filed, and withdraws one
@@ -1246,7 +1266,6 @@ fn a_finding_filed_in_the_review_under_way_is_amended_or_withdrawn_and_saved_so(
         "{said}"
     );
     drop(later);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// In the application, each af-mcp session is a review of its own (MF17):
@@ -1273,8 +1292,72 @@ fn in_the_application_another_session_reads_a_sessions_findings_as_history() {
     let element = later.answered("element", json!({ "id": "G3" }));
     assert_eq!(element_findings(&element), ["F1"]);
     drop((client, later, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// #1860: replay the two findings from the G3 trial. Only the missing
+/// development marker can be supplied from the case itself.
+#[test]
+fn a_review_can_answer_one_finding_and_leave_another_for_the_user() {
+    let dir = instances("review-repairs");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let asked = client.answered("review_request", json!({}));
+    let node = &asked["request"]["nodes"][0]["id"];
+    let packet = client.answered("review_packet", json!({"node":node}));
+    for (pass, guideline, problem, repair) in [
+        (
+            "wording",
+            "CL.5",
+            "G3 gives no limit for what counts as mitigated.",
+            "Provide the approved acceptance criterion and the conditions it covers.",
+        ),
+        (
+            "structure",
+            "EV.1",
+            "G3 has no support and the gap is unmarked.",
+            "Mark G3 undeveloped until supporting evidence is available.",
+        ),
+    ] {
+        client.answered(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "pass": pass, "guideline": guideline,
+                "problem": problem, "repair": repair
+            }),
+        );
+    }
+    let review = client.answered("review", json!({}));
+    let mut fix = json!({
+        "commands": [{"command":"setUndeveloped","element":node,"undeveloped":true}],
+        "state": review["of"]["state"], "answers": review["findings"][1]["id"],
+        "why": "G3 has no supporting elements. Make the gap visible.", "preview": true
+    });
+    let preview = client.answered("propose", fix.clone());
+    assert_eq!(preview["changed"], json!(["G3"]));
+    assert!(preview["proposal"].is_null());
+    fix["preview"] = false.into();
+    let filed = client.answered("propose", fix);
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["proposals"].as_array().map(Vec::len), Some(1));
+    assert_eq!(review["proposals"][0]["answers"], json!(["F2"]));
+    assert_eq!(review["findings"][0]["status"], "open");
+    assert_eq!(
+        client.answered("element", json!({"id": node}))["undeveloped"],
+        false
+    );
+
+    let mut core = app.core.lock().expect("application");
+    let before = core.problems().expect("case").problems;
+    let id = filed["proposal"].as_str().expect("proposal id");
+    assert!(matches!(
+        core.open_proposal(id),
+        af_api::contract::EditResult::Shown { .. }
+    ));
+    let draft = core.problems().expect("draft").problems;
+    assert!(draft.iter().all(|problem| before.contains(problem)));
+    assert_eq!(draft.len() + 1, before.len(), "the one notice is gone");
+    core.close_proposal(2.0);
+    assert_eq!(core.problems().expect("case").problems, before);
 }
 
 /// A review ends when it is saved (MF17, decided by the user on 7 December
@@ -1300,7 +1383,6 @@ fn after_save_review_a_review_in_the_same_session_reads_the_saved_findings() {
     assert_eq!(file_in_pass(&mut client, &again, 0, "Found again."), "F2");
     let sibling = client.answered("review_packet", json!({ "node": "G3" }));
     assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A later review on a file cites an open prior finding that still applies
@@ -1353,7 +1435,6 @@ fn a_later_review_on_a_file_cites_a_prior_finding_and_the_report_keeps_it() {
     assert!(f1["stillApplies"]["at"].is_number(), "{f1}");
     assert_eq!(report["findings"].as_array().map(Vec::len), Some(1));
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A later review on a file says an open prior finding no longer applies,
@@ -1412,7 +1493,6 @@ fn a_later_review_on_a_file_says_a_prior_finding_no_longer_applies_and_the_repor
     );
     assert!(f1["noLongerApplies"]["at"].is_number(), "{f1}");
     assert_eq!(std::fs::read(&case).unwrap_or_default(), case_before);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// In the application, a review ends when a new review request starts, and
@@ -1455,24 +1535,22 @@ fn in_the_application_a_new_request_or_a_persons_resolve_makes_findings_prior() 
     assert_eq!(prior_findings(&sibling), ["F1"], "{sibling}");
     // The user resolves R2's F2 while the review is under way.
     assert!(matches!(
-        core().resolve_finding("F2", Some("Ada"), None, 2.0),
+        core().resolve_finding("F2", None, Some("Ada"), Some("Reworded."), 2.0),
         af_api::contract::ReviewResult::Done { .. }
     ));
     let resolved = client.answered("review_packet", json!({ "node": "G3" }));
     assert_eq!(prior_findings(&resolved), ["F1", "F2"], "{resolved}");
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The challenge round over af-mcp on a pipe (G2 of the challenge round):
-/// with the setting at When I ask, a scripted client's challenge is refused
-/// until the user asks for a challenge, with the meaning; `review_request`
-/// gives the request's kind; a challenge is filed with its kind of doubt
-/// and a node marked as challenged with nothing found, `review` giving
-/// both; a counter goal proposed is refused; the prompts are offered.
+/// a scripted client's challenge is taken with no request (CR17);
+/// `review_request` gives the request's kind; a challenge is filed with its
+/// kind of doubt and a node marked as challenged with nothing found, `review`
+/// giving both; a counter goal proposed waits for the user; the prompts are
+/// offered.
 #[test]
-fn in_the_application_an_agent_challenges_when_the_user_asks() {
+fn in_the_application_an_agent_challenges_asked_or_not() {
     let dir = instances("challenge");
     let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
     let folder = scratch("challenge-application", &[]);
@@ -1503,16 +1581,8 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
         })
     };
     let filing = challenge(&mut client, "G3");
-    let (refused, said) = client.tool("file_finding", filing);
-    assert!(refused, "{said}");
-    assert_eq!(said["code"], "AF-MCP-029", "{said}");
-    assert_eq!(said["arguments"], json!(["whenAsked", "G3"]), "{said}");
-    assert!(
-        said["meaning"]
-            .as_str()
-            .is_some_and(|meaning| meaning.contains("challenge")),
-        "{said}"
-    );
+    let filed = client.answered("file_finding", filing);
+    assert_eq!(filed["finding"], "F1", "{filed}");
     // The user asks for a challenge of G3 and G5.
     let request = match core().ask_challenge(
         af_api::contract::ReviewScope::Branch,
@@ -1530,31 +1600,35 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
     assert_eq!(asked["request"]["kind"], "challenge", "{asked}");
     let filing = challenge(&mut client, "G3");
     let filed = client.answered("file_finding", filing);
-    assert_eq!(filed["finding"], "F1", "{filed}");
+    assert_eq!(filed["finding"], "F2", "{filed}");
     let packet = client.answered("review_packet", json!({ "node": "G5" }));
     client.answered(
         "mark_nothing_found",
         json!({ "packet": packet["packet_ref"], "challenge": true }),
     );
     let review = client.answered("review", json!({}));
-    assert_eq!(review["findings"][0]["doubt"], "rebutting", "{review}");
+    for (n, id) in ["F1", "F2"].into_iter().enumerate() {
+        let finding = &review["findings"][n];
+        assert_eq!(finding["id"], id, "{review}");
+        assert_eq!(finding["doubt"], "rebutting", "{review}");
+        assert_eq!(finding["status"], "open", "{review}");
+    }
     assert_eq!(review["marks"][0]["challenge"], true, "{review}");
     assert_eq!(review["marks"][0]["node"]["id"], "G5", "{review}");
-    // A counter goal while it builds is refused, preview too.
+    // A counter goal is a proposal that waits: the case is as it was.
     let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
-    assert_eq!(
-        client.refused(
-            "propose",
-            json!({
-                "commands": [{ "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }],
-                "state": state, "preview": true
-            }),
-        ),
-        (
-            "AF-MCP-030".to_owned(),
-            vec!["whenAsked".to_owned(), "1".to_owned()]
-        )
+    let revision = core().revision();
+    let proposed = client.answered(
+        "propose",
+        json!({
+            "commands": [{ "command": "challenge", "at": "G3", "line": null, "kind": "Goal" }],
+            "state": state
+        }),
     );
+    assert_eq!(proposed["proposal"], "P1", "{proposed}");
+    let review = client.answered("review", json!({}));
+    assert_eq!(review["proposals"][0]["status"], "open", "{review}");
+    assert_eq!(core().revision(), revision);
     // The method, as prompts.
     let prompts = client.send("prompts/list", json!({}));
     let names: Vec<&str> = prompts["result"]["prompts"]
@@ -1577,17 +1651,13 @@ fn in_the_application_an_agent_challenges_when_the_user_asks() {
         "{prompt}"
     );
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// On a file no challenge is asked (CR11): with af-mcp's `--challenges` at
-/// its default, whenAsked, a challenge and a node marked as challenged are
-/// refused there, a finding with no doubt taken; with whileBuilding, both
-/// are taken, the setting kept over a case opened again; and a word that is
-/// no setting is refused at the start.
+/// On a file too, a challenge and a node marked as challenged are taken with
+/// no option given (CR17); `--challenges`, the option gone, is refused at the
+/// start rather than passed over.
 #[test]
-fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
+fn on_a_file_an_agent_challenges_with_no_option_given() {
     let folder = scratch("challenge-file", &["prechecks.sacm.xmi"]);
     let challenge = |client: &mut Client, node: &str, doubt: Value| {
         let packet = client.answered("review_packet", json!({ "node": node }));
@@ -1618,34 +1688,6 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
     };
     let mut client = Client::start(&[&folder], STATELESS);
     open(&mut client);
-    let (finding, mark) = challenge(&mut client, "G3", json!("rebutting"));
-    assert_eq!(
-        client.refused("file_finding", finding),
-        (
-            "AF-MCP-029".to_owned(),
-            vec!["whenAsked".to_owned(), "G3".to_owned()]
-        )
-    );
-    assert_eq!(
-        client.refused("mark_nothing_found", mark),
-        (
-            "AF-MCP-029".to_owned(),
-            vec!["whenAsked".to_owned(), "G3".to_owned()]
-        )
-    );
-    let (plain, _) = challenge(&mut client, "G3", Value::Null);
-    assert_eq!(client.answered("file_finding", plain)["finding"], "F1");
-    drop(client);
-
-    let mut client = Client::start_with(
-        &[&folder],
-        STATELESS,
-        None,
-        &["--challenges", "whileBuilding"],
-    );
-    open(&mut client);
-    // Opened again: the core is new, the setting is not.
-    open(&mut client);
     let (finding, _) = challenge(&mut client, "G3", json!("undermining"));
     assert_eq!(client.answered("file_finding", finding)["finding"], "F1");
     let (_, mark) = challenge(&mut client, "G5", Value::Null);
@@ -1656,14 +1698,13 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
     drop(client);
 
     let status = Command::new(env!("CARGO_BIN_EXE_af-mcp"))
-        .args(["--challenges", "always"])
+        .args(["--challenges", "never"])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
         .unwrap_or_else(|error| panic!("{error}"));
     assert_eq!(status.code(), Some(2));
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #1024 over af-mcp: an Assumption, a Justification and a Context are
@@ -1674,12 +1715,7 @@ fn on_a_file_an_agent_challenges_only_as_the_command_line_lets_it() {
 #[test]
 fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
     let folder = scratch("challenge-assumption", &["review-packets.sacm.xmi"]);
-    let mut client = Client::start_with(
-        &[&folder],
-        STATELESS,
-        None,
-        &["--challenges", "whileBuilding"],
-    );
+    let mut client = Client::start_with(&[&folder], STATELESS, None, &[]);
     client.answered(
         "open_case",
         json!({ "path": text(&folder.join("review-packets.sacm.xmi")) }),
@@ -1740,10 +1776,9 @@ fn an_agent_challenges_an_assumption_a_justification_and_a_context() {
         "{review}"
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// #1026 over af-mcp in the application, While it builds: `argument_tree`
+/// #1026 over af-mcp in the application, while the case is built: `argument_tree`
 /// names the proposals waiting under a node, for the round to skip it; and
 /// a packet the case moved past in the middle of a round is still refused
 /// with AF-MCP-006, then taken once read again.
@@ -1758,7 +1793,6 @@ fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     };
-    core().set_agent_challenges(af_agent::ChallengeSetting::WhileBuilding);
     let waiting = |client: &mut Client| -> Vec<(String, Value)> {
         let tree = client.answered("argument_tree", json!({ "depth": 6 }));
         tree["rows"]
@@ -1831,8 +1865,6 @@ fn in_the_application_a_round_while_it_builds_sees_what_waits_and_a_stale_packet
     let again = client.answered("review_packet", json!({ "node": "G5" }));
     assert!(client.answered("file_finding", filing(&again))["finding"].is_string());
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// The user stops a review in the application (RP6, RP8 of the review
@@ -1926,8 +1958,6 @@ fn in_the_application_a_cancelled_or_replaced_request_stops_the_agent() {
     ask(&mut core(), "G2");
     client.answered("review_packet", json!({ "node": "G3" }));
     drop((client, app));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1943,7 +1973,6 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     #[cfg(windows)]
     let linked = std::os::windows::fs::symlink_file(&target, &link).is_ok();
     if !tried(linked, "a link") {
-        let _ = std::fs::remove_dir_all(&folder);
         return;
     }
     let mut client = Client::start(&[&folder], STATELESS);
@@ -1959,7 +1988,6 @@ fn a_cases_report_is_beside_the_name_it_was_opened_by() {
     assert_eq!(saved["report"], "brake.review.json");
     assert!(folder.join("brake.review.json").is_file());
     assert!(!inner.join("prechecks-v3.review.json").exists());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1977,7 +2005,6 @@ fn a_case_named_sacm_is_listed_and_its_report_is_beside_it() {
     let saved = client.answered("save_review", json!({}));
     assert_eq!(saved["report"], "brake.review.json");
     assert!(folder.join("brake.review.json").is_file());
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -1992,7 +2019,6 @@ fn a_report_that_cannot_be_read_refuses_the_case() {
             .0,
         "AF-MCP-003"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2013,7 +2039,6 @@ fn a_report_that_does_not_open_refuses_the_case() {
     assert_eq!(arguments.len(), 2, "{arguments:?}");
     assert_eq!(client.answered("status", json!({}))["mode"], "none");
     assert_eq!(std::fs::read(&report).unwrap_or_default(), b"{}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A file of `length` bytes, zeros, made without writing them.
@@ -2035,7 +2060,6 @@ fn a_case_over_the_size_limit_is_refused_by_libsacms_code() {
     assert!(arguments[0].ends_with("huge.sacm.xmi"), "{arguments:?}");
     assert_eq!(arguments[1..], ["SACM-SEC-003"], "{arguments:?}");
     assert_eq!(client.answered("status", json!({}))["mode"], "none");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2059,7 +2083,6 @@ fn a_report_over_its_cap_refuses_the_case_unread() {
         std::fs::metadata(&report).map(|found| found.len()).ok(),
         Some(length)
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -2077,27 +2100,567 @@ fn a_report_put_beside_the_case_over_its_cap_is_not_written_over() {
         std::fs::metadata(&report).map(|found| found.len()).ok(),
         Some(length)
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 fn a_pattern_over_its_cap_is_not_read() {
     // SD14: a pattern file larger than 4 MiB, padded after its last tag
     // with what XML allows there, is no pattern af-mcp reads; one at the
-    // cap is.
+    // cap is, and its text is then larger than an answer may be (MC7).
     let folder = scratch("pattern-too-large", &[]);
     let pattern = folder.join(MARKED_PATTERN);
     let mut bytes = marked_pattern().into_bytes();
     bytes.resize(4 * 1024 * 1024, b' ');
     assert!(std::fs::write(&pattern, &bytes).is_ok());
     let mut client = Client::start(&[&folder], LEGACY);
-    client.answered("pattern", json!({ "path": MARKED_PATTERN }));
+    let (code, _) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
+    assert_eq!(code, "AF-MCP-055");
     bytes.push(b' ');
     assert!(std::fs::write(&pattern, &bytes).is_ok());
     let (code, arguments) = client.refused("pattern", json!({ "path": MARKED_PATTERN }));
     assert_eq!(code, "AF-MCP-003");
     assert_eq!(arguments.len(), 1, "{arguments:?}");
-    let _ = std::fs::remove_dir_all(&folder);
+}
+
+/// Sets how long G3's statement is, in the case af-mcp then reads.
+type Lengthen<'a> = Box<dyn Fn(&mut Client, usize) + 'a>;
+
+/// MC7: the whole line af-mcp writes is held to the limit, on a file and over
+/// the link alike. An answer of the limit, to within what one more character
+/// adds, is sent; with that character more, it is refused, nothing of it sent.
+#[test]
+fn an_answer_over_the_limit_is_refused_whole_and_one_at_it_is_sent() {
+    let folder = scratch("answer-limit", &[]);
+    let case = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/sacm/assurance-forge-braking-example.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    // G3's statement as its file has it, found once.
+    let held = case
+        .split_once("xmi:id=\"G3\"")
+        .and_then(|(_, after)| after.split_once("<description"))
+        .and_then(|(_, after)| after.split_once("content=\""))
+        .and_then(|(_, after)| after.split_once('"'))
+        .map(|(text, _)| text.to_owned())
+        .unwrap_or_else(|| panic!("setup: G3's statement"));
+    assert_eq!(case.matches(&held).count(), 1, "setup: {held}");
+    let dir = instances("answer-limit");
+    for mode in ["file", "application"] {
+        let app = (mode == "application").then(|| {
+            application(
+                &dir,
+                "assurance-forge-braking-example.sacm.xmi",
+                Fail::Never,
+            )
+        });
+        let at = app.as_ref().map(|_| &*dir);
+        let mut client = Client::start_in(&[&folder], STATELESS, at);
+        // On a file, the case written anew with the statement and opened.
+        let lengthen: Lengthen = match &app {
+            Some(app) => Box::new(|_, length| {
+                let mut core = app
+                    .core
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let set = core.set_text(
+                    "G3",
+                    af_api::contract::TextField::Statement,
+                    &"a".repeat(length),
+                );
+                assert!(matches!(set, af_api::contract::EditResult::Applied { .. }));
+            }),
+            None => Box::new(|client, length| {
+                let long = case.replacen(&held, &"a".repeat(length), 1);
+                std::fs::write(folder.join("long.sacm"), long)
+                    .unwrap_or_else(|error| panic!("setup: {error}"));
+                client.answered("open_case", json!({ "path": "long.sacm" }));
+            }),
+        };
+        let mut read = |length: usize| {
+            lengthen(&mut client, length);
+            let (refused, said) = client.tool("element", json!({ "id": "G3" }));
+            (refused, said, client.received)
+        };
+        const LIMIT: usize = af_agent::ANSWER_BYTES_MAX;
+        let (_, _, first) = read(200_000);
+        let (_, said, second) = read(200_001);
+        assert_eq!(said["of"]["mode"], mode, "{mode}");
+        // Each character is sent twice, in the text and in what is structured.
+        let each = second - first;
+        assert_eq!(each, 2, "{mode}");
+        let most = 200_000 + (LIMIT - first) / each;
+        let (refused, said, sent) = read(most);
+        assert!(!refused, "{mode}: {said}");
+        assert_eq!(
+            said["statement"].as_str().map(str::len),
+            Some(most),
+            "{mode}"
+        );
+        assert!(sent <= LIMIT && sent + each > LIMIT, "{mode}: {sent}");
+        let (refused, said, small) = read(most + 1);
+        assert!(refused, "{mode}");
+        assert_eq!(said["code"], "AF-MCP-055", "{mode}");
+        assert_eq!(
+            said["arguments"],
+            json!([(sent + each).to_string(), LIMIT.to_string()]),
+            "{mode}"
+        );
+        assert!(small < 4_096, "{mode}: {small} bytes of a refusal");
+        // The agent goes on with what is smaller.
+        client.answered("element", json!({ "id": "G1" }));
+    }
+}
+
+/// `prechecks.sacm.xmi` with the text of each node named the one given.
+fn with_texts(texts: &[(&str, &str)]) -> String {
+    let mut case = std::fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/sacm/prechecks.sacm.xmi"),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error}"));
+    for (node, text) in texts {
+        let from = case
+            .find(&format!("xmi:id=\"{node}\""))
+            .and_then(|at| Some(at + case[at..].find("<description")?))
+            .and_then(|at| Some(at + case[at..].find("content=\"")? + "content=\"".len()))
+            .unwrap_or_else(|| panic!("setup: {node}'s text"));
+        let to = from + case[from..].find('"').unwrap_or_default();
+        case.replace_range(from..to, text);
+    }
+    case
+}
+
+/// The nodes `answer` of `review_packets` gives, and those it passes over with
+/// their code.
+fn given_and_skipped(answer: &Value) -> (Vec<String>, Vec<(String, String)>) {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let given = list(&answer["nodes"])
+        .iter()
+        .map(|node| text(&node["element"]["element_id"]))
+        .collect();
+    let skipped = list(&answer["skipped"])
+        .iter()
+        .flat_map(|each| {
+            assert!(each["meaning"].is_string(), "{answer}");
+            let code = text(&each["code"]);
+            list(&each["nodes"]).into_iter().map(move |node| {
+                (
+                    node["node"].as_str().unwrap_or_default().to_owned(),
+                    code.clone(),
+                )
+            })
+        })
+        .collect();
+    (given, skipped)
+}
+
+/// MF29, MC7: a node whose profile has no passes has no smaller part to read,
+/// so one whose packet is over what af-mcp sends is passed over, saying so:
+/// the nodes after it are given, and asking for the next comes to an end, for
+/// a review request in the application and for the nodes named on a file.
+#[test]
+fn a_node_too_large_to_send_alone_is_passed_over_and_asking_for_the_next_ends() {
+    const SAMPLE: &str = "prechecks.sacm.xmi";
+    // Sn3's is a third as long as Sn1's: what JSON escapes, it escapes twice
+    // in the text. Sn2's is over a packet's 64,000 bytes, and is sent alone.
+    let case = with_texts(&[
+        ("Sn1", &"a".repeat(600_000)),
+        ("Sn2", &"a".repeat(100_000)),
+        ("Sn3", &"\\".repeat(200_000)),
+    ]);
+    let folder = scratch("packets-too-large", &[]);
+    std::fs::write(folder.join(SAMPLE), &case).unwrap_or_else(|error| panic!("setup: {error}"));
+    let dir = instances("packets-too-large");
+    let nodes = ["Sn1", "Sn2", "Sn3", "G3"];
+    let too_large = ["Sn1", "Sn3"].map(|node| (node.to_owned(), "AF-MCP-055".to_owned()));
+    for mode in ["file", "application"] {
+        let app = (mode == "application").then(|| {
+            let held = Held {
+                case: SAMPLE.to_owned(),
+                bytes: case.clone().into_bytes(),
+                review: None,
+                nodes: nodes.map(str::to_owned).to_vec(),
+            };
+            let app = application_with(&dir, held, Fail::Never);
+            let asked = app
+                .core
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .ask_review(
+                    af_api::contract::ReviewScope::Element,
+                    nodes.map(str::to_owned).to_vec(),
+                    None,
+                    1.0,
+                );
+            assert!(matches!(asked, af_api::contract::ReviewResult::Done { .. }));
+            app
+        });
+        let mut client = Client::start_in(&[&folder], STATELESS, app.as_ref().map(|_| &*dir));
+        if app.is_none() {
+            client.answered("open_case", json!({ "path": SAMPLE }));
+        }
+        for node in ["Sn1", "Sn3"] {
+            let (code, _) = client.refused("review_packet", json!({ "node": node }));
+            assert_eq!(code, "AF-MCP-055", "{mode}: setup: {node}'s packet fits");
+        }
+        let mut left: Vec<&str> = nodes.to_vec();
+        let (mut given, mut skipped) = (Vec::new(), Vec::new());
+        for turn in 0.. {
+            assert!(turn < 5, "{mode}: never done: {given:?} {skipped:?}");
+            let asked = match app {
+                Some(_) => json!({}),
+                None => json!({ "nodes": left }),
+            };
+            let answer = client.answered("review_packets", asked);
+            let (now, passed) = given_and_skipped(&answer);
+            // Over a packet's size, so with no other.
+            assert!(
+                !now.contains(&"Sn2".to_owned()) || now.len() == 1,
+                "{now:?}"
+            );
+            if app.is_some() && !now.is_empty() {
+                // Done, so that the request goes on to the next.
+                let reviews: Vec<Value> = (answer["nodes"].as_array().into_iter().flatten())
+                    .map(|packet| json!({ "packet": packet["packet_ref"], "others_no_finding": true }))
+                    .collect();
+                let recorded = client.answered("record_reviews", json!({ "reviews": reviews }));
+                // Passed over, and not among those left to give.
+                assert_eq!(
+                    recorded["skipped_total"], answer["skipped_total"],
+                    "{recorded}"
+                );
+                assert_eq!(recorded["left"], answer["left"], "{recorded}");
+            }
+            given.extend(now);
+            skipped.extend(passed);
+            let next = answer["left"]
+                .as_u64()
+                .unwrap_or_else(|| panic!("{answer}"));
+            let next = usize::try_from(next).unwrap_or_default();
+            if next == 0 {
+                break;
+            }
+            assert!(next < left.len(), "{mode}: {answer}");
+            left.drain(..left.len() - next);
+            if app.is_none() {
+                // The one an agent goes on from.
+                assert_eq!(answer["next"], left[0], "{answer}");
+            }
+        }
+        assert_eq!(given, ["Sn2", "G3"], "{mode}");
+        // Those and no other; of a request, named again once no other is left.
+        let mut seen: Vec<(String, String)> = Vec::new();
+        for each in skipped {
+            if !seen.contains(&each) {
+                seen.push(each);
+            } else {
+                assert!(app.is_some(), "{each:?} twice");
+            }
+        }
+        assert_eq!(seen, too_large, "{mode}");
+        if app.is_some() {
+            // No other is left: they are named again, both, and still counted.
+            let answer = client.answered("review_packets", json!({}));
+            assert_eq!(given_and_skipped(&answer), (Vec::new(), too_large.to_vec()));
+            assert_eq!(answer["left"], 0, "{answer}");
+            assert_eq!(answer["skipped_total"], 2, "{answer}");
+        }
+        drop(app);
+    }
+}
+
+/// MF29, at the limit: a node alone is given up to 1 KiB before what af-mcp
+/// sends, and one over it is passed over, never the whole call refused. A
+/// goal's is passed over to be read pass by pass, and a pass too large in
+/// turn is refused with what that means.
+#[test]
+fn a_node_alone_is_given_up_to_what_is_sent() {
+    const LIMIT: usize = af_agent::ANSWER_BYTES_MAX;
+    let folder = scratch("packets-at-the-limit", &[]);
+    let mut client = Client::start(&[&folder], STATELESS);
+    let mut read = |node: &str, letter: &str, length: usize| {
+        let case = with_texts(&[(node, &letter.repeat(length))]);
+        std::fs::write(folder.join("long.sacm"), case)
+            .unwrap_or_else(|error| panic!("setup: {error}"));
+        client.answered("open_case", json!({ "path": "long.sacm" }));
+        let answer = client.answered("review_packets", json!({ "nodes": [node] }));
+        (given_and_skipped(&answer), client.received)
+    };
+    // The packet holds the text twice, and is itself sent twice. A backslash
+    // is two bytes in what is structured, and four in the text.
+    for (letter, each) in [("a", 4), ("\\", 12)] {
+        let (_, first) = read("Sn1", letter, 50_000);
+        let (_, second) = read("Sn1", letter, 50_001);
+        assert_eq!(second - first, each, "{letter}");
+        let most = 50_000 + (LIMIT - first) / each;
+        let (said, sent) = read("Sn1", letter, most - 1_024 / each);
+        assert_eq!(said, (vec!["Sn1".to_owned()], Vec::new()), "{letter}");
+        assert!(sent <= LIMIT && sent > LIMIT - 1_100, "{letter}: {sent}");
+        let (said, _) = read("Sn1", letter, most + 1);
+        let over = vec![("Sn1".to_owned(), "AF-MCP-055".to_owned())];
+        assert_eq!(said, (Vec::new(), over), "{letter}");
+    }
+
+    let (said, _) = read("G3", "a", 600_000);
+    let by_pass = vec![("G3".to_owned(), "AF-MCP-052".to_owned())];
+    assert_eq!(said, (Vec::new(), by_pass));
+    let (code, size_and_passes) = client.refused("review_packet", json!({ "node": "G3" }));
+    assert_eq!(code, "AF-MCP-052");
+    assert_eq!(size_and_passes.len(), 5, "{size_and_passes:?}");
+    let pass = &size_and_passes[1];
+    let (code, _) = client.refused("review_packet", json!({ "node": "G3", "pass": pass }));
+    assert_eq!(code, "AF-MCP-055");
+}
+
+/// MC7, of a tool that changes something: a finding whose answer would be over
+/// the limit, a warning for each of the many identifiers it names that no node
+/// has, is filed once, and the agent is told that it was, not that it was
+/// refused, on a file and over the link.
+#[test]
+fn a_change_whose_answer_is_over_the_limit_is_said_to_be_done() {
+    let folder = scratch("done-not-sent", &["prechecks.sacm.xmi"]);
+    let dir = instances("done-not-sent");
+    let problem = (10_000..15_000)
+        .map(|number| format!("G{number}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    for mode in ["file", "application"] {
+        let app =
+            (mode == "application").then(|| application(&dir, "prechecks.sacm.xmi", Fail::Never));
+        let at = app.as_ref().map(|_| &*dir);
+        let mut client = Client::start_in(&[&folder], STATELESS, at);
+        if app.is_none() {
+            client.answered("open_case", json!({ "path": "prechecks.sacm.xmi" }));
+        }
+        let packet = client.answered("review_packet", json!({ "node": "G3" }));
+        let pass = &packet["packet"]["passes"][0];
+        let (refused, said) = client.tool(
+            "file_finding",
+            json!({
+                "packet": packet["packet_ref"], "pass": pass["id"],
+                "guideline": pass["guideline_ids"][0], "problem": problem
+            }),
+        );
+        // MCP has no other way to say it: an answer that is not an error must
+        // follow the tool's output schema.
+        assert!(refused, "{mode}: setup: the answer fits");
+        assert_eq!(said["code"], "AF-MCP-056", "{mode}: {said}");
+        assert_eq!(said["arguments"][1], "1048576", "{mode}: {said}");
+        let meaning = said["meaning"].as_str().unwrap_or_default();
+        assert!(meaning.starts_with("The call was carried out"), "{meaning}");
+        assert!(meaning.contains("Do not make the call again"), "{meaning}");
+        let review = client.answered("review", json!({}));
+        assert_eq!(
+            review["findings"].as_array().map(Vec::len),
+            Some(1),
+            "{mode}"
+        );
+        assert_eq!(review["findings"][0]["problem"], *problem, "{mode}");
+        // The log says that it was answered, and with what.
+        let log = client.log();
+        let filed: Vec<Value> = log_lines(&log)
+            .into_iter()
+            .filter(|line| line["tool"] == "file_finding")
+            .collect();
+        assert_eq!(filed.len(), 1, "{log}");
+        assert_eq!(filed[0]["code"], "AF-SEC-017", "{log}");
+        assert_eq!(filed[0]["refusal"], "AF-MCP-056", "{log}");
+        drop(app);
+    }
+}
+
+/// MC7, of a preview: it files nothing, so one whose answer is over the limit
+/// is refused as a read is, not said to be done.
+#[test]
+fn a_preview_whose_answer_is_over_the_limit_is_refused_and_files_nothing() {
+    let dir = instances("preview-limit");
+    // Its answer names what it changes by the id the case gives it.
+    let id = "n".repeat(600_000);
+    let sample = format!(
+        "{}/../../testdata/sacm/prechecks.sacm.xmi",
+        env!("CARGO_MANIFEST_DIR")
+    );
+    let case = std::fs::read_to_string(sample).unwrap_or_else(|error| panic!("setup: {error}"));
+    let held = Held {
+        case: "long.sacm".to_owned(),
+        bytes: case.replace("\"G3\"", &format!("\"{id}\"")).into_bytes(),
+        review: None,
+        nodes: Vec::new(),
+    };
+    let app = application_with(&dir, held, Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let propose = |preview: bool| {
+        json!({
+            "commands": [{ "command": "setText", "element": id, "field": "Statement",
+                           "text": "Brakes hold.", "language": "en" }],
+            "state": state, "preview": preview,
+        })
+    };
+    let proposals = || {
+        app.core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .review()
+            .map_or(0, |review| review.proposals.len())
+    };
+    let (code, sizes) = client.refused("propose", propose(true));
+    assert_eq!(code, "AF-MCP-055", "{sizes:?}");
+    assert_eq!(sizes[1], "1048576");
+    assert_eq!(proposals(), 0);
+    // The same, filed, is said to be done.
+    assert_eq!(client.refused("propose", propose(false)).0, "AF-MCP-056");
+    assert_eq!(proposals(), 1);
+    drop(app);
+}
+
+/// MC7, of `review_changes`, which takes no limit: what AF-MCP-055 tells the
+/// agent to do goes on past what is too large.
+#[test]
+fn past_a_change_too_large_to_tell_an_agent_goes_on_from_a_new_place() {
+    let dir = instances("changes-limit");
+    let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
+    let mut client = Client::start_in(&[], STATELESS, Some(&dir));
+    let packet = client.answered("review_packet", json!({ "node": "G3" }));
+    let pass = &packet["packet"]["passes"][0];
+    client.answered(
+        "file_finding",
+        json!({ "packet": packet["packet_ref"], "pass": pass["id"],
+                "guideline": pass["guideline_ids"][0], "problem": "Vague." }),
+    );
+    let state = client.answered("case_overview", json!({}))["of"]["state"].clone();
+    let mut propose = |text: &str| {
+        client.answered(
+            "propose",
+            json!({
+                "commands": [{ "command": "setText", "element": "G3", "field": "Statement",
+                               "text": text, "language": "en" }],
+                "state": state,
+            }),
+        )["proposal"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let (first, second) = (propose("Brakes stop the car."), propose("Brakes hold."));
+    let reject = |id: &str, note: &str| {
+        let result = app
+            .core
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .reject_proposal(id, Some("Bo"), Some(note), 1.0);
+        assert!(matches!(
+            result,
+            af_api::contract::ReviewResult::Done { .. }
+        ));
+    };
+    let since = client.answered("review", json!({ "limit": 1 }))["since"].clone();
+    reject(&first, &"a".repeat(600_000));
+    let changes = json!({ "since": since });
+    assert_eq!(client.refused("review_changes", changes).0, "AF-MCP-055");
+    let place = client.answered("review", json!({ "limit": 1 }))["since"].clone();
+    reject(&second, "Say how far.");
+    let told = client.answered("review_changes", json!({ "since": place }));
+    assert_eq!(told["rejected"].as_array().map(Vec::len), Some(1), "{told}");
+    assert_eq!(told["rejected"][0]["id"], *second, "{told}");
+    drop(app);
+}
+
+/// MC7, of what is refused, of a resource and of a prompt: what the agent gave
+/// and a refusal would say again is left out when it is very long, and the
+/// refusal says so and keeps its code; a prompt with it is refused.
+#[test]
+fn a_refusal_a_resource_and_a_prompt_are_within_the_limit() {
+    let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    for revision in [LEGACY, STATELESS] {
+        let mut client = Client::start(&[], revision);
+        let (refused, said) = client.tool("status", json!({ long.as_str(): 1 }));
+        assert!(refused);
+        assert_eq!(said["code"], "AF-MCP-011", "{said}");
+        assert_eq!(said["arguments"], json!([]), "{said}");
+        assert_eq!(said["arguments_left_out"], true, "{said}");
+        // One of a usual length is said again.
+        let (_, said) = client.tool("status", json!({ "a": 1 }));
+        assert_eq!(said["arguments"], json!(["a"]), "{said}");
+        assert!(said.get("arguments_left_out").is_none(), "{said}");
+        let read = client.send(
+            "resources/read",
+            json!({ "uri": format!("sccg://guideline/{long}") }),
+        );
+        assert_eq!(read["error"]["data"]["code"], "AF-REVIEW-003", "{read}");
+        assert_eq!(read["error"]["data"]["arguments_left_out"], true, "{read}");
+        let prompt = client.send(
+            "prompts/get",
+            json!({ "name": "review_node", "arguments": { "node": long } }),
+        );
+        assert_eq!(prompt["error"]["data"]["code"], "AF-MCP-055", "{prompt}");
+        // A method there is not, with a name as long.
+        let none = client.send(&long, json!({}));
+        assert_eq!(none["error"]["code"], -32601, "{none}");
+        assert_eq!(none["error"]["message"], "af-mcp has no such method");
+        // The largest resource is within it too, as `send` holds each.
+        let read = client.send("resources/read", json!({ "uri": "sccg://catalogue" }));
+        assert!(read["result"].is_object(), "{read}");
+    }
+}
+
+/// MC7, of what the protocol library refuses before af-mcp sees it (#1978): it
+/// repeats what the agent sent, which is cut when the refusal is over the
+/// limit. Its code is that of the same request with a short text, and so are
+/// the versions of the protocol it tells.
+#[test]
+fn a_refusal_the_protocol_library_makes_is_within_the_limit() {
+    let long = "a".repeat(2 * af_agent::ANSWER_BYTES_MAX);
+    // Longer than what is kept of a text that is cut.
+    let usual = "b".repeat(500);
+    let wrong_type = |text: &str| {
+        [
+            json!({ "name": "status", "arguments": text }),
+            json!({ "name": "status", "arguments": {}, "inputResponses": text }),
+        ]
+    };
+    for revision in [LEGACY, STATELESS] {
+        let mut client = Client::start(&[], revision);
+        for (long, usual) in wrong_type(&long).into_iter().zip(wrong_type(&usual)) {
+            // `send` holds each answer to the limit.
+            let cut = client.send("tools/call", long);
+            let whole = client.send("tools/call", usual);
+            assert_eq!(whole["error"]["code"], -32602, "{whole}");
+            assert!(
+                whole["error"].to_string().contains(&"b".repeat(500)),
+                "{whole}"
+            );
+            assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+            let said = cut["error"].to_string();
+            assert!(said.contains("...") && said.len() < 400, "{cut}");
+        }
+    }
+    let mut client = Client::start(&[], LEGACY);
+    let of_version = |mut params: Value, version: &str| {
+        params["_meta"] = json!({ "io.modelcontextprotocol/protocolVersion": version });
+        params
+    };
+    for (method, params) in [
+        ("tools/call", json!({ "name": "status", "arguments": {} })),
+        ("resources/read", json!({ "uri": "sccg://catalogue" })),
+    ] {
+        let cut = client.send(method, of_version(params.clone(), &long));
+        let whole = client.send(method, of_version(params, &usual));
+        assert_eq!(whole["error"]["code"], -32022, "{whole}");
+        assert_eq!(whole["error"]["data"]["requested"], usual, "{whole}");
+        assert_eq!(cut["error"]["code"], whole["error"]["code"], "{cut}");
+        let requested = format!("{}...", "a".repeat(200));
+        assert_eq!(cut["error"]["data"]["requested"], requested, "{cut}");
+        let supported = &whole["error"]["data"]["supported"];
+        assert!(
+            supported.as_array().is_some_and(|all| !all.is_empty()),
+            "{whole}"
+        );
+        assert_eq!(&cut["error"]["data"]["supported"], supported, "{cut}");
+    }
+    // af-mcp still answers.
+    client.answered("status", json!({}));
 }
 
 #[test]
@@ -2213,7 +2776,6 @@ fn a_libsacm_problem_says_its_templates_words() {
         said.contains("In libSACM's words: {class} {id:?} has {count}"),
         "{said}"
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// What an agent reads of a pattern (pattern plan PT14, G4): each line's
@@ -2490,9 +3052,6 @@ fn a_pattern_reads_as_the_diagram_draws_it() {
         }),
     );
     assert!(filed["proposal"].is_string(), "{filed}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&pattern_dir);
 }
 
 #[test]
@@ -2592,8 +3151,6 @@ fn a_branch_of_three_levels_is_proposed_in_one_call_with_local_names() {
     );
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2630,8 +3187,6 @@ fn a_module_added_renamed_or_removed_reaches_propose() {
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-061"), "{said}");
     assert!(said.to_string().contains("holds elements"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2690,8 +3245,6 @@ fn a_choice_reaches_propose_and_its_refusals_say_what_they_mean() {
         assert!(said.to_string().contains(code), "{said}");
         assert!(said.to_string().contains(meaning), "{said}");
     }
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2739,8 +3292,6 @@ fn a_module_reference_reaches_propose_and_the_element_says_what_it_names() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-074"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2865,8 +3416,6 @@ fn an_away_element_reaches_propose_and_its_refusals_say_what_they_mean() {
     );
     assert!(refused, "{said}");
     assert!(said.to_string().contains("AF-EDIT-070"), "{said}");
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -2971,7 +3520,6 @@ fn an_agent_reads_what_an_away_element_repeats_and_is_sent_to_review_it_there() 
         .unwrap_or_else(|| panic!("{evidence}"));
     assert_eq!(away["element_type"], "GSN Solution", "{away}");
     assert_eq!(away["away"]["cites"], "BSn1", "{away}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 // ===== The link to the open application (milestone 5, step 2, DL1 to DL4, DL11) =====
@@ -3234,6 +3782,7 @@ fn application_with(instances: &Path, held: Held, fail: Fail) -> Application {
         handler,
         af_link::Limits::default(),
         Some(events),
+        None,
     )
     .unwrap_or_else(|error| panic!("application: {error}"));
     Application {
@@ -3258,10 +3807,8 @@ impl Application {
     }
 }
 
-fn instances(test: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("af-mcp-link-{test}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn instances(test: &str) -> Folder {
+    Folder::new(&format!("link-{test}"))
 }
 
 #[test]
@@ -3339,7 +3886,6 @@ fn with_the_application_open_the_agent_works_on_its_case() {
     let (code, _) = client.refused("element", json!({ "id": "G3", "extra": 1 }));
     assert_eq!(code, "AF-MCP-011");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3437,7 +3983,6 @@ fn au7_review_changes_waits_in_af_mcp_until_the_user_decides() {
         "AF-MCP-012"
     );
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3457,7 +4002,6 @@ fn a_wait_holds_one_connection_to_the_application() {
     client.answered("review", json!({}));
     assert_eq!(app.connections() - connected, 2);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3475,7 +4019,6 @@ fn a_wait_goes_on_when_its_connection_closes() {
     assert!(app.calls("review_changes") >= 4, "it waited on");
     assert_eq!(app.connections() - connected, 2, "one more, then held");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -3513,8 +4056,6 @@ fn the_session_heals_as_the_application_comes_and_goes() {
     let app = application(&dir, "prechecks.sacm.xmi", Fail::Never);
     assert_eq!(client.answered("status", json!({}))["mode"], "application");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -3537,8 +4078,6 @@ fn several_applications_are_refused_and_counted() {
         ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
     );
     drop((first, second));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -3577,15 +4116,13 @@ fn a_read_is_tried_again_and_a_change_is_never_sent_twice() {
     let app = application(
         &dir,
         "prechecks.sacm.xmi",
-        Fail::FirstReviewWithAnother(dir.clone(), second.server.record().clone()),
+        Fail::FirstReviewWithAnother(dir.to_path_buf(), second.server.record().clone()),
     );
     assert_eq!(
         client.refused("review", json!({})),
         ("AF-MCP-007".to_owned(), vec!["2".to_owned()])
     );
     drop((app, second));
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&other);
 }
 
 #[test]
@@ -3621,8 +4158,6 @@ fn a_review_not_saved_on_a_file_keeps_af_mcp_there_until_it_is() {
     assert_eq!(review["of"]["mode"], "application", "{review}");
     assert!(review["of"].get("waiting").is_none(), "{review}");
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 // ===== Text as data (MF10, RA15) =====
@@ -3883,8 +4418,9 @@ const ENTRIES: &[Entry] = &[
     // where the location led; a refusal carries ids, and the path only of
     // a file found inside an allowed folder (AF-MCP-043, AF-MCP-044). No
     // sample's cited file is there, so each call here is refused, and the
-    // refusals are checked to carry none of the case's text; what an
-    // answer carries is cited_file.rs's.
+    // refusals are checked to carry none of the case's text; those with a
+    // path are `probe_cited_paths`'s, and what an answer carries is
+    // cited_file.rs's.
     Entry {
         tool: "cited_file",
         calls: |probe| {
@@ -3968,6 +4504,36 @@ const ENTRIES: &[Entry] = &[
             "rows.*.contract_module.name",
         ],
     },
+    // A row's texts, and what it is on, in or under, by their identifiers.
+    // `nowhere`, `lacks` and `asked` are the caller's own words.
+    Entry {
+        tool: "find",
+        calls: |probe| {
+            vec![
+                json!({ "text": "INJECTED", "limit": 200 }),
+                // A word in another form, for what it has instead.
+                json!({ "text": "INJECTS" }),
+                json!({ "text": probe.goal }),
+                json!({ "kind": ["goal", "term", "module", "line", "claimPoint", "pattern"],
+                        "limit": 200 }),
+                json!({ "text": "the", "under": [probe.goal] }),
+                json!({ "text": "the", "under": ["NOPE"] }),
+                json!({ "text": "the", "language": ["xx"] }),
+                json!({}),
+            ]
+        },
+        case_text: &[
+            "rows.*.identifier",
+            "rows.*.name",
+            "rows.*.module.identifier",
+            "rows.*.pattern.identifier",
+            "rows.*.under.*.identifier",
+            "rows.*.on.*.identifier",
+            "rows.*.glossary",
+            "rows.*.text.text",
+            "rows.*.instead.*.found",
+        ],
+    },
     Entry {
         tool: "problems",
         calls: |_| {
@@ -4013,6 +4579,7 @@ const ENTRIES: &[Entry] = &[
             "findings.*.reviewer",
             "findings.*.client",
             "marks.*.node.identifier",
+            "assessments.*.node.identifier",
             "marks.*.client",
             "proposals.*.client",
             // Why it is proposed, who decided it and a rejection's note (AU8).
@@ -4087,7 +4654,64 @@ const ENTRIES: &[Entry] = &[
             "packet.data_packages.*.data.**",
             "packet.element.acp_of.*.from.**",
             "packet.element.acp_of.*.to.**",
+            // What SCCG names no field for (PK11).
+            "packet.element.name",
+            "packet.element.context_names.*.name",
+            "packet.element.challenges.**",
+            "packet.element.undeveloped_below.**",
         ],
+    },
+    // The same data (MF29), with what several nodes share beside them. A
+    // glossary's terms are the case's words, and name what is shared.
+    Entry {
+        tool: "review_packets",
+        calls: |probe| {
+            let all: Vec<&String> = probe.nodes.iter().chain(&probe.claims).collect();
+            let mut calls: Vec<Value> = all
+                .chunks(8)
+                .map(|nodes| json!({ "nodes": nodes }))
+                .collect();
+            calls.push(json!({ "nodes": [probe.goal, "NOPE"] }));
+            calls.push(json!({ "nodes": [probe.goal], "have": { "sccg_version": "0.0.0", "profiles": ["claim_review"] } }));
+            calls.push(json!({}));
+            calls
+        },
+        case_text: &[
+            "nodes.*.element.identifier",
+            "nodes.*.element.name",
+            "nodes.*.element.context_names.*.name",
+            // Of one node alone; else shared.
+            "nodes.*.element.challenges.**",
+            "nodes.*.element.undeveloped_below.**",
+            "nodes.*.data_packages.*.data.**",
+            // The ends of an ACP's line are in CONFIDENCE_OF too, so shared.
+            "shared.elements.**",
+            "shared.terms.**",
+        ],
+    },
+    Entry {
+        tool: "record_reviews",
+        calls: |probe| match &probe.packet {
+            Some((packet, pass, guideline)) => vec![
+                json!({ "reviews": [
+                    { "packet": packet,
+                      "findings": [{ "pass": pass, "guideline": guideline, "problem": "Vague." }],
+                      "others_no_finding": true },
+                    { "packet": "{}", "others_no_finding": true },
+                    { "packet": 3 }
+                ] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "findings": [{ "pass": pass, "guideline": "NOPE", "problem": "Vague." }] }] }),
+                json!({ "reviews": [{ "packet": packet,
+                  "assessments": [{ "guidelines": [guideline], "code": "cannot_judge" }] }] }),
+                json!({ "reviews": [
+                    { "packet": packet, "others_no_finding": true },
+                    { "packet": packet, "others_no_finding": true }
+                ] }),
+            ],
+            None => vec![json!({ "reviews": [{ "packet": "{}" }] })],
+        },
+        case_text: NONE,
     },
     Entry {
         tool: "file_finding",
@@ -4481,7 +5105,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
     let proposed = core.answer(
         Request::Propose(ProposeRequest {
             commands: vec![command("INJECTED-proposed-text")],
-            answers: Some("F1".to_owned()),
+            answers: vec!["F1".to_owned()],
             state,
             preview: None,
             reviewer: Some("INJECTED-proposal-reviewer".to_owned()),
@@ -4499,7 +5123,7 @@ fn marked_review(case: &str, bytes: &[u8]) -> (Vec<u8>, Vec<String>, String) {
     let rejected = core.answer(
         Request::Propose(ProposeRequest {
             commands: vec![command("INJECTED-rejected-text")],
-            answers: None,
+            answers: Vec::new(),
             state: tree["of"]["state"].as_str().unwrap_or_default().to_owned(),
             preview: None,
             reviewer: None,
@@ -4636,7 +5260,6 @@ fn probe_identifiers_in_contract_tables(seen: &mut Seen) {
     seen.check("case_overview", &what, &overview, allowed);
     seen.check_rest(&mut client, &what);
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// What a change affects, and a decision suggested, in a marked case that
@@ -4717,8 +5340,6 @@ fn probe_a_change(seen: &mut Seen) {
     seen.check_rest(&mut client, "a change");
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Calls every tool af-mcp lists, as its entry says, and checks each answer
@@ -4769,6 +5390,56 @@ fn probe_tools(client: &mut Client, case: &str, mode: &str, seen: &mut Seen) {
             }
         }
     }
+}
+
+/// The refusals of `cited_file` that name the file (AF-MCP-043, AF-MCP-044):
+/// its path has the location the case gives, so it is the case's text, and it
+/// comes in the second argument alone (MF10). Each location is made a file
+/// over the cap, then a folder, which is no text.
+fn probe_cited_paths(client: &mut Client, folder: &Path, seen: &mut Seen) {
+    let mut nodes = 0;
+    for node in ["Sn1", "Sn2", "Sn3", "Sn4", "Sn5"] {
+        let element = client.answered("element", json!({ "id": node }));
+        let located: Vec<&str> = (element["evidence"]["resources"].as_array())
+            .into_iter()
+            .flatten()
+            .filter_map(|resource| resource["location"].as_str())
+            .collect();
+        let [location] = located[..] else {
+            continue;
+        };
+        // A name in the test's own folder, and nothing there yet.
+        assert!(
+            location.starts_with(MARKER)
+                && location
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-'),
+            "setup: {location}"
+        );
+        let at = folder.join(location);
+        assert!(!at.exists(), "setup: {location}");
+        nodes += 1;
+        let mut refused = |code: &str| {
+            let (refused, mut said) = client.tool("cited_file", json!({ "node": node }));
+            assert!(refused && said["code"] == code, "{code} {node}: {said}");
+            assert_eq!(said["arguments"][0], node, "{said}");
+            let path = said["arguments"][1].take();
+            // The file found, whole, and nothing with it.
+            let found = at.canonicalize().unwrap_or_else(|error| panic!("{error}"));
+            let found = found.to_string_lossy();
+            assert_eq!(path, *found.trim_start_matches(r"\\?\"), "{node}");
+            seen.refused += 1;
+            seen.check("cited_file", &format!("{code} {node}"), &said, NONE);
+        };
+        let cap = usize::try_from(af_agent::CITED_BYTES_MAX).unwrap_or(usize::MAX);
+        std::fs::write(&at, vec![b'a'; cap + 1]).unwrap_or_else(|error| panic!("{error}"));
+        refused("AF-MCP-043");
+        std::fs::remove_file(&at).unwrap_or_else(|error| panic!("{error}"));
+        std::fs::create_dir(&at).unwrap_or_else(|error| panic!("{error}"));
+        refused("AF-MCP-044");
+        std::fs::remove_dir(&at).unwrap_or_else(|error| panic!("{error}"));
+    }
+    assert!(nodes > 0, "no Solution cites one file");
 }
 
 /// The case as an agent reads it first: its overview, outline and a goal's
@@ -4978,6 +5649,12 @@ fn probe_patterns(client: &mut Client, app: &Application, case: &str, seen: &mut
         &patterns,
         entry("patterns"),
     );
+    seen.check(
+        "find",
+        &format!("{case} find, one used"),
+        &client.answered("find", json!({ "text": MARKER, "limit": 200 })),
+        entry("find"),
+    );
     let copy = patterns["in_case"][0]["copy"].clone();
     assert!(copy.is_string(), "{case}: {patterns}");
     let by_copy = client.answered("pattern", json!({ "copy": copy }));
@@ -5185,7 +5862,7 @@ fn probe_the_rest(client: &mut Client, node: &str, seen: &mut Seen) {
 /// `review` beside it, the marked pattern, the files that do not open, and
 /// a copy of the case beside each report that does not: what `ENTRIES`
 /// calls the tools on, on a file.
-fn text_as_data_folder(test: &str, sample: &str, case: &str, review: &[u8]) -> PathBuf {
+fn text_as_data_folder(test: &str, sample: &str, case: &str, review: &[u8]) -> Folder {
     let folder = scratch(test, &[]);
     let write = |name: &str, bytes: &[u8]| {
         std::fs::write(folder.join(name), bytes).unwrap_or_else(|error| panic!("{error}"));
@@ -5261,6 +5938,13 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
             "{refusals:?}"
         );
         probe_tools(&mut client, sample, "file", &mut seen);
+        if sample == "evidence.sacm.xmi" {
+            client.answered(
+                "open_case",
+                json!({ "path": sample, "discard_review": true }),
+            );
+            probe_cited_paths(&mut client, &folder, &mut seen);
+        }
         probe_the_rest(&mut client, &goal, &mut seen);
         seen.check_rest(&mut client, &format!("file {sample}"));
         seen.check_log(&client.log(), &format!("file {sample}"));
@@ -5288,8 +5972,6 @@ fn a_cases_text_comes_back_only_in_the_fields_that_carry_it() {
         seen.check_rest(&mut client, &format!("application {sample}"));
         seen.check_log(&client.log(), &format!("application {sample}"));
         drop(app);
-        let _ = std::fs::remove_dir_all(&dir);
-        let _ = std::fs::remove_dir_all(&folder);
     }
     probe_identifiers_in_contract_tables(&mut seen);
     probe_a_change(&mut seen);
@@ -5494,7 +6176,6 @@ fn no_sequence_of_af_mcps_tools_on_a_file_changes_the_case() {
             if after.get(&report) != before.get(&report) {
                 reports_written += 1;
             }
-            let _ = std::fs::remove_dir_all(&folder);
         }
     }
     // The check is not empty: every tool was called, findings were filed,
@@ -5696,8 +6377,6 @@ fn an_agent_reads_the_pattern_files_allowed_it() {
         ]
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
-    let _ = std::fs::remove_dir_all(&elsewhere);
 }
 
 #[test]
@@ -5855,8 +6534,6 @@ fn with_the_application_open_an_agent_proposes_a_use_then_another_by_its_copy() 
     );
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A pattern with a choice (T9): `pattern` reads each choice with its
@@ -5956,8 +6633,6 @@ fn with_the_application_open_an_agent_proposes_a_use_answering_choices() {
     assert_eq!(outline(&app), before + 9);
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6087,8 +6762,6 @@ fn with_the_application_open_an_agent_proposes_a_new_pattern_and_edits_to_one() 
     assert_eq!(patterns["in_case"], json!([]), "{patterns}");
     drop(client);
     drop(app);
-    let _ = std::fs::remove_dir_all(&dir);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// Whether `key` is the key the core gives `source/name`: that, `@`, and 12
@@ -6201,7 +6874,6 @@ fn over_the_link_an_agent_reads_the_applications_library_and_uses_a_pattern_of_i
     );
     assert!(app.calls("pattern") >= 2);
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6217,7 +6889,6 @@ fn on_a_file_there_is_no_library() {
         ("AF-MCP-025", vec!["picked/use.sacm".to_owned()])
     );
     drop(client);
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// G4's statement in each language of the bilingual sample (#806).
@@ -6328,7 +6999,6 @@ fn a_case_is_read_in_the_language_asked_or_in_its_own() {
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
     let element = client.answered("element", json!({ "id": "S33" }));
     assert_eq!(element["statement"], S33_ENGLISH, "{element}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6350,7 +7020,6 @@ fn a_case_whose_own_language_is_not_english_is_read_in_it() {
     assert_eq!(opened["languages"], json!(["ja", "en"]), "{opened}");
     let element = client.answered("element", json!({ "id": "G4" }));
     assert_eq!(element["statement"], G4_ENGLISH, "{element}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
@@ -6377,7 +7046,6 @@ fn a_case_whose_texts_name_no_language_says_none() {
         ),
         ("AF-MCP-031".to_owned(), vec!["en".to_owned()])
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// #1222: a case whose own texts name no language, with a pattern's copy
@@ -6407,7 +7075,6 @@ fn a_patterns_copy_does_not_choose_the_language_a_case_is_read_in() {
         json!({ "path": "copy.sacm.xmi", "language": "ja" }),
     );
     assert_eq!(opened["language"], "ja", "{opened}");
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 /// A GSN Metamodel file (GF-1) opens read-only: every answer says so with
@@ -6454,7 +7121,37 @@ fn a_gsn_metamodel_file_opens_read_only() {
         arguments[1..],
         ["AF-OPEN-006", "r2", "SACM-MULT-001"].map(str::to_owned)
     );
-    let _ = std::fs::remove_dir_all(&folder);
+    // Nor is a case of more lines than are drawn (FL2): AF-OPEN-008, with
+    // how many it has and the most there may be. 448 relationships, each
+    // from 447 goals to one: 200,256.
+    let goals: String = (0..448)
+        .map(|at| format!(r#"<argumentElement xmi:type="sacm:Claim" xmi:id="c{at}"/>"#))
+        .collect();
+    let lines: String = (0..448)
+        .map(|target| {
+            let sources: Vec<String> = (0..448)
+                .filter(|source| *source != target)
+                .map(|source| format!("c{source}"))
+                .collect();
+            format!(
+                r#"<argumentElement xmi:type="sacm:AssertedInference" xmi:id="i{target}" source="{}" target="c{target}"/>"#,
+                sources.join(" ")
+            )
+        })
+        .collect();
+    std::fs::write(
+        folder.join("many-lines.sacm"),
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><argumentPackage xmi:id="arg">{goals}{lines}</argumentPackage></sacm:AssuranceCasePackage>"#
+        ),
+    )
+    .unwrap_or_else(|error| panic!("{error}"));
+    let (code, arguments) = client.refused("open_case", json!({ "path": "many-lines.sacm" }));
+    assert_eq!(code, "AF-MCP-003");
+    assert_eq!(
+        arguments[1..],
+        ["AF-OPEN-008", "200256", "200000"].map(str::to_owned)
+    );
 }
 
 #[test]
@@ -6556,5 +7253,4 @@ fn on_a_file_save_is_save_review_and_never_writes_the_case() {
     assert_eq!(saved["save_state"]["review_unsaved"], false, "{saved}");
     assert!(folder.join("prechecks.review.json").is_file());
     assert_eq!(std::fs::read(&case).unwrap_or_default(), original);
-    let _ = std::fs::remove_dir_all(&folder);
 }

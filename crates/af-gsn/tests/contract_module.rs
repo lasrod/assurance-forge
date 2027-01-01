@@ -593,6 +593,73 @@ fn af_gsn_024_a_participant_package_without_an_interface_lends_what_it_holds() {
     assert_eq!(outside, [vec!["away_c".to_owned()]]);
 }
 
+#[test]
+fn af_gsn_024_a_participant_package_lends_what_its_own_interface_publishes() {
+    // C4: `a` holds `inner`; `a`'s interface promotes `g1`, and `inner`'s
+    // alone publishes `g2`. Named as a participant by its package, `a` lends
+    // `g1` and not `g2` (CA6, §1:4.7.3). With no interface of its own, it
+    // lends what `inner` publishes.
+    let text = |own: &str| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <name content="Case"/>
+  <argumentPackage xmi:id="a"><name content="A"/>
+    <argumentElement xmi:type="sacm:ArgumentPackage" xmi:id="inner"><name content="Inner"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="g1"/><argumentElement xmi:type="sacm:Claim" xmi:id="g2"/>
+      <argumentElement xmi:type="sacm:Claim" xmi:id="g3"/>
+      <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_inner" implements="inner">
+        <argumentElement xmi:type="sacm:Claim" xmi:id="inner_g1" isCitation="true" citedElement="g1" assertionDeclaration="asCited"/>
+        <argumentElement xmi:type="sacm:Claim" xmi:id="inner_g2" isCitation="true" citedElement="g2" assertionDeclaration="asCited"/>
+      </argumentElement>
+    </argumentElement>{own}
+  </argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/></argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k" participantPackage="a b"><name content="K"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_1" isCitation="true" citedElement="g1" assertionDeclaration="asCited"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_2" isCitation="true" citedElement="g2" assertionDeclaration="asCited"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_3" isCitation="true" citedElement="g3" assertionDeclaration="asCited"/>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#
+        )
+    };
+    let outside = |own: &str| -> Vec<String> {
+        rules(&read(text(own).as_bytes()))
+            .into_iter()
+            .filter(|(rule, _)| *rule == Rule::AwayOutsideContract)
+            .flat_map(|(_, nodes)| nodes)
+            .collect()
+    };
+    let own = r#"
+    <argumentElement xmi:type="sacm:ArgumentPackageInterface" xmi:id="api_a" implements="a">
+      <argumentElement xmi:type="sacm:Claim" xmi:id="a_g1" isCitation="true" citedElement="inner_g1" assertionDeclaration="asCited"/>
+    </argumentElement>"#;
+    assert_eq!(outside(own), ["away_2", "away_3"]);
+    assert_eq!(outside(""), ["away_3"]);
+}
+
+#[test]
+fn v16_a_contract_modules_own_goal_is_not_what_a_contract_reference_stands_for() {
+    // C3: V16 follows a contract reference into the contract's top away
+    // goals; a goal of its own, which a file may hold (CA4), is not one.
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case">
+  <argumentPackage xmi:id="a"><name content="A"/><argumentElement xmi:type="sacm:Claim" xmi:id="ga"/></argumentPackage>
+  <argumentPackage xmi:id="b"><name content="B"/><argumentElement xmi:type="sacm:Claim" xmi:id="gb"/></argumentPackage>
+  <argumentPackage xmi:type="sacm:ArgumentPackageBinding" xmi:id="k" participantPackage="a b"><name content="K"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="own"/>
+    <argumentElement xmi:type="sacm:ArtifactReference" xmi:id="sn"/>
+    <argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="ev" source="sn" target="own"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_a" isCitation="true" citedElement="ga" assertionDeclaration="asCited"/>
+    <argumentElement xmi:type="sacm:Claim" xmi:id="away_b" isCitation="true" citedElement="gb" assertionDeclaration="asCited"/>
+    <argumentElement xmi:type="sacm:AssertedInference" xmi:id="inf_k" source="away_b" target="away_a"/>
+  </argumentPackage>
+</sacm:AssuranceCasePackage>"#;
+    let document = read(text.as_bytes());
+    let shown = view(&document, "en");
+    assert_eq!(view::referenced_goals(&document, &shown, "k"), ["away_a"]);
+}
+
 // ===== The editor (K2 edits a contract module: tests/contract_edit.rs) =====
 
 /// A module `outer` holding a module `a`, with its interface, and a

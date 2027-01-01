@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.12.2's conformance cases expect
+# What Forge does not yet answer as SCCG 0.17.0's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of
@@ -46,3 +46,81 @@ case = "ar2-claim-to-sub-claim"
 item = "cae"
 lane = "out-of-scope"
 reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "ev10-overlapping-paths"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge reads the GSN portion only. The two CAE examples are also tested as Solutions in af-sccg."
+
+[[gap]]
+case = "supported-claims-other-elements"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge reads the GSN portion only. CAE side-claims and defeaters have no GSN nodes in this case."
+
+[[gap]]
+case = "other-evidence-unknown"
+item = "SUPPORTED_CLAIMS of E0"
+lane = "out-of-scope"
+reason = "The case only says that the direct evidence is unknown, which nothing in its GSN shows. Forge leaves the list out where it can tell: a claim developed elsewhere, or one with a node of no known kind under it."
+
+[[gap]]
+case = "supported-claims-other-elements"
+item = "EVIDENCE_PATH of CA1"
+lane = "out-of-scope"
+reason = "SCCG reviews every confidence argument as a justification, with the evidence of what it qualifies. Forge draws one that has support of its own as a goal and reviews it as a claim, whose evidence is its own alone: the evidence of what it qualifies would hide that it has none (EV.1)."
+
+[[gap]]
+case = "ar2-direct-evidence-only"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "ar2-mixed-branches"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "ar2-through-strategy"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "cl1-requirement-ambiguous"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "cl1-requirement-clear"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "cl1-requirement-markers"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "cl1-requirement-quotes"
+item = "cae"
+lane = "out-of-scope"
+reason = "Forge is GSN: the case's CAE nodes and what it expects of them are left out; its GSN part is compared"
+
+[[gap]]
+case = "supported-claims-confidence-gsn"
+item = "SUPPORTED_CLAIMS of Sn2"
+lane = "out-of-scope"
+reason = "SCCG names CA1 a confidence argument. Forge draws one that has support of its own as a goal and reviews it as a claim, so its type is GSN Goal; the claim, its way to the evidence and its other evidence are as expected."
+
+[[gap]]
+case = "supported-claims-confidence-gsn"
+item = "EVIDENCE_PATH of CA1"
+lane = "out-of-scope"
+reason = "As in supported-claims-other-elements: CA1 has support of its own, so Forge reviews it as a claim, whose evidence is its own alone (EV.1)."

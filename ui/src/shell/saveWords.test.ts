@@ -64,6 +64,28 @@ describe('the "Review not saved" item’s tip', () => {
 });
 
 describe('a review report’s refusal in words', () => {
+  const t = words('en');
+  it('offers Save Review As… where the report changed on disk, the case saved (#1746)', () => {
+    const said = savedWords({ name: 'safety.sacm', downloaded: false, review: { result: 'refused', code: 'AF-REPORT-016' } }, t, (code) => (isReportCode(code) ? t(code) : code));
+    expect(said).toEqual({
+      text: 'Saved safety.sacm. The review was not saved. Changed on disk since opened or saved, its report was not overwritten. Use Review ▸ Save Review As… for another name, or to replace it.',
+      tone: 'error',
+    });
+  });
+
+  it('says a file or a report not read to tell whether it changed, and the way out (#1746)', () => {
+    expect(saveReason('AF-SAVE-015', null, t)).toContain('Save As…');
+    expect(saveReason('AF-SAVE-016', 'part.sacm', t)).toContain('part.sacm');
+    // A link to another computer has words of its own, with what to do (#1823).
+    for (const language of ['en', 'ja'] as const) {
+      const said = saveReason('AF-SAVE-017', 'modules/part.sacm', words(language));
+      expect(said).toContain('modules/part.sacm');
+      expect(said).toContain(language === 'en' ? 'a link to another computer' : '別のコンピューターへのリンク');
+      expect(said).toContain(language === 'en' ? 'Replace the link with a copy' : 'コピーに置き換え');
+    }
+    expect(isReportCode('AF-REPORT-017') && t('AF-REPORT-017')).toContain('Save Review As…');
+  });
+
   it('words every AF-REPORT code the interface has a message for, and no other', () => {
     // A pattern file's form (`InPattern`) is asked for through `translate`, not by name.
     const codes = Object.keys(MESSAGES.en).filter((key) => key.startsWith('AF-REPORT-') && isMessageKey(key));

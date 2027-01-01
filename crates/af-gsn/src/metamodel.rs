@@ -77,6 +77,15 @@ impl Foreign {
     }
 }
 
+/// Which GSN class with no SACM class `element` is of, or `None`.
+pub fn foreign(element: &PreservedElement<'_>) -> Option<Foreign> {
+    let class = element.class()?;
+    NAMESPACES
+        .contains(&class.namespace())
+        .then(|| Foreign::of(class.name()))
+        .flatten()
+}
+
 /// An element of a GSN class with no SACM class, kept whole by libSACM as
 /// preserved content of the package that holds it.
 #[derive(Debug)]
@@ -109,11 +118,7 @@ pub fn kept<'d>(document: &'d Document, language: &str) -> Vec<Kept<'d>> {
     document
         .preserved_elements()
         .filter_map(|element| {
-            let class = element.class()?;
-            if !NAMESPACES.contains(&class.namespace()) {
-                return None;
-            }
-            let class = Foreign::of(class.name())?;
+            let class = foreign(&element)?;
             let id = element.id()?;
             let holder = element.holder()?;
             let attributes: Vec<PreservedAttribute<'d>> = element

@@ -308,6 +308,10 @@ impl Core {
                     names: reference.names.clone(),
                     identifier: reference.identifier.clone(),
                     opens: reference.opens,
+                    goals: view::referenced_goals(open.session.document(), view, &reference.names)
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
                 }),
             public: node.public,
             public_refusal: public_refusal.map(|refusal| refusal.code().to_owned()),
@@ -331,6 +335,7 @@ impl Core {
                         module: view::module_identifier(document, &narrowing.package)
                             .unwrap_or(narrowing.package),
                         affected: citers(document, view, &narrowing.affected),
+                        references: citers(document, view, &narrowing.references),
                     }
                 })
             },
@@ -676,6 +681,7 @@ fn public_in(
                     .map(|narrowing| contract::PublicNarrowing {
                         module: named(&narrowing.package),
                         affected: citers(document, view, &narrowing.affected),
+                        references: citers(document, view, &narrowing.references),
                     })
                     .collect(),
                 widening: plan
@@ -686,6 +692,10 @@ fn public_in(
                             document.get(interface.as_str())?.implements()?.as_str(),
                         ))
                     })
+                    .collect(),
+                unpublished: plan
+                    .iter()
+                    .flat_map(|plan| citers(document, view, &plan.unpublishes(document, view)))
                     .collect(),
                 with: plan
                     .iter()

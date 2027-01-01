@@ -54,6 +54,7 @@ tauri-plugin-dialog = "=2.8.4"
 open = { version = "=5.4.5", features = ["shellexecute-on-windows"] }
 
 [dev-dependencies]
+af-files = { path = "../af-files", features = ["no-other-computer"] }
 # A connection that never greets, for the security log's test (SD13).
 interprocess = "=2.4.11"
 sacm = "0.7.4"

@@ -263,11 +263,11 @@ const DEPLOYS: [Deploy; 2] = [
 const REVIEWED: [(&str, &str); 2] = [
     (
         WEB,
-        "b1d8623f6fb18887742f636219938d66781f1ae7cfeea6974e3145529effcf87",
+        "ec66e82d2ce6ce956d2b1cbfbebe1f0f3860595c2dc97fd30fc98cb469df55eb",
     ),
     (
         RELEASE,
-        "8f71c88d2632e2effd71666efd521e4abdc028ed9aad4276ecdcec4d5ea111f8",
+        "517581a614b51e73ce25355199d83f1662daeb512413daedb2d8dfe8dec34efe",
     ),
 ];
 
@@ -707,6 +707,29 @@ fn a_release_gate_without_the_latest_or_the_checks_fails() {
             "            elif false; then\n              echo \"::error::",
         )),
         "the gate does not check both channels' CI and Security runs",
+    );
+}
+
+#[test]
+fn the_gates_of_a_release_are_looked_at_just_before_it() {
+    // #1758: nothing is attested or drafted unless main's checks passed, and
+    // production looks for a later release again after the approval.
+    let release = read(RELEASE);
+    let release = jobs(&release);
+    let job = |id: &str| release.iter().find(|job| job.id == id);
+    assert!(job("release").is_some_and(|job| job.needs().contains("checks")));
+    assert!(job("checks").is_some_and(|job| {
+        job.names("run ci.yml") && job.names("run security.yml") && job.names("exit 1")
+    }));
+    let web = read(WEB);
+    let web = jobs(&web);
+    let deploy = web.iter().find(|job| job.id == "deploy-production");
+    let at =
+        |what: &str| deploy.and_then(|job| job.lines.iter().position(|line| line.contains(what)));
+    let (again, deployed) = (at("site.mjs release \"$TAG\""), at("wrangler deploy"));
+    assert!(
+        again.is_some() && again < deployed,
+        "{again:?}, {deployed:?}"
     );
 }
 
