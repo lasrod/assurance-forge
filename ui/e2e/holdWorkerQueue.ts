@@ -27,7 +27,7 @@ export async function holdWorkerQueue(page: Page, method: 'problems' | 'setText'
 }
 
 /** Keeps the calls of `method` alone from the worker, others going past them, until released: how many wait, and their release. */
-export async function holdWorkerCalls(page: Page, method: 'diagram' | 'reviewSaved') {
+export async function holdWorkerCalls(page: Page, method: 'diagram' | 'history' | 'reviewSaved') {
   const held = await page.evaluateHandle((method) => {
     const send = Worker.prototype.postMessage;
     const waiting: (() => void)[] = [];

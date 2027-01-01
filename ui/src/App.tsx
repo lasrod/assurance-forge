@@ -955,7 +955,7 @@ export function App({
       // Shown another since, a decision made on that is not what it was
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
-      const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed, going));
+      const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed && crossed() === null, going));
       const undone = taken || (await undoDecisionLatest.current());
       if (undone === true) made();
       if (undone) return;

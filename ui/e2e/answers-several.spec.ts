@@ -290,15 +290,17 @@ test('accepting several asks about each finding they answer, as it was left besi
 
 /** Waits until the button `id` has been ready for a while: a proposal just shown is checked, and cannot be decided for a moment. */
 const readyToDecide = (page: Page, id: string) =>
-  page.waitForFunction(
-    (id) =>
-      new Promise<boolean>((resolve) => {
-        const ready = () => document.querySelector(`[data-testid="${id}"]:not([aria-disabled="true"])`) !== null;
-        const look = (left: number) => (!ready() ? resolve(false) : left === 0 ? resolve(true) : void setTimeout(() => look(left - 1), 50));
-        look(10);
-      }),
-    id,
-  );
+  expect
+    .poll(() =>
+      page.evaluate(async (id) => {
+        for (let left = 10; left >= 0; left -= 1) {
+          if (!document.querySelector(`[data-testid="${id}"]:not([aria-disabled="true"])`)) return false;
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return true;
+      }, id),
+    )
+    .toBe(true);
 /** Two edits of G1, each applied: two changes for Undo to take back. */
 async function editedTwice(page: Page) {
   await page.locator('.af-canvas-host').focus();
@@ -494,4 +496,30 @@ test('Undo pressed twice after Accept and open next takes back the accept and th
   await expect(await statementOfG1(page)).toHaveValue('One.');
   await expect.poll(() => statuses(page)).toEqual(['open', 'open', 'open']);
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+});
+
+test('Undo asking what is next as its proposal closes takes back no decision made on the case (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding, second] = await filed(page);
+  const id = await proposed(page, [second!]);
+  await openTab(page);
+  await reviewRow(panel(page), finding!).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Checked by hand.');
+  await page.getByTestId('review-resolve').click();
+  await expect.poll(async () => (await statuses(page))[0]).toBe('resolved');
+  await reviewRow(panel(page), id).click();
+  await expect(page.getByTestId('status')).toContainText(`Previewing proposal ${id}`);
+  await readyToDecide(page, 'review-proposal-accept');
+  // Undo's question to the core waits, and the proposal is closed before it is answered.
+  const asks = await holdWorkerCalls(page, 'history');
+  await pressUndo(page);
+  await expect.poll(asks.waiting).toBeGreaterThan(0);
+  const before = await asks.waiting();
+  await page.getByTestId('proposal-close').click();
+  await expect.poll(asks.waiting).toBeGreaterThan(before);
+  await asks.release();
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect((await statuses(page))[0]).toBe('resolved');
 });
