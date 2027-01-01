@@ -137,7 +137,7 @@ fn roots(word: &str) -> Vec<String> {
             // "rated" is of "rate" and not of "rat", whose t would be doubled.
             let is_short = stem.matches(is_vowel).count() == 1
                 && is_consonant(end)
-                && !matches!(end, Some('w' | 'x' | 'y'))
+                && !matches!(end, Some('w'..='y'))
                 && before.is_some_and(is_vowel)
                 && (first.is_none() || is_consonant(first));
             if !is_short {
