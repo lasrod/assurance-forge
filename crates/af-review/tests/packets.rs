@@ -3576,6 +3576,9 @@ fn issue_2006_a_challenges_standing_is_what_the_case_shows() {
     // Two challenges of it by one challenger are one.
     let again = defeat_with(&inference("L9", "CG1", "G2", counter));
     assert_eq!(resolutions(&again, "G2"), ["sustained"]);
+    // Nor is it another for a part of it that cannot be drawn.
+    let again = inference("L9", "CG1", "G2", r#" isCounter="true" reasoning="X2""#);
+    assert_eq!(resolutions(&defeat_with(&again), "G2"), ["sustained"]);
     // Two of one thing by one challenger that differ do not say.
     let line =
         |id: &str, more: &str| inference(id, "Q1", "S1", &format!(r#" isCounter="true"{more}"#));
@@ -3673,6 +3676,20 @@ fn issue_2006_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
         assert!(cg2.get("challenged_relationships").is_none(), "{cg2}");
     };
     is_direct(&parents(&text));
+    // It is judged with the challenges of the challenger itself: one of two
+    // did not surely defeat it.
+    let claim = r#"xmi:type="sacm:Claim" xmi:id="CG2""#;
+    let lost = format!(r#"{claim} assertionDeclaration="defeated""#);
+    let alone = with(&text, claim, &lost);
+    assert_eq!(parents(&alone)[0]["resolution"], "sustained");
+    let beside = defeat_with(&(challenge("Q1", "CH3") + &challenge("Q2", "CG2")));
+    let beside = with(&beside, claim, &lost);
+    for id in ["Q1", "Q2"] {
+        let packet = Held::new(parse(&beside), "en").built(id);
+        let cg2 = &field(&packet, "PARENT", "parent_elements")[0];
+        assert_eq!(cg2["element_id"], "CG2");
+        assert!(cg2.get("resolution").is_none(), "{id}: {cg2}");
+    }
     // Two such lines of one challenger, or one beside a challenge of it
     // itself, are one challenge of it.
     let counter = r#" isCounter="true""#;
@@ -3830,6 +3847,16 @@ fn issue_2006_a_challenge_not_placed_is_counted_as_left_out() {
         assert_eq!(left_out(&part, node), Some(1), "{node}");
     }
     assert_eq!(left_out(&part, "Sn1"), None, "not at it");
+    // Nor is the scope known of what challenges that challenger.
+    let above = with(
+        &defeat_with(&(challenge("Q1", "I1") + &challenge("Q2", "Q1"))),
+        r#"source="G2 G3 G6""#,
+        r#"source="G2 G3 G6 X2""#,
+    );
+    let q2 = Held::new(parse(&above), "en").built("Q2");
+    assert_eq!(package(&q2, "PARENT").state, Availability::Available);
+    let scope = package(&q2, "INHERITED_CONTEXT").state;
+    assert_eq!(scope, Availability::NotImplemented);
     assert_eq!(parent(&part), Availability::NotImplemented);
     assert_eq!(
         parent(&defeat_with(&challenge("Q1", "I1"))),
@@ -3888,6 +3915,15 @@ fn issue_2006_many_challengers_of_many_ends_are_counted() {
     );
     assert_eq!(had.1, 20);
     assert_eq!(left_out(&text, "G6"), Some(60 * 60 + had.0 - 20));
+    // One challenger many times is one challenge of each line.
+    let goals: String = ends.iter().map(|id| goal_of(id, "")).collect();
+    let counter = r#" isCounter="true""#;
+    let again: String = names('L')
+        .map(|id| inference(&id, "Q1", "Many", counter))
+        .collect();
+    let many = inference("Many", &ends.join(" "), "G6", "");
+    let text = defeat_with(&(goals + &many + &goal_of("Q1", "") + &again));
+    assert_eq!(left_out(&text, "G6"), Some(60 + had.0 - 20));
 }
 
 /// The ids `node`'s packet says are left undeveloped below it.
@@ -3980,16 +4016,14 @@ fn many_below(count: usize, more: &str) -> String {
 #[test]
 fn issue_2006_the_nearest_left_undeveloped_are_given_first_and_the_rest_counted() {
     let few = undeveloped(&many_below(3, NEEDS_SUPPORT), "G1");
-    assert_eq!(few[..3], ["U00", "U01", "U02"]);
-    assert_eq!(few.last().map(String::as_str), Some("D0"));
+    assert_eq!(few, ["U00", "U01", "U02", "G3", "D0"]);
     let text = many_below(55, NEEDS_SUPPORT);
     let g1 = Held::new(parse(&text), "en").built("G1");
     let path = package(&g1, "EVIDENCE_PATH");
     assert_eq!(path.state, Availability::Partial);
     let nearest: Vec<String> = (0..50).map(|n| format!("U{n:02}")).collect();
     assert_eq!(undeveloped(&text, "G1"), nearest);
-    let more = few.len() - 3;
-    assert_eq!(path.omitted.get("undeveloped_elements"), Some(&(5 + more)));
+    assert_eq!(path.omitted.get("undeveloped_elements"), Some(&7));
 }
 
 /// What a reviewer of a claim must know to use the two is in the packet.
@@ -4156,4 +4190,16 @@ fn issue_2006_the_names_challenges_and_undeveloped_are_in_the_digest() {
     ] {
         assert_ne!(digest(node, before), digest(node, after), "{node}");
     }
+    // Only how many are left out differs.
+    let few = many_below(55, NEEDS_SUPPORT);
+    let more = many_below(56, NEEDS_SUPPORT);
+    assert_eq!(undeveloped(&few, "G1"), undeveloped(&more, "G1"));
+    assert_ne!(digest("G1", &few), digest("G1", &more));
+    let many = |count: usize| {
+        let all = (0..count).map(|n| challenge(&format!("Q{n:02}"), "S1"));
+        defeat_with(&all.collect::<String>())
+    };
+    let (few, more) = (many(22), many(23));
+    assert_eq!(challenges_of(&few, "S1"), challenges_of(&more, "S1"));
+    assert_ne!(digest("S1", &few), digest("S1", &more));
 }
