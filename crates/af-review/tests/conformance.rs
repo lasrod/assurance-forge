@@ -186,6 +186,13 @@ struct Writer<'a> {
     relationships: BTreeMap<(String, String), String>,
     /// The challenges of relationships written, by challenger and of what.
     written: BTreeSet<(String, String)>,
+    /// The relationships between two nodes, where the case holds several:
+    /// one for each time one challenger challenges one of these ends.
+    parallel: BTreeMap<(String, String), Vec<String>>,
+    /// What a joint challenge is of, once it is written.
+    joined: BTreeSet<String>,
+    /// How many of a challenger's challenges of these ends are written.
+    disputed: BTreeMap<(String, String, String), usize>,
     disputes: &'a [Value],
 }
 
@@ -227,6 +234,9 @@ impl<'a> Writer<'a> {
             next: 0,
             relationships: BTreeMap::new(),
             written: BTreeSet::new(),
+            parallel: BTreeMap::new(),
+            disputed: BTreeMap::new(),
+            joined: BTreeSet::new(),
             disputes: list(case, "relationship_challenges"),
         }
     }
@@ -454,6 +464,13 @@ impl<'a> Writer<'a> {
         let from_kind = self.kind(from).to_owned();
         let to_kind = self.kind(to).to_owned();
         let module = self.module_of(from);
+        if type_ == "supported_by" && self.parallels(from, to, &module) {
+            return;
+        }
+        if type_ == "challenges" && text_of(link, "resolution") == "sustained" {
+            self.joint(to, &module);
+            return;
+        }
         let defeated = self.defeated(from, to, text_of(link, "resolution"));
         let meta = self.meta_claim(from, to) + defeated;
         let written = match type_ {
@@ -541,6 +558,71 @@ impl<'a> Writer<'a> {
         self.push(&module, &written);
     }
 
+    /// Two or more relationships of evidence, where the case has one
+    /// challenger challenge the same ends as often: each with its own
+    /// challenge, defeated by it where that is sustained, and with one of
+    /// the assurance claim points.
+    fn parallels(&mut self, from: &str, to: &str, module: &str) -> bool {
+        let of_ends: Vec<&Value> = (self.disputes.iter())
+            .filter(|each| text_of(each, "from_id") == from && text_of(each, "to_id") == to)
+            .collect();
+        let one = of_ends.first().map(|each| text_of(each, "challenge"));
+        if of_ends.len() < 2
+            || of_ends
+                .iter()
+                .any(|each| Some(text_of(each, "challenge")) != one)
+        {
+            return false;
+        }
+        assert_eq!(self.kind(to), "GSN Solution", "setup: {from} to {to}");
+        let points: Vec<&str> = (self.acps.iter())
+            .filter(|acp| text_of(acp, "from") == from && text_of(acp, "to") == to)
+            .map(|acp| text_of(acp, "argument"))
+            .collect();
+        let mut ids = Vec::new();
+        for (at, dispute) in of_ends.into_iter().enumerate() {
+            let id = self.fresh("E");
+            let point =
+                (points.get(at)).map_or(String::new(), |id| format!(r#" metaClaim="{id}""#));
+            let lost = match text_of(dispute, "resolution") {
+                "sustained" => r#" assertionDeclaration="defeated""#,
+                _ => "",
+            };
+            self.push(module, &format!(
+                r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="{id}" source="{to}" target="{from}"{point}{lost}><name content="{id}"/></argumentElement>"#
+            ));
+            ids.push(id);
+        }
+        self.parallel.insert((from.to_owned(), to.to_owned()), ids);
+        true
+    }
+
+    /// The sustained challenges of `to`, as one that all their challengers
+    /// make together, written once: two apart would each have defeated it,
+    /// which SACM does not say.
+    fn joint(&mut self, to: &str, module: &str) {
+        let by: Vec<String> = (self.links.iter())
+            .filter(|each| {
+                text_of(each, "to") == to
+                    && text_of(each, "type") == "challenges"
+                    && text_of(each, "resolution") == "sustained"
+            })
+            .map(|each| text_of(each, "from").to_owned())
+            .collect();
+        let Some(first) = by.first() else { return };
+        if !self.joined.insert(to.to_owned()) {
+            return;
+        }
+        let (id, kind) = (self.fresh("K"), counter_kind(self.kind(first)));
+        self.push(module, &format!(
+            r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="{}" target="{to}" isCounter="true"><name content="{id}"/></argumentElement>"#,
+            by.join(" ")
+        ));
+        for each in by {
+            self.relationships.insert((each, to.to_owned()), id.clone());
+        }
+    }
+
     /// Defeated, as the case says where a challenge stands: `answered` is
     /// one defeated itself, and a relationship a `sustained` one is of is
     /// defeated ([`Self::node`] says it of an element). Neither is `open`.
@@ -561,7 +643,7 @@ impl<'a> Writer<'a> {
     /// for a link that leaves a Strategy, the one the Strategy is in; with
     /// no `to_id`, that by which the challenger `from_id` challenges a
     /// relationship.
-    fn disputed(&self, dispute: &Value) -> String {
+    fn of_dispute(&self, dispute: &Value) -> String {
         let [from, to] = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
         let at = (from.clone(), to);
         let into = || {
@@ -582,7 +664,16 @@ impl<'a> Writer<'a> {
     /// for a challenger, whichever of its links the case names.
     fn dispute(&mut self, dispute: &Value) {
         let by = text_of(dispute, "challenge");
-        let of = self.disputed(dispute);
+        let ends = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
+        let of = match self.parallel.get(&(ends[0].clone(), ends[1].clone())) {
+            Some(ids) => {
+                let [from, to] = ends;
+                let at = self.disputed.entry((by.to_owned(), from, to)).or_default();
+                *at += 1;
+                ids[*at - 1].clone()
+            }
+            None => self.of_dispute(dispute),
+        };
         if !self.written.insert((by.to_owned(), of.clone())) {
             return;
         }
@@ -757,6 +848,12 @@ fn with_goals_above(mut file: Value) -> Value {
 /// challenge, at the end of the order. Forge reads a counter claim by the
 /// challenge line that leaves it (V10), so one with none is a claim.
 fn with_goals_challenged(mut file: Value) -> Value {
+    // Itself, or an away element that repeats it.
+    let is_by = |from: &str, id: &str| {
+        from == id
+            || (list(&file["case"], "nodes").iter())
+                .any(|node| text_of(node, "id") == from && text_of(node, "cites") == id)
+    };
     let loose: Vec<String> = list(&file["case"], "nodes")
         .iter()
         .filter(|node| text_of(node, "type") == "GSN Counter Claim")
@@ -764,13 +861,13 @@ fn with_goals_challenged(mut file: Value) -> Value {
         .filter(|id| {
             !list(&file["case"], "relationship_challenges")
                 .iter()
-                .any(|each| text_of(each, "challenge") == id)
+                .any(|each| is_by(text_of(each, "challenge"), id))
         })
         .filter(|id| {
             !list(&file["case"], "links")
                 .iter()
                 .any(|link| match text_of(link, "type") {
-                    "challenges" => text_of(link, "from") == id,
+                    "challenges" => is_by(text_of(link, "from"), id),
                     // Written as a challenge too.
                     "supported_by" => text_of(link, "to") == id,
                     _ => false,
@@ -1096,7 +1193,7 @@ fn packet_compared(expected: &Value, built: &Result<Packet, String>) -> Option<S
         ));
     }
     let exact = text_of(expected, "order") == "exact";
-    if let Some(fields) = expected["ids"].as_object() {
+    if let Some(fields) = in_forge_words(&expected["ids"]).as_object() {
         for (field, want) in fields {
             let Some(value) = data.get(field) else {
                 if package.data.is_some() {

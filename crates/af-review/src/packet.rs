@@ -15,6 +15,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::challenges::{Standing, challenges};
+use af_gsn::metamodel::in_gsn_direction;
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
 use af_gsn::wellformed::support_by_contracts;
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
@@ -22,7 +23,7 @@ use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UN
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
-use sacm::model::{AssertionDeclaration, SacmElement};
+use sacm::model::{AssertionDeclaration, ElementKind as SacmKind, SacmElement};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -305,6 +306,7 @@ pub fn packet(
         intent,
         support: OnceCell::new(),
         disputes: OnceCell::new(),
+        originals: OnceCell::new(),
     };
     let acp_of = builder.acp_of();
     let built = builder.packages(profile, &acp_of);
@@ -552,6 +554,8 @@ struct Builder<'a> {
     support: OnceCell<Support<'a>>,
     /// [`Builder::disputes`], which `PARENT` and `CHALLENGES` read.
     disputes: OnceCell<Disputes<'a>>,
+    /// [`Builder::original`], by away element.
+    originals: OnceCell<HashMap<&'a str, (&'a str, bool)>>,
 }
 
 /// The challenges of the case.
@@ -566,8 +570,8 @@ struct Disputes<'a> {
     /// Each node's place in the argument, by its id.
     place: HashMap<&'a str, usize>,
     /// The nodes that challenge something the view does not place, or a
-    /// relationship it does not draw whole: what these are attached to is
-    /// then not all known.
+    /// relationship it does not draw whole, or that support or qualify what
+    /// it does not place: what these are attached to is then not all known.
     astray: HashSet<String>,
 }
 
@@ -641,17 +645,17 @@ impl Defeats {
     }
 }
 
-/// [`Disputes::order`]: one for each line of each relationship.
-type Order<'e> = (usize, usize, &'e str, &'static str, &'e str);
+/// [`Disputes::order`]: one for each kind of line between two nodes.
+type Order<'e> = (usize, usize, &'e str, &'static str);
 
 impl Disputes<'_> {
     /// Where the relationship `line` draws is listed: by its ends' places.
-    /// Two that join the same ends are two.
+    /// Two of one kind that join the same ends are one (SCCG 0.20.0).
     fn order<'e>(&self, line: &'e Edge) -> Order<'e> {
         let place = |id: &str| self.place.get(id).copied().unwrap_or(usize::MAX);
         let ends = (place(&line.from), place(&line.to));
         let kind = kind_word(line.kind);
-        (ends.0, ends.1, &line.to, kind, &line.relationship)
+        (ends.0, ends.1, &line.to, kind)
     }
 
     /// Where one challenger's challenge of `of` stands as SCCG says it
@@ -887,10 +891,101 @@ impl<'a> Builder<'a> {
         let id = self.node.id.as_str();
         let nodes = self.case.view.nodes.iter().enumerate();
         nodes
-            .filter(|(_, node)| node.away.as_ref().is_some_and(|away| away.cites == id))
+            .filter(|(_, node)| self.original(&node.id).is_some_and(|(of, _)| of == id))
             .map(|(place, node)| (node.id.as_str(), Some(place)))
             .chain([(id, None)])
             .collect()
+    }
+
+    /// The element the away element `id` repeats, and whether it is evidence;
+    /// none for any other, and for one whose element is not in the view. An
+    /// away element of an away element is not drawn as one (AF-VIEW-019).
+    fn original(&self, id: &str) -> Option<(&'a str, bool)> {
+        let all = self.originals.get_or_init(|| {
+            let nodes = &self.case.view.nodes;
+            let kinds: HashMap<&str, NodeKind> = (nodes.iter().rev())
+                .map(|node| (node.id.as_str(), node.kind))
+                .collect();
+            (nodes.iter())
+                .filter_map(|node| {
+                    let cites = node.away.as_ref()?.cites.as_str();
+                    let kind = kinds.get(cites)?;
+                    Some((node.id.as_str(), (cites, *kind == NodeKind::Solution)))
+                })
+                .collect()
+        });
+        all.get(id).copied()
+    }
+
+    /// What `edge` attaches to a parent, each with that parent and the
+    /// relationship: the node it puts under it ([`hangs`]), and, as an away
+    /// element has no packet, the element that one repeats, for a challenge,
+    /// and for evidence its support too (SCCG 0.20.0). An away goal's own
+    /// support is a use of the goal, not what the goal is under.
+    fn attaches<'e>(
+        &'e self,
+        edge: &'e Edge,
+    ) -> impl Iterator<Item = (&'e str, &'e str, &'static str)> {
+        hangs(edge).into_iter().flat_map(|(node, parent, kind)| {
+            let of = self
+                .original(node)
+                .filter(|(_, evidence)| kind == "Challenges" || kind == "SupportedBy" && *evidence);
+            std::iter::once(node)
+                .chain(of.map(|(original, _)| original))
+                .map(move |node| (node, parent, kind))
+        })
+    }
+
+    /// For a challenge of a relationship, [`scopes`] of it, for the element
+    /// an away challenger repeats too.
+    fn scopes<'e>(
+        &'e self,
+        lines: &'e ChallengedLines<'_>,
+        edge: &'e Edge,
+    ) -> impl Iterator<Item = (&'e str, &'e str)> {
+        scopes(lines, edge).flat_map(|(challenger, from)| {
+            std::iter::once(challenger)
+                .chain(self.original(challenger).map(|(original, _)| original))
+                .map(move |challenger| (challenger, from))
+        })
+    }
+
+    /// The nodes `node` hangs from ([`Self::attaches`]), each once, with the
+    /// first of `Challenges`, `SupportedBy` and `InContextOf` that ties it
+    /// to that parent. Not the ends of a relationship it challenges.
+    fn parents(&self, node: &str) -> Vec<(String, &'static str)> {
+        let rank = |kind: &str| match kind {
+            "Challenges" => 0,
+            "SupportedBy" => 1,
+            _ => 2,
+        };
+        let mut found: Vec<(String, &'static str)> = Vec::new();
+        let mut index: HashMap<&str, usize> = HashMap::new();
+        for edge in &self.case.view.edges {
+            for (_, parent, kind) in self.attaches(edge).filter(|(below, ..)| *below == node) {
+                let at = *index.entry(parent).or_insert(found.len());
+                match found.get_mut(at) {
+                    Some((_, had)) if rank(kind) < rank(had) => *had = kind,
+                    Some(_) => {}
+                    None => found.push((parent.to_owned(), kind)),
+                }
+            }
+        }
+        found
+    }
+
+    /// Whether the lines that put `node` under `parent`, those of `kinds`,
+    /// are defeated (DF4).
+    fn lines_to_parent(&self, node: &str, parent: &str, kinds: impl Fn(&str) -> bool) -> Defeats {
+        let mut had = Defeats::default();
+        for edge in &self.case.view.edges {
+            if (self.attaches(edge))
+                .any(|(below, above, kind)| below == node && above == parent && kinds(kind))
+            {
+                had.add(edge.defeated);
+            }
+        }
+        had
     }
 
     /// The case's challenges, each with where it stands.
@@ -929,19 +1024,27 @@ impl<'a> Builder<'a> {
             .collect();
         let lines = challenged_lines(view, undrawn.iter().map(|(.., target)| *target));
         // An away element is the element it repeats.
-        let of = |id: &'a str| -> &'a str {
-            place
-                .get(id)
-                .and_then(|&at| view.nodes[at].away.as_ref())
-                .map(|away| away.cites.as_str())
-                .filter(|cites| place.contains_key(cites))
-                .unwrap_or(id)
-        };
+        let of =
+            |id: &'a str| -> &'a str { self.original(id).map_or(id, |(original, _)| original) };
         let is_defeated = |id: &str| {
             (place.get(id)).is_some_and(|&at| view.nodes[at].defeated)
                 || (lines.get(id)).is_some_and(|lines| lines.iter().any(|line| line.defeated))
         };
-        let standing = challenges(view);
+        // One that several make together is defeated when the whole of it is,
+        // not one of them alone (SCCG 0.20.0).
+        let mut whole: HashMap<&str, bool> = HashMap::new();
+        let standing: Vec<(&Edge, bool)> = (challenges(view).into_iter())
+            .map(|(edge, standing)| {
+                let id = edge.relationship.as_str();
+                let defeated = *whole.entry(id).or_insert_with(|| {
+                    (self.case.document.get(id))
+                        .map_or(standing == Standing::Defeated, |challenge| {
+                            self.is_defeated_challenge(challenge)
+                        })
+                });
+                (edge, edge.defeated || defeated)
+            })
+            .collect();
         // The challengers whose line to a relationship `relationship` is: a
         // challenge of it is one of theirs.
         let challengers = |relationship: &str| {
@@ -950,8 +1053,9 @@ impl<'a> Builder<'a> {
         };
         // The challenges of each that are not defeated.
         let mut against: HashMap<&str, Sole> = HashMap::new();
-        for (edge, standing) in &standing {
-            if *standing != Standing::Defeated {
+        for (edge, defeated) in &standing {
+            // One of several who is defeated did not do it beside the others.
+            if !defeated && !is_defeated(&edge.from) {
                 let had = against.entry(of(&edge.to)).or_default();
                 had.add(&edge.relationship, &edge.from);
             }
@@ -1021,13 +1125,58 @@ impl<'a> Builder<'a> {
                     );
                 }
             }
+            // What an away element challenges is a parent of its original.
+            let of: Vec<String> = (astray.iter())
+                .filter_map(|id| self.original(id))
+                .map(|(original, _)| original.to_owned())
+                .collect();
+            astray.extend(of);
+            // Nor is the parent of what a relationship puts under something
+            // the view does not place: of each of its ends, and of its
+            // strategy, that no line of it is drawn to. By an away element,
+            // that of evidence for its support alone ([`Self::attaches`]).
+            let mut under: HashSet<(&str, &str)> = HashSet::new();
+            for edge in view
+                .edges
+                .iter()
+                .filter(|edge| partial.contains(edge.relationship.as_str()))
+            {
+                under.extend(hangs(edge).map(|(node, ..)| (edge.relationship.as_str(), node)));
+            }
+            for id in &partial {
+                // One of artifacts, or that cites another, puts nothing under
+                // anything, placed whole or not.
+                let held = (self.case.document.get(id)).filter(|each| {
+                    let artifacts = matches!(
+                        each.kind(),
+                        SacmKind::AssertedArtifactSupport | SacmKind::AssertedArtifactContext
+                    );
+                    !each.is_counter() && !each.is_citation() && !artifacts
+                });
+                let Some(each) = held else { continue };
+                // One left as read from the GSN Metamodel has its premises as
+                // its targets.
+                let turned = in_gsn_direction(self.case.document, each);
+                let sources = each.sources();
+                let below = if turned { each.targets() } else { sources };
+                let ends = below.iter().chain(each.reasoning());
+                // Its sources are then parents, one of them missing among them.
+                let unknown = turned && sources.iter().any(|of| !place.contains_key(of.as_str()));
+                for end in ends.map(|end| end.as_str()) {
+                    if !place.contains_key(end) || !unknown && under.contains(&(*id, end)) {
+                        continue;
+                    }
+                    if each.kind() != SacmKind::AssertedContext
+                        && let Some((original, true)) = self.original(end)
+                    {
+                        astray.insert(original.to_owned());
+                    }
+                    astray.insert(end.to_owned());
+                }
+            }
         }
-        let challenges = standing
-            .into_iter()
-            .map(|(edge, standing)| (edge, standing == Standing::Defeated))
-            .collect();
         Disputes {
-            challenges,
+            challenges: standing,
             undefeated,
             lines,
             place,
@@ -1453,19 +1602,21 @@ impl<'a> Builder<'a> {
         let modular = modular(view);
         let disputes = self.disputes();
         let node = self.node.id.as_str();
-        let mut found = parents(view, node);
+        // Who makes its challenges: itself, and each away element of it.
+        let makers = self.repeats();
+        let mut found = self.parents(node);
         let mut challenged: BTreeMap<Order<'_>, (&Edge, Said)> = BTreeMap::new();
         // What it challenges itself, and each challenger whose line to a
         // relationship it does.
         let mut direct: HashMap<&str, Said> = HashMap::new();
-        let mut once: BTreeMap<(&str, bool), Defeats> = BTreeMap::new();
+        let mut once: BTreeMap<(&str, &str, bool), Defeats> = BTreeMap::new();
         // Whether each challenge line of a relationship a parent is an end
         // of is defeated.
         let mut by_lines: HashMap<&str, Defeats> = HashMap::new();
         let mut drawn: BTreeMap<&str, Defeats> = BTreeMap::new();
         for (edge, defeated) in &disputes.challenges {
-            if edge.from == node {
-                let of = (edge.to.as_str(), edge.to_relationship);
+            if makers.contains_key(edge.from.as_str()) {
+                let of = (edge.from.as_str(), edge.to.as_str(), edge.to_relationship);
                 once.entry(of).or_default().add(*defeated);
                 if edge.to_relationship {
                     drawn.entry(&edge.to).or_default().add(edge.defeated);
@@ -1481,7 +1632,7 @@ impl<'a> Builder<'a> {
                 }
             }
         }
-        for ((of, to_relationship), had) in once {
+        for ((_, of, to_relationship), had) in once {
             if !to_relationship {
                 let resolution = disputes.resolution(of, None, had);
                 direct.entry(of).or_default().add(resolution);
@@ -1542,7 +1693,7 @@ impl<'a> Builder<'a> {
                     if !at_it.is_empty() {
                         map.insert("challenged_relationships".to_owned(), json!(at_it));
                     }
-                    let mut lines = lines_to_parent(view, node, &id);
+                    let mut lines = self.lines_to_parent(node, &id, |_| true);
                     if let Some(had) = by_lines.get(id.as_str()) {
                         lines.some |= had.some;
                         lines.others |= had.others;
@@ -1677,29 +1828,31 @@ impl<'a> Builder<'a> {
         if astray.contains(&self.node.id) {
             return no_carrier("INHERITED_CONTEXT");
         }
-        let mut up = parents(view, &self.node.id);
+        let mut up = self.parents(&self.node.id);
         for (_, from) in (view.edges.iter())
-            .flat_map(|edge| scopes(lines, edge))
+            .flat_map(|edge| self.scopes(lines, edge))
             .filter(|(challenger, _)| *challenger == self.node.id)
         {
             if !up.iter().any(|(each, _)| each == from) {
                 up.push((from.to_owned(), CHALLENGED_END));
             }
         }
-        let up = in_argument_order(view, up);
-        let starts: Vec<String> = if up.is_empty() {
-            let mut froms: Vec<String> = Vec::new();
+        let placed = |kind: &str| matches!(kind, "SupportedBy" | "InContextOf");
+        let is_placed = (view.edges.iter())
+            .flat_map(|edge| self.attaches(edge))
+            .any(|(node, _, kind)| node == self.node.id && placed(kind));
+        let mut starts: Vec<String> = (in_argument_order(view, up).into_iter())
+            .map(|(id, _)| id)
+            .collect();
+        if !is_placed {
             for acp in self.acp_of() {
                 if let Some(from) = acp.from["element_id"].as_str()
-                    && !froms.iter().any(|had| had == from)
+                    && !starts.iter().any(|had| had == from)
                 {
-                    froms.push(from.to_owned());
+                    starts.push(from.to_owned());
                 }
             }
-            froms
-        } else {
-            up.into_iter().map(|(id, _)| id).collect()
-        };
+        }
         // The case read once, so the walk costs no more than its reach on a
         // large case: each node by id with its place in argument order,
         // what each hangs from, and the InContextOf lines leaving each.
@@ -1709,13 +1862,17 @@ impl<'a> Builder<'a> {
             nodes.entry(node.id.as_str()).or_insert((at, node));
         }
         let mut hangs_from: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut hung: HashSet<(&str, &str)> = HashSet::new();
+        let mut supports: HashSet<&str> = HashSet::new();
         let mut context_lines: HashMap<&str, Vec<&Edge>> = HashMap::new();
         for edge in &view.edges {
-            let above = hangs(edge).map(|(node, parent, _)| (node, parent));
-            for (node, parent) in above.into_iter().chain(scopes(lines, edge)) {
-                let list = hangs_from.entry(node).or_default();
-                if !list.contains(&parent) {
-                    list.push(parent);
+            supports.extend(
+                (self.attaches(edge)).filter_map(|(node, _, kind)| placed(kind).then_some(node)),
+            );
+            let above = (self.attaches(edge)).map(|(node, parent, _)| (node, parent));
+            for (node, parent) in above.chain(self.scopes(lines, edge)) {
+                if hung.insert((node, parent)) {
+                    hangs_from.entry(node).or_default().push(parent);
                 }
             }
             if edge.kind == EdgeKind::InContextOf && !edge.to_relationship {
@@ -1725,19 +1882,19 @@ impl<'a> Builder<'a> {
                     .push(edge);
             }
         }
-        // What an ancestor hangs from: its parents, or, for a confidence
-        // claim with none, its claim points' `from` ends, so everything
-        // below a confidence argument reads the scope of what it is about
-        // (SCCG 0.12.0).
+        // What an ancestor hangs from: its parents, and, for a confidence
+        // claim that supports and qualifies nothing, its claim points' `from`
+        // ends, so everything below a confidence argument reads the scope of
+        // what it is about (SCCG 0.12.0), whatever it challenges (0.20.0).
         let mut froms: HashMap<String, Vec<String>> = HashMap::new();
         let mut ups = |at: &str| -> Vec<String> {
-            match hangs_from.get(at) {
-                Some(found) => found.iter().map(|id| (*id).to_owned()).collect(),
-                None => froms
-                    .entry(at.to_owned())
-                    .or_insert_with(|| self.acp_froms(at))
-                    .clone(),
+            let found = hangs_from.get(at).into_iter().flatten();
+            let mut all: Vec<String> = found.map(|id| (*id).to_owned()).collect();
+            if !supports.contains(at) {
+                let more = (froms.entry(at.to_owned())).or_insert_with(|| self.acp_froms(at));
+                all.extend(more.iter().cloned());
             }
+            all
         };
         // Each ancestor once, in the order first reached, with its fewest
         // links up and the starts whose ways up reach it.
@@ -1851,7 +2008,11 @@ impl<'a> Builder<'a> {
                 .map(|edge| (edge.to.clone(), "SupportedBy"))
                 .collect()
         } else {
-            parents(view, &self.node.id)
+            (view.edges.iter())
+                .flat_map(|edge| self.attaches(edge))
+                .filter(|(node, _, kind)| *node == self.node.id && *kind != "Challenges")
+                .map(|(_, parent, kind)| (parent.to_owned(), kind))
+                .collect()
         };
         let mut seen: HashSet<String> = HashSet::new();
         let found: Vec<(String, &'static str)> = found
@@ -1883,7 +2044,9 @@ impl<'a> Builder<'a> {
                         .collect();
                     !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
                 } else {
-                    lines_to_parent(view, &self.node.id, &strategy.id).all()
+                    let under = |kind: &str| kind != "Challenges";
+                    self.lines_to_parent(&self.node.id, &strategy.id, under)
+                        .all()
                 };
                 if defeated {
                     map.insert("line_defeated".to_owned(), json!(true));
@@ -2500,21 +2663,8 @@ fn ends(line: &Edge) -> impl Iterator<Item = &str> {
     std::iter::once(line.from.as_str()).chain(to)
 }
 
-/// The nodes `node` hangs from, each with the relationship as GSN names
-/// it: a node whose `SupportedBy` or `InContextOf` line reaches it, and a
-/// node it challenges. Not the ends of a relationship it challenges.
-fn parents(view: &View, node: &str) -> Vec<(String, &'static str)> {
-    let mut found: Vec<(String, &'static str)> = Vec::new();
-    for (below, parent, kind) in view.edges.iter().filter_map(hangs) {
-        if below == node && !found.iter().any(|(each, _)| each == parent) {
-            found.push((parent.to_owned(), kind));
-        }
-    }
-    found
-}
-
 /// The node `edge` puts under another, that parent, and the relationship
-/// as GSN names it, as [`parents`] reads them: the lower end of a
+/// as GSN names it: the lower end of a
 /// `SupportedBy` or `InContextOf` line, under its upper end; a challenge,
 /// under the node it challenges.
 fn hangs(edge: &Edge) -> Option<(&str, &str, &'static str)> {
@@ -2676,18 +2826,6 @@ fn modular(view: &View) -> bool {
     modules
         .next()
         .is_some_and(|first| modules.any(|other| other != first))
-}
-
-/// Whether the lines that put `node` under `parent` are defeated, as
-/// `parents` reads the lines (DF4).
-fn lines_to_parent(view: &View, node: &str, parent: &str) -> Defeats {
-    let mut had = Defeats::default();
-    for edge in &view.edges {
-        if hangs(edge).is_some_and(|(below, above, _)| below == node && above == parent) {
-            had.add(edge.defeated);
-        }
-    }
-    had
 }
 
 /// A node's text as the view draws it: its statement, or its name when it
