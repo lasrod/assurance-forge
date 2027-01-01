@@ -3498,12 +3498,32 @@ fn issue_2006_a_packet_lists_the_challenges_of_the_node_and_of_its_relationships
 fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
     let resolutions = |text: &str, node: &str| -> Vec<Value> {
         let said = challenges_of(text, node);
+        // Left out, not said to be null.
+        let none = |each: &Value| {
+            each.as_object()
+                .is_some_and(|e| !e.contains_key("resolution"))
+        };
+        assert!(
+            said.iter()
+                .all(|each| none(each) || each["resolution"].is_string())
+        );
         said.iter().map(|each| each["resolution"].clone()).collect()
     };
     // One that a challenge which stands is against.
     let disputed = defeat_with(&(challenge("Q1", "S1") + &challenge("Q2", "Q1")));
     assert_eq!(resolutions(&disputed, "S1"), [Value::Null]);
     assert_eq!(resolutions(&disputed, "Q1"), ["open"]);
+    // Nor one of a circle, where each has a challenge against it.
+    let counter = r#" isCounter="true""#;
+    let circle =
+        challenge("Q1", "S1") + &challenge("Q2", "Q1") + &inference("L1", "Q1", "Q2", counter);
+    for node in ["S1", "Q1", "Q2"] {
+        assert_eq!(
+            resolutions(&defeat_with(&circle), node),
+            [Value::Null],
+            "{node}"
+        );
+    }
     // Two of what is defeated: which of them did it is not told.
     let two = defeat_with(&challenge("Q1", "G2"));
     assert_eq!(resolutions(&two, "G2"), [Value::Null, Value::Null]);
@@ -3529,7 +3549,6 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
     }
     // One that is defeated itself did not do it, whether the relationship
     // says so or its challenger does.
-    let counter = r#" isCounter="true""#;
     let gone = format!(r#"{counter} assertionDeclaration="defeated""#);
     let hidden = inference("Q1", "X2", "G2", &gone);
     assert_eq!(resolutions(&defeat_with(&hidden), "G2"), ["sustained"]);
@@ -3741,7 +3760,13 @@ fn issue_2006_a_challenge_not_placed_is_counted_as_left_out() {
     // Its challenger does not say that it is attached to nothing.
     let parent = |text: &str| {
         let q1 = Held::new(parse(text), "en").built("Q1");
-        package(&q1, "PARENT").state
+        // Nor is the scope it would have from there.
+        let state = package(&q1, "PARENT").state;
+        assert_eq!(
+            package(&q1, "INHERITED_CONTEXT").state == Availability::NotImplemented,
+            state == Availability::NotImplemented
+        );
+        state
     };
     assert_eq!(parent(&gone), Availability::NotImplemented);
     let part = with(
@@ -3774,6 +3799,43 @@ fn issue_2006_the_challenges_past_the_catalogues_most_are_counted() {
     let text = defeat_with(&(many + &more));
     assert_eq!(challenges_of(&text, "S1").len(), 20);
     assert_eq!(left_out(&text, "S1"), Some(3));
+}
+
+/// Two relationships that join the same ends are challenged apart.
+#[test]
+fn issue_2006_two_relationships_of_the_same_ends_are_two() {
+    let counter = r#" isCounter="true""#;
+    let second = |id: &str, more: &str| inference(id, "G3", "G1", more);
+    let lost = second("L1", r#" assertionDeclaration="defeated""#);
+    let ends = lost + &second("L2", "") + &goal_of("Q1", "");
+    let of = inference("K1", "Q1", "L1", counter) + &inference("K2", "Q1", "L2", counter);
+    let text = defeat_with(&(ends + &of));
+    let expected = ["sustained", "open"].map(|resolution| {
+        let line = joined("SupportedBy", "G1", "G3");
+        json!({ "element_id": "Q1", "resolution": resolution, "relationship": line })
+    });
+    assert_eq!(challenges_of(&text, "G3"), expected);
+    let q1 = Held::new(parse(&text), "en").built("Q1");
+    let g3 = entry(field(&q1, "PARENT", "parent_elements"), "G3");
+    let said = g3["challenged_relationships"].as_array();
+    assert_eq!(said.map(Vec::len), Some(2));
+}
+
+/// Of a relationship of many ends with many challengers, the first are
+/// given and every other pair is counted.
+#[test]
+fn issue_2006_many_challengers_of_many_ends_are_counted() {
+    let names = |letter: char| (0..60).map(move |n| format!("{letter}{n:02}"));
+    let ends: Vec<String> = names('P').collect();
+    let goals: String = ends.iter().map(|id| goal_of(id, "")).collect();
+    let many: String = names('Q').map(|id| challenge(&id, "Many")).collect();
+    let text = defeat_with(&(goals + &inference("Many", &ends.join(" "), "G6", "") + &many));
+    let had = (
+        challenges_of(DEFEAT, "G6").len(),
+        challenges_of(&text, "G6").len(),
+    );
+    assert_eq!(had.1, 20);
+    assert_eq!(left_out(&text, "G6"), Some(60 * 60 + had.0 - 20));
 }
 
 /// The ids `node`'s packet says are left undeveloped below it.

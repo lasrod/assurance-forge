@@ -564,16 +564,18 @@ struct Disputes<'a> {
     place: HashMap<&'a str, usize>,
 }
 
-/// [`Disputes::order`]: one for each relationship [`relationship`] tells apart.
-type Order<'e> = (usize, usize, &'e str, &'static str);
+/// [`Disputes::order`]: one for each line of each relationship.
+type Order<'e> = (usize, usize, &'e str, &'static str, &'e str);
 
 impl Disputes<'_> {
     /// Where the relationship `line` draws is listed: by its ends' places,
-    /// and one that reaches a relationship by that one's id.
+    /// and one that reaches a relationship by that one's id. Two that join
+    /// the same ends are two.
     fn order<'e>(&self, line: &'e Edge) -> Order<'e> {
         let place = |id: &str| self.place.get(id).copied().unwrap_or(usize::MAX);
         let ends = (place(&line.from), place(&line.to));
-        (ends.0, ends.1, &line.to, kind_word(line.kind))
+        let kind = kind_word(line.kind);
+        (ends.0, ends.1, &line.to, kind, &line.relationship)
     }
 }
 
@@ -850,9 +852,13 @@ impl<'a> Builder<'a> {
                 had.insert(&edge.relationship);
             }
         }
-        // What one that is not placed whole is against: how that stands is
-        // not shown.
-        let mut disputed: HashSet<String> = HashSet::new();
+        // What one that stands is against, each of a circle among them, and
+        // what one that is not placed whole is: how that stands is not
+        // shown.
+        let mut disputed: HashSet<String> = (standing.iter())
+            .filter(|(_, standing)| *standing == Standing::Stands)
+            .map(|(edge, _)| of(&edge.to).to_owned())
+            .collect();
         for id in self.not_whole() {
             if let Some(challenge) = self.case.document.get(id).filter(|each| each.is_counter())
                 && let Some(target) = challenge.target()
@@ -913,54 +919,64 @@ impl<'a> Builder<'a> {
                 near.insert(&edge.relationship);
             }
         }
-        // By challenger, what is challenged and the away element it is on.
-        type Of<'e> = (usize, Option<Order<'e>>, Option<usize>);
-        type Row<'e> = (&'e Edge, Option<&'e Edge>, Vec<Option<&'static str>>);
-        let mut rows: BTreeMap<Of<'_>, Row<'_>> = BTreeMap::new();
+        // The challenges that are of any of them, by challenger.
+        let mut by: BTreeMap<usize, Vec<(&Edge, Option<&'static str>)>> = BTreeMap::new();
         let mut unplaced: BTreeSet<&str> = BTreeSet::new();
         for &(challenge, resolution) in &disputes.challenges {
             let of = challenge.to.as_str();
-            let mut found: Vec<(Option<&Edge>, Option<usize>)> = Vec::new();
-            if challenge.to_relationship {
-                if !near.contains(of) {
-                    continue;
-                }
-                for line in disputes.lines.get(of).into_iter().flatten() {
-                    let away: Vec<Option<usize>> =
-                        ends(line).filter_map(|end| at.get(end).copied()).collect();
-                    // At the node itself, it is not on an away element.
-                    if let Some(least) = away.iter().min() {
-                        found.push((Some(line), *least));
-                    }
-                }
-            } else if let Some(&away) = at.get(of) {
-                found.push((None, away));
+            let is_of = if challenge.to_relationship {
+                near.contains(of)
             } else {
+                at.contains_key(of)
+            };
+            if !is_of {
                 continue;
             }
             // The view draws no line from what it does not draw.
-            let Some(&challenger) = disputes.place.get(challenge.from.as_str()) else {
-                unplaced.insert(&challenge.relationship);
-                continue;
-            };
-            for (line, away) in found {
-                let of = line.map(|line| disputes.order(line));
-                let row = rows.entry((challenger, of, away));
-                let row = row.or_insert((challenge, line, Vec::new()));
-                row.2.push(resolution);
+            match disputes.place.get(challenge.from.as_str()) {
+                Some(&challenger) => by
+                    .entry(challenger)
+                    .or_default()
+                    .push((challenge, resolution)),
+                None => {
+                    unplaced.insert(&challenge.relationship);
+                }
             }
         }
         unplaced.extend(self.challenges_unplaced(&at, &near));
         // A relationship of many ends with many challengers has a row for
-        // each pair: only those that are sent are written out.
+        // each pair: a challenger's are held at a time, and only those that
+        // are sent are written out.
         let most = (self.case.catalogue.data_package(CHALLENGES))
             .and_then(|package| package.max_items.get("challenges"))
             .map_or(usize::MAX, |most| *most as usize);
-        let past = rows.len().saturating_sub(most);
-        let said: Vec<Value> = rows
-            .into_iter()
-            .take(most)
-            .map(|((challenger, _, away), (_, line, resolutions))| {
+        let mut past = 0;
+        let mut said: Vec<Value> = Vec::new();
+        for (challenger, challenges) in by {
+            // By what is challenged and the away element it is on.
+            type Of<'e> = (Option<Order<'e>>, Option<usize>);
+            type Row<'e> = (Option<&'e Edge>, Vec<Option<&'static str>>);
+            let mut rows: BTreeMap<Of<'_>, Row<'_>> = BTreeMap::new();
+            for (challenge, resolution) in challenges {
+                let of = challenge.to.as_str();
+                if !challenge.to_relationship {
+                    let row = rows.entry((None, at[of])).or_default();
+                    row.1.push(resolution);
+                    continue;
+                }
+                for line in disputes.lines.get(of).into_iter().flatten().copied() {
+                    // At the node itself, it is not on an away element.
+                    let away = ends(line).filter_map(|end| at.get(end).copied()).min();
+                    if let Some(away) = away {
+                        let of = (Some(disputes.order(line)), away);
+                        let row = rows.entry(of).or_insert((Some(line), Vec::new()));
+                        row.1.push(resolution);
+                    }
+                }
+            }
+            let left = most - said.len();
+            past += rows.len().saturating_sub(left);
+            for ((_, away), (line, resolutions)) in rows.into_iter().take(left) {
                 let mut each = self.element(&view.nodes[challenger]);
                 if let Some(line) = line {
                     each["relationship"] = relationship(line);
@@ -971,9 +987,9 @@ impl<'a> Builder<'a> {
                 if let Some(away) = away {
                     each["on_away"] = json!(view.nodes[away].id);
                 }
-                each
-            })
-            .collect();
+                said.push(each);
+            }
+        }
         let fields = Map::from_iter([("challenges".to_owned(), Value::Array(said))]);
         Built::Short(fields, "challenges", unplaced.len() + past)
     }
@@ -1499,6 +1515,10 @@ impl<'a> Builder<'a> {
     /// so a cycle ends the walk, and the node is never its own ancestor.
     /// Each item is listed once, nearest first, then in argument order.
     fn inherited_context(&self) -> Built {
+        // Nor is the scope of what is not known to be a parent (`parent`).
+        if self.challenges_what_is_not_placed() {
+            return no_carrier("INHERITED_CONTEXT");
+        }
         let view = self.case.view;
         let lines = &self.disputes().lines;
         let mut up = parents(view, &self.node.id);
