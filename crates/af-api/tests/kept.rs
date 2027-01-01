@@ -7,7 +7,7 @@
 mod kept;
 
 use af_api::Core;
-use af_api::contract::{EditResult, OpenResult, ReviewOpened, WriteResult};
+use af_api::contract::{EditResult, OpenResult, ReviewOpened, ReviewWrite, WriteResult};
 use af_layout::Style;
 use std::path::{Path, PathBuf};
 
@@ -195,6 +195,15 @@ fn what_was_answered_and_confirmed_in_a_release_is_read_and_restored() {
             &saved,
             &folder.join("answered.review.expected.txt"),
         );
+
+        // And all of it is written again.
+        let ReviewWrite::Written { json, .. } = core.write_review("answered.sacm.xmi", kept::AT)
+        else {
+            panic!("{version}: the report is not written");
+        };
+        let mut again = opened(&version, &case);
+        let _ = again.open_review(json.as_bytes(), kept::AT);
+        assert_eq!(kept::answer_lines(&again), saved, "{version}: saved again");
 
         // The case is as it was saved; the review alone is not.
         let restored = core.restore(&read(&folder.join("answered.recovery.txt")));

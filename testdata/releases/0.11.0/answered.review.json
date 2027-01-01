@@ -310,6 +310,49 @@
         "by": "Ana",
         "note": "Repaired."
       }
+    },
+    {
+      "id": "F9",
+      "node": "G4",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Said before the change.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G4",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The brake monitor detects loss of pressure."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      },
+      "noLongerApplies": {
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "client": "An agent",
+        "reason": "F9: G4 says it now. 今は書いてある。",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G4",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "The brake monitor detects loss of pressure."
+            }
+          ]
+        }
+      }
     }
   ],
   "marks": [],
@@ -424,10 +467,64 @@
           "state": "empty"
         }
       }
+    },
+    {
+      "number": 2,
+      "node": "G4",
+      "profile": "claim_review",
+      "sccgVersion": "0.20.0",
+      "digest": "b68d70b16d724f60be536d2d0c00236ea32790853ca240e85374a949dd891439",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "empty"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "empty"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "empty"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
     }
   ],
   "next": {
-    "finding": 9,
+    "finding": 10,
     "proposal": 3,
     "request": 1
   }

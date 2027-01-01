@@ -4,8 +4,8 @@
 
 use af_agent::{Answer, NoLongerAppliesRequest, PacketRequest, Request};
 use af_api::contract::{
-    EditResult, ElementKind, FindingRead, OpenResult, ProposalStatus, ReviewResult, ReviewScope,
-    TextField, WriteResult,
+    EditResult, ElementKind, FindingRead, FindingStatus, OpenResult, ProposalStatus, ReviewResult,
+    ReviewScope, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
@@ -106,8 +106,25 @@ pub fn review_lines(core: &Core) -> Vec<String> {
     };
     let mut lines = Vec::new();
     for finding in &review.findings {
+        // Each field by its name, so that one added later changes no line.
+        let status = match &finding.status {
+            FindingStatus::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+                counter_goal,
+                countered_by,
+                confirmed,
+                together,
+            } => format!(
+                "resolved by {by:?} at {at}: {note:?} {outcome:?} {counter_goal:?} \
+                 {countered_by:?}, confirmed {confirmed:?}, together {together:?}"
+            ),
+            other => format!("{other:?}"),
+        };
         lines.push(format!(
-            "finding {} on {} in {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} at {} {:?}",
+            "finding {} on {} in {:?} {:?} {:?} {:?} {:?} {:?} {status} {:?} at {} {:?}",
             finding.id,
             finding.node.id,
             finding.pass,
@@ -116,7 +133,6 @@ pub fn review_lines(core: &Core) -> Vec<String> {
             finding.repair,
             finding.reviewer,
             finding.client,
-            finding.status,
             finding.state,
             finding.filed_at,
             finding.edited_at
@@ -162,8 +178,8 @@ pub fn review_lines(core: &Core) -> Vec<String> {
 }
 
 /// What `review_lines` does not tell, as the releases before 0.11.0 had none:
-/// an agent's word that a finding no longer applies, and every finding a
-/// proposal answers (#1929).
+/// an agent's word that a finding no longer applies, every finding a
+/// proposal answers (#1929), and what the packets judged from held.
 pub fn answer_lines(core: &Core) -> Vec<String> {
     let mut lines = review_lines(core);
     let Some(review) = core.review() else {
@@ -179,6 +195,18 @@ pub fn answer_lines(core: &Core) -> Vec<String> {
     }
     for proposal in &review.proposals {
         lines.push(format!("{} answers {:?}", proposal.id, proposal.answers));
+    }
+    for packet in review.snapshots.iter().flatten() {
+        lines.push(format!(
+            "packet of {} by SCCG {}, not performed {:?}, passes {:?}",
+            packet.node, packet.sccg_version, packet.not_performed, packet.passes
+        ));
+        for package in &packet.packages {
+            lines.push(format!(
+                "  {} {} without {:?}",
+                package.id, package.state, package.omitted
+            ));
+        }
     }
     lines
 }
@@ -340,10 +368,10 @@ fn found(core: &mut Core, node: &str, problem: &str) -> Result<String, String> {
         .ok_or("no finding".to_owned())
 }
 
-/// An agent says that `finding`, on `G3`, no longer applies.
-fn no_longer(core: &mut Core, finding: &str) -> Result<(), String> {
+/// An agent says that `finding`, on `node`, no longer applies.
+fn no_longer(core: &mut Core, node: &str, finding: &str) -> Result<(), String> {
     let request = Request::ReviewPacket(PacketRequest {
-        node: "G3".to_owned(),
+        node: node.to_owned(),
         intent: None,
         pass: None,
         passes_only: None,
@@ -356,7 +384,7 @@ fn no_longer(core: &mut Core, finding: &str) -> Result<(), String> {
         packet,
         pass: Some(wording()?),
         finding: finding.to_owned(),
-        reason: format!("{finding}: G3 says it now. 今は書いてある。"),
+        reason: format!("{finding}: {node} says it now. 今は書いてある。"),
         reviewer: Some("Ana".to_owned()),
     });
     match core.answer(request, context("s1")) {
@@ -367,7 +395,7 @@ fn no_longer(core: &mut Core, finding: &str) -> Result<(), String> {
 
 /// The case with a review of the kinds 0.11.0 was the first to write
 /// (#1929): an agent's word that a finding no longer applies, one confirmed
-/// alone and two together, and proposals that answer two findings each, one
+/// alone and two together, one of an element changed since, and proposals that answer two findings each, one
 /// accepted. Its recovery copy has a finding that was not saved.
 fn answered(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     let mut core = opened(sample)?;
@@ -387,8 +415,11 @@ fn answered(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
         found(&mut core, "G4", "Repaired 2.")?,
     ];
     for finding in &on_goal[..4] {
-        no_longer(&mut core, finding)?;
+        no_longer(&mut core, "G3", finding)?;
     }
+    // Of G4 as it is before the proposal changes it: out of date once saved.
+    let outdated = found(&mut core, "G4", "Said before the change.")?;
+    no_longer(&mut core, "G4", &outdated)?;
     let read = |core: &Core, id: &str| {
         shown::shown(core, id)
             .map(|shown| FindingRead {

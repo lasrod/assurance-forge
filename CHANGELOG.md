@@ -36,6 +36,8 @@ each heading, have more for most of them.
   unsaved work that this release kept (#1929).
 - If you start `af-mcp` with `--challenges`, take the option out of your agent's
   setup, or `af-mcp` does not start (#1919).
+- If a program of yours reads what the MCP tool `review` gives, change it to read
+  a proposal's `answers` as a list of finding ids, no longer as one id (#1929).
 
 ### Added
 
