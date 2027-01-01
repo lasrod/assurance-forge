@@ -356,7 +356,7 @@ test('Undo pressed on the case does not reach a proposal shown before its turn (
   await reviewRow(panel(page), id).click();
   await expect.poll(diagrams.waiting).toBeGreaterThan(1);
   await diagrams.release();
-  await expect(page.getByTestId('status')).toHaveText('Nothing undone: a proposal was opened or closed since.');
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: the preview of a proposal was started or ended since.');
   await expect(page.getByTestId('proposal-banner')).toBeVisible();
   // The case has lost the first press's edit alone.
   await readyToDecide(page, 'review-proposal-accept');
@@ -380,7 +380,7 @@ test('Undo and Redo pressed on the case before a proposal is shown leave both as
   // The core has the proposal open; the case is still on screen. One Redo for the Undo that does nothing, and one for the first.
   for (const key of ['z', 'y', 'y']) await pressKey(page, key);
   await diagrams.release();
-  await expect(page.getByTestId('status')).toHaveText('Nothing redone: a proposal was opened or closed since.');
+  await expect(page.getByTestId('status')).toHaveText('Nothing redone: the preview of a proposal was started or ended since.');
   await readyToDecide(page, 'review-proposal-accept');
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
@@ -427,7 +427,7 @@ test('Undo pressed on a proposal does not take back a decision made on the case 
   await pressUndo(page);
   await page.waitForTimeout(300);
   await diagrams.release();
-  await expect(page.getByTestId('status')).toHaveText('Nothing undone: a proposal was opened or closed since.');
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: the preview of a proposal was started or ended since.');
   expect((await statuses(page))[0]).toBe('resolved');
 });
 

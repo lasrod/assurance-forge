@@ -152,7 +152,7 @@ test('the review saved with an accept that is then taken back says so (#1997)', 
   await page.locator('.af-canvas-host').focus();
   await expect.poll(async () => (await hook(page)).revision).toBe(2);
   await saving.release();
-  await expect(page.getByTestId('status')).toHaveText('Proposal P1 is open again, but the review file just saved has it as accepted. Save the review again.');
+  await expect(page.getByTestId('status')).toHaveText('Proposal P1 is waiting again, but the review file just saved has it as accepted. Save the review again.');
   // The case is asked about, as it has changed; kept, the proposal waits again.
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
