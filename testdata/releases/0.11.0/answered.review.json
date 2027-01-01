@@ -1,0 +1,434 @@
+{
+  "format": "assurance-forge-review",
+  "version": 13,
+  "sccgVersion": "0.20.0",
+  "case": {
+    "file": "answered.sacm.xmi",
+    "digest": "sha256:d5be46fea0f793690a3199a7f22d3346328745692ed2661ac39aef1af938ce4a"
+  },
+  "savedAt": 1764000000000.0,
+  "reviewers": [
+    "Ana"
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Said.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      },
+      "noLongerApplies": {
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "client": "An agent",
+        "reason": "F1: G3 says it now. 今は書いてある。",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G3",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "Unintended braking is mitigated."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "F2",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Confirmed.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "note": null,
+        "confirmed": true
+      },
+      "noLongerApplies": {
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "client": "An agent",
+        "reason": "F2: G3 says it now. 今は書いてある。",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G3",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "Unintended braking is mitigated."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "F3",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Together 1.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "note": null,
+        "confirmed": true,
+        "together": 2
+      },
+      "noLongerApplies": {
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "client": "An agent",
+        "reason": "F3: G3 says it now. 今は書いてある。",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G3",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "Unintended braking is mitigated."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "F4",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Together 2.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "note": null,
+        "confirmed": true,
+        "together": 2
+      },
+      "noLongerApplies": {
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "client": "An agent",
+        "reason": "F4: G3 says it now. 今は書いてある。",
+        "saidAgainst": {
+          "role": "claim",
+          "identifier": "G3",
+          "statement": [
+            {
+              "lang": "en",
+              "text": "Unintended braking is mitigated."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "F5",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Open 1.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      }
+    },
+    {
+      "id": "F6",
+      "node": "G3",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Open 2.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Unintended braking is mitigated."
+          }
+        ]
+      },
+      "status": {
+        "state": "open"
+      }
+    },
+    {
+      "id": "F7",
+      "node": "G4",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Repaired 1.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G4",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The brake monitor detects loss of pressure."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "note": "Repaired."
+      }
+    },
+    {
+      "id": "F8",
+      "node": "G4",
+      "guidelines": [
+        "CL.1"
+      ],
+      "pass": "wording",
+      "problem": "Repaired 2.",
+      "repair": null,
+      "reviewer": "Ana",
+      "filedAt": 1764000000000.0,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G4",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The brake monitor detects loss of pressure."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1764000000000.0,
+        "by": "Ana",
+        "note": "Repaired."
+      }
+    }
+  ],
+  "marks": [],
+  "proposals": [
+    {
+      "id": "P1",
+      "answers": "F7",
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1764000000000.0,
+        "by": "Ana"
+      },
+      "against": "sha256:477a2f4344615c7957c0cca6c8d21d7e023836209311b652bfa9832850af56d0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G4",
+          "field": "Statement",
+          "language": "en",
+          "text": "Stated by an agent."
+        }
+      ],
+      "client": "An agent",
+      "why": "It says more.",
+      "alsoAnswers": [
+        "F8"
+      ]
+    },
+    {
+      "id": "P2",
+      "answers": "F5",
+      "by": null,
+      "madeAt": 1764000000000.0,
+      "editedAt": null,
+      "status": {
+        "state": "open"
+      },
+      "against": "sha256:d5be46fea0f793690a3199a7f22d3346328745692ed2661ac39aef1af938ce4a",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "G3",
+          "field": "Statement",
+          "language": "en",
+          "text": "Stated by an agent."
+        }
+      ],
+      "client": "An agent",
+      "why": "It says more.",
+      "alsoAnswers": [
+        "F6"
+      ]
+    }
+  ],
+  "requests": [],
+  "snapshots": [
+    {
+      "number": 1,
+      "node": "G3",
+      "profile": "claim_review",
+      "sccgVersion": "0.20.0",
+      "digest": "eb894c5c9b017c6a3d121ab90c73eb0338f81728d843384e104f75c3be8f1e85",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "empty"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "empty"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "empty"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "empty"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    }
+  ],
+  "next": {
+    "finding": 9,
+    "proposal": 3,
+    "request": 1
+  }
+}

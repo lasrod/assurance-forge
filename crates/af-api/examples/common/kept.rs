@@ -2,14 +2,17 @@
 //! `docs/testing/compatibility.md`): how they are made, and what they mean
 //! told in lines that do not depend on how either release holds a case.
 
-use af_agent::{Answer, Request};
+use af_agent::{Answer, NoLongerAppliesRequest, PacketRequest, Request};
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalStatus, ReviewResult, ReviewScope, TextField,
-    WriteResult,
+    EditResult, ElementKind, FindingRead, OpenResult, ProposalStatus, ReviewResult, ReviewScope,
+    TextField, WriteResult,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 use serde_json::json;
+
+#[path = "../../tests/shown/mod.rs"]
+mod shown;
 
 pub const AT: f64 = 1_764_000_000_000.0;
 
@@ -158,6 +161,28 @@ pub fn review_lines(core: &Core) -> Vec<String> {
     lines
 }
 
+/// What `review_lines` does not tell, as the releases before 0.11.0 had none:
+/// an agent's word that a finding no longer applies, and every finding a
+/// proposal answers (#1929).
+pub fn answer_lines(core: &Core) -> Vec<String> {
+    let mut lines = review_lines(core);
+    let Some(review) = core.review() else {
+        return lines;
+    };
+    for finding in &review.findings {
+        if let Some(word) = &finding.no_longer_applies {
+            lines.push(format!(
+                "{} no longer applies, by {:?} {:?} at {}: {:?} {:?}",
+                finding.id, word.by, word.client, word.at, word.reason, word.standing
+            ));
+        }
+    }
+    for proposal in &review.proposals {
+        lines.push(format!("{} answers {:?}", proposal.id, proposal.answers));
+    }
+    lines
+}
+
 fn done(result: ReviewResult) -> Result<(), String> {
     match result {
         ReviewResult::Done { .. } => Ok(()),
@@ -198,6 +223,16 @@ fn context(session: &str) -> AgentContext<'_> {
 
 /// An agent's proposal of one statement: its id.
 fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<String, String> {
+    proposed_for(core, element, after, &[])
+}
+
+/// The same, as the answer to the findings `answers`.
+fn proposed_for(
+    core: &mut Core,
+    element: &str,
+    after: Option<&str>,
+    answers: &[String],
+) -> Result<String, String> {
     let state = match core.answer(Request::CaseOverview, context("s1")) {
         Ok(Answer::Overview(overview)) => overview.of.state,
         other => return Err(format!("no overview: {other:?}")),
@@ -208,7 +243,7 @@ fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<Strin
         commands: vec![af_agent::ProposedCommand(
             command.as_object().cloned().unwrap_or_default(),
         )],
-        answers: Vec::new(),
+        answers: answers.to_vec(),
         state,
         preview: Some(false),
         reviewer: None,
@@ -284,6 +319,123 @@ fn reviewed(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     Ok(())
 }
 
+/// The id of the pass of a claim that `CL.1` is in.
+fn wording() -> Result<String, String> {
+    let catalogue = af_sccg::built_in().map_err(|error| format!("{error:?}"))?;
+    (catalogue.review_profiles.iter())
+        .find(|profile| profile.id == "claim_review")
+        .and_then(|profile| {
+            (profile.review_passes.iter())
+                .find(|pass| pass.guideline_ids.iter().any(|each| each == "CL.1"))
+        })
+        .map(|pass| pass.id.clone())
+        .ok_or("no pass with CL.1".to_owned())
+}
+
+/// A finding of a person on `node`: its id.
+fn found(core: &mut Core, node: &str, problem: &str) -> Result<String, String> {
+    done(core.file_finding(node, &["CL.1".to_owned()], problem, None, Some("Ana"), AT))?;
+    (core.review())
+        .and_then(|review| review.findings.last().map(|finding| finding.id.clone()))
+        .ok_or("no finding".to_owned())
+}
+
+/// An agent says that `finding`, on `G3`, no longer applies.
+fn no_longer(core: &mut Core, finding: &str) -> Result<(), String> {
+    let request = Request::ReviewPacket(PacketRequest {
+        node: "G3".to_owned(),
+        intent: None,
+        pass: None,
+        passes_only: None,
+    });
+    let packet = match core.answer(request, context("s1")) {
+        Ok(Answer::Packet(packet)) => packet.packet_ref,
+        other => return Err(format!("no packet: {other:?}")),
+    };
+    let request = Request::NoLongerApplies(NoLongerAppliesRequest {
+        packet,
+        pass: Some(wording()?),
+        finding: finding.to_owned(),
+        reason: format!("{finding}: G3 says it now. 今は書いてある。"),
+        reviewer: Some("Ana".to_owned()),
+    });
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Filed(_)) => Ok(()),
+        other => Err(format!("not said: {other:?}")),
+    }
+}
+
+/// The case with a review of the kinds 0.11.0 was the first to write
+/// (#1929): an agent's word that a finding no longer applies, one confirmed
+/// alone and two together, and proposals that answer two findings each, one
+/// accepted. Its recovery copy has a finding that was not saved.
+fn answered(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
+    let mut core = opened(sample)?;
+    let mut on_goal = Vec::new();
+    for problem in [
+        "Said.",
+        "Confirmed.",
+        "Together 1.",
+        "Together 2.",
+        "Open 1.",
+        "Open 2.",
+    ] {
+        on_goal.push(found(&mut core, "G3", problem)?);
+    }
+    let repaired = [
+        found(&mut core, "G4", "Repaired 1.")?,
+        found(&mut core, "G4", "Repaired 2.")?,
+    ];
+    for finding in &on_goal[..4] {
+        no_longer(&mut core, finding)?;
+    }
+    let read = |core: &Core, id: &str| {
+        shown::shown(core, id)
+            .map(|shown| FindingRead {
+                id: id.to_owned(),
+                shown,
+            })
+            .ok_or_else(|| format!("no {id}"))
+    };
+    let alone = read(&core, &on_goal[1])?;
+    done(core.confirm_no_longer(&alone.id, &alone.shown, Some("Ana"), AT))?;
+    let both = [read(&core, &on_goal[2])?, read(&core, &on_goal[3])?];
+    done(core.confirm_together(&both, Some("Ana"), AT))?;
+    let accepted = proposed_for(&mut core, "G4", None, &repaired)?;
+    applied(core.accept_proposal(&accepted, Some("Repaired."), Some("Ana"), AT))?;
+    proposed_for(&mut core, "G3", None, &on_goal[4..])?;
+
+    let case = written(&mut core)?;
+    let af_api::contract::ReviewWrite::Written {
+        json,
+        review_revision,
+    } = core.write_review("answered.sacm.xmi", AT)
+    else {
+        return Err("the report is not written".to_owned());
+    };
+    let lines = case_lines(case.as_bytes())?;
+    files.push(("answered.sacm.xmi".to_owned(), case));
+    files.push(("answered.expected.txt".to_owned(), text(&lines)));
+    files.push(("answered.review.json".to_owned(), json));
+    files.push((
+        "answered.review.expected.txt".to_owned(),
+        text(&answer_lines(&core)),
+    ));
+
+    core.mark_saved(core.revision(), AT);
+    core.mark_review_saved(review_revision, AT);
+    found(&mut core, "G5", "Not saved.")?;
+    let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("answered.sacm.xmi", AT) else {
+        return Err("no recovery copy is made".to_owned());
+    };
+    files.push(("answered.recovery.txt".to_owned(), copy));
+    files.push((
+        "answered.recovery.review.expected.txt".to_owned(),
+        text(&answer_lines(&core)),
+    ));
+    Ok(())
+}
+
 pub fn text(lines: &[String]) -> String {
     lines.iter().map(|line| format!("{line}\n")).collect()
 }
@@ -307,5 +459,6 @@ pub fn made(testdata: &std::path::Path) -> Result<Vec<File>, String> {
         files.push((format!("{name}.expected.txt"), text(&lines)));
     }
     reviewed(&sample(REVIEWED)?, &mut files)?;
+    answered(&sample(REVIEWED)?, &mut files)?;
     Ok(files)
 }

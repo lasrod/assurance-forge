@@ -170,6 +170,48 @@ fn a_recovery_copy_a_release_kept_is_restored() {
     }
 }
 
+/// The releases before 0.11.0, which wrote no review of these kinds.
+const WITHOUT_ANSWERS: [&str; 6] = ["0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "0.10.0"];
+
+/// An agent's word that a finding no longer applies, its confirmations, and
+/// the findings a proposal answers (#1929), from the report and, with a
+/// finding that was not saved, from the recovery copy.
+#[test]
+fn what_was_answered_and_confirmed_in_a_release_is_read_and_restored() {
+    for (version, folder) in releases() {
+        if WITHOUT_ANSWERS.contains(&version.as_str()) {
+            continue;
+        }
+        let case = read(&folder.join("answered.sacm.xmi"));
+        let mut core = opened(&version, &case);
+        let read_back = core.open_review(&read(&folder.join("answered.review.json")), kept::AT);
+        assert!(
+            matches!(read_back, ReviewOpened::Opened { .. }),
+            "{version}: {read_back:?}"
+        );
+        let saved = kept::answer_lines(&core);
+        same(
+            &version,
+            &saved,
+            &folder.join("answered.review.expected.txt"),
+        );
+
+        // The case is as it was saved; the review alone is not.
+        let restored = core.restore(&read(&folder.join("answered.recovery.txt")));
+        assert!(
+            matches!(restored, EditResult::Reviewed { .. }),
+            "{version}: {restored:?}"
+        );
+        let restored = kept::answer_lines(&core);
+        assert_ne!(saved, restored, "{version}: the finding not saved");
+        same(
+            &version,
+            &restored,
+            &folder.join("answered.recovery.review.expected.txt"),
+        );
+    }
+}
+
 /// A release in the changelog, from 0.5.0 on, has its files here: its pull
 /// request makes them (CONTRIBUTING.md, "Releasing").
 #[test]

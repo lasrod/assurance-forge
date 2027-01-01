@@ -26,7 +26,9 @@ a refused one never does.
 
 `testdata/releases/<version>/` holds files that release's own code wrote: ten
 cases that between them have each node, mark, register, module, contract and
-pattern, a review report, and a recovery copy. Beside each is what that release
+pattern, a review report, and a recovery copy. From 0.11.0 there is a second
+review (`answered`), with the confirmations and the proposals that answer
+several findings which that release was the first to write (#1929). Beside each is what that release
 said it means, a line for each node, line, finding and proposal. Every later
 version must read them to the same lines, and save each case with every element,
 attribute and text it holds. They are invented cases, and are never
