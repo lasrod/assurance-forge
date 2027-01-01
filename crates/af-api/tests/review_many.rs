@@ -1482,6 +1482,8 @@ fn nodes_passed_over_are_counted_where_they_are_named() {
     assert_eq!(total(&first), 1, "{first}");
     let reviews = nothing_found(&first);
     let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": reviews }));
+    let done = &recorded["reviews"][0];
+    assert!(done.get("refused").is_none() && done.get("unassessed").is_none());
     assert_eq!(total(&recorded), 1, "{recorded}");
     // With those of an earlier answer, each once.
     let second = named(&mut side, &[&large[0], &large[1]]);
@@ -1489,6 +1491,22 @@ fn nodes_passed_over_are_counted_where_they_are_named() {
     assert_eq!(total(&named(&mut side, &["G0"])), 2);
     let next = side.answered("s1", "review_packets", &json!({}));
     assert_eq!(total(&next), 2, "{next}");
+    // One reviewed a pass at a time is done, and counted no more.
+    for (node, left) in [(&large[0], 1), (&large[1], 0)] {
+        let passes = json!({ "node": node, "passes_only": true });
+        let passes = side.answered("s1", "review_packet", &passes);
+        let pass = &passes["packet"]["passes"][0]["id"];
+        let asked = json!({ "node": node, "pass": pass });
+        let packet = side.answered("s1", "review_packet", &asked);
+        let review = json!({ "packet": packet["packet_ref"], "others_no_finding": true });
+        let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": [review] }));
+        assert!(
+            recorded["reviews"][0].get("refused").is_none(),
+            "{recorded}"
+        );
+        assert_eq!(total(&recorded), left, "{recorded}");
+        assert_eq!(total(&named(&mut side, &["G0"])), left);
+    }
 }
 
 /// #2005: given again from `next` on, it would give the node again.

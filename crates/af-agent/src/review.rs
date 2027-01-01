@@ -355,9 +355,11 @@ pub struct Packets {
     /// large (AF-MCP-052) is still to review, with `review_packet`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
-    /// How many of the request's nodes are passed over in all and not
-    /// assessed, those in `skipped` among them, also when you gave `nodes`.
-    /// Absent for none, and where no review request is active.
+    /// How many nodes of the user's active review request are passed over in
+    /// all and not assessed, those of them in `skipped` and in earlier
+    /// answers. With `nodes` too, where `left` and `next` are of the list you
+    /// gave: call without `nodes` to have them named. Absent for none, and
+    /// where no review request is active.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub skipped_total: u32,
     /// Once `left` is 0, the first of the request's nodes passed over that
