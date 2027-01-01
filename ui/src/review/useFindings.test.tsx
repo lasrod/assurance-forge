@@ -23,6 +23,8 @@ let inCore = 1;
 const sent: string[] = [];
 /** The core answers a decision once this has settled. */
 let decided: Promise<unknown> | null = null;
+/** What was done that Undo takes back, counted. */
+let doings = 0;
 /** How often the settled history was asked for. */
 let asks = 0;
 const core = {
@@ -41,6 +43,7 @@ const doc = {
   settledHistory: async (answered: boolean) => ((asks += 1), expect(answered).toBe(true), settled),
   say: said,
   editsDrawn: async () => undefined,
+  done: () => doings,
   changeReview: async (run: (on: Core) => Promise<ReviewResult>, more: unknown) => ((forgets = more), review ? run(core) : result),
   sameReview: (of: number) => async () => of === inCore,
 } as unknown as CaseDocument;
@@ -474,6 +477,10 @@ it('an Undo pressed for a decision is used up where that is refused before its t
   await act(async () => {
     hook.findingActions.confirm(finding('Vague.')).catch(() => undefined);
     going = hook.onItsWay();
+    // An edit sent after it is what Undo is of.
+    doings += 1;
+    expect(hook.onItsWay()).toBeNull();
+    doings -= 1;
     release();
     await new Promise((resolve) => setTimeout(resolve));
   });

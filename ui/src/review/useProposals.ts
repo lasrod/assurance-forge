@@ -334,7 +334,12 @@ export function useProposals({
         if (result.result !== 'done') doc.say({ kind: 'patternNotOpened', id });
         // After what the edit that kept the case open says of itself, and
         // without the next question waiting for its drawing (#1997).
-        else if (saved) void doc.editsDrawn().then(async () => (await here()) && doc.say({ kind: 'savedAsAccepted', id }));
+        // Saved again before that, the file has it as it is here.
+        else if (saved)
+          void doc.editsDrawn().then(async () => {
+            const now = await core?.history().catch(() => null);
+            if (now?.reviewModified !== false && (await here())) doc.say({ kind: 'savedAsAccepted', id });
+          });
       },
     });
   // What the findings of the proposal chosen said as it was chosen (#1929):

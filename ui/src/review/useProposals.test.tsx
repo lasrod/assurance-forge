@@ -323,6 +323,12 @@ it('says so where a pattern that is not opened cannot be put back as it was (#19
   expect(said).toEqual([]);
   await act(async () => draw());
   expect(said.splice(0)).toEqual([{ kind: 'savedAsAccepted', id: 'P3' }]);
+  // Saved again before that was drawn, the file is as the review is.
+  const { history } = accepts.core as unknown as { history: () => Promise<object> };
+  Object.assign(accepts.core as object, { history: async () => ({ ...(await history()), reviewModified: false }) });
+  await act(async () => backs[0]!(true));
+  await act(async () => draw());
+  expect(said).toEqual([]);
   // Left accepted, as the file has it.
   reopens = { result: 'refused', code: 'AF-REVIEW-011', arguments: [] };
   for (const saved of [false, true]) {

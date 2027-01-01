@@ -75,7 +75,7 @@ export function useFindings({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   language: Language;
   t: T;
-  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
+  doc: Pick<CaseDocument, 'say' | 'done' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
 }) {
   /** The name asked for while none is set; null records nothing. Asked only then: with one, what is recorded begins at once, in turn with an Undo pressed next. */
   const named = () => namedFor(recording, doc.sameReview(reviews));
@@ -242,12 +242,16 @@ export function useFindings({
   const deciding = useRef<Promise<ReviewResult> | null>(null);
   /** The one that was not made and used up the Undo pressed for it: the next Undo goes on (#1997). */
   const usedUp = useRef<Promise<ReviewResult> | null>(null);
-  /** The decision on its way, for an Undo to know as it is pressed which it is for (#1997). */
-  const onItsWay = useCallback(() => deciding.current, []);
+  /** What had been done once it was asked, as `done` counts. */
+  const decidedAt = useRef(0);
+  const { done } = doc;
+  /** The decision on its way, for an Undo to know as it is pressed that it is for it: null where something was done after it, which Undo is then of (#1997). */
+  const onItsWay = useCallback(() => (decidedAt.current === done() ? deciding.current : null), [done]);
   const answered = async (run: Parameters<typeof doc.changeReview>[0]): Promise<ReviewResult> => {
     decided.current = true;
     const result = doc.changeReview(run);
     deciding.current = result;
+    decidedAt.current = done();
     try {
       return await result;
     } finally {
