@@ -559,6 +559,8 @@ fn issue_2006_a_japanese_term_in_a_location_is_read_as_an_english_one() {
         ("https://example.org/spec?state=最新", true),
         ("https://example.org/spec?最新=1", false),
         ("reports/list?最新=1", false),
+        // A sound mark written as a character of its own.
+        ("reports/list?か\u{3099}最新=1", false),
         ("reports/list?state=最新", true),
         ("reports/最新版一覧.pdf", false),
         ("最新の仕様書", true),

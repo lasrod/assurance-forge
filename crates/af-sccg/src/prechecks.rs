@@ -16,6 +16,7 @@ use sacm::model::{Document, ElementKind as SacmKind, ReferenceEnd};
 use crate::catalogue::Catalogue;
 use crate::markers::Terms;
 use crate::roles::{Role, roles};
+use unicode_normalization::char::is_combining_mark;
 
 /// The pre-checks, by the catalogue's ids.
 pub const EXPLICIT_STRATEGY: &str = "check-explicit-strategy";
@@ -1041,9 +1042,9 @@ fn is_address(part: &str) -> bool {
     let parameter = part.match_indices(['?', '#']).any(|(at, _)| {
         part[at + 1..].split_once('=').is_some_and(|(key, _)| {
             !key.is_empty()
-                && key
-                    .chars()
-                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                && key.chars().all(|c| {
+                    c.is_alphanumeric() || is_combining_mark(c) || matches!(c, '-' | '_' | '.')
+                })
         })
     });
     starts_as_address(part)

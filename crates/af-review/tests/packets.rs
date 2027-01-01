@@ -3699,6 +3699,13 @@ fn issue_2006_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
     let hidden = challenge("Q1", "CG2") + &inference("L1", "X2", "CH3", counter);
     let hidden = with(&defeat_with(&hidden), claim, &lost);
     assert!(parents(&hidden)[0].get("resolution").is_none());
+    // Nor can the line it challenges.
+    let hidden = challenge("Q1", "CG2")
+        + &inference("R1", "X2", "G6", "")
+        + &inference("L2", "CG2", "R1", counter)
+        + &challenge("Q2", "L2");
+    let hidden = with(&defeat_with(&hidden), claim, &lost);
+    assert!(parents(&hidden)[0].get("resolution").is_none());
     // Of two that challenge the relationship together, one is defeated: the
     // reply defeated that one alone.
     let joint = goal_of("Q3", r#" assertionDeclaration="defeated""#)
@@ -3864,6 +3871,18 @@ fn issue_2006_a_challenge_not_placed_is_counted_as_left_out() {
     for node in ["G1", "S1", "G2", "G6"] {
         assert_eq!(left_out(&part, node), Some(1), "{node}");
     }
+    // The lines of it that are drawn are listed.
+    let drawn = |node: &str| -> Vec<Value> {
+        (challenges_of(&part, node).iter())
+            .filter(|each| each["element_id"] == "Q1")
+            .map(|each| each["relationship"].clone())
+            .collect()
+    };
+    let into = joined("SupportedBy", "G1", "S1");
+    let from = |premise: &str| joined("SupportedBy", "S1", premise);
+    assert_eq!(drawn("G1"), std::slice::from_ref(&into));
+    assert_eq!(drawn("S1"), [into, from("G2"), from("G3"), from("G6")]);
+    assert_eq!(drawn("G6"), [from("G6")]);
     assert_eq!(left_out(&part, "Sn1"), None, "not at it");
     // Nor is the scope known of what challenges that challenger.
     let above = with(

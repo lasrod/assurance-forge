@@ -958,24 +958,30 @@ impl<'a> Builder<'a> {
         }
         for (id, challenge, target) in &undrawn {
             let node = place.get_key_value(target).map(|(id, _)| of(id));
-            let line = lines.get_key_value(target).map(|(id, _)| *id);
-            if let Some(target) = node.or(line) {
-                let had = against.entry(target).or_default();
-                let sources = challenge.sources();
-                for from in sources.iter().filter(|from| !self.is_lost(from.as_str())) {
-                    had.add(id, from.as_str());
-                }
-                if sources.is_empty() {
-                    had.add(id, id);
-                }
+            let had = against.entry(node.unwrap_or(target)).or_default();
+            let sources = challenge.sources();
+            for from in sources.iter().filter(|from| !self.is_lost(from.as_str())) {
+                had.add(id, from.as_str());
+            }
+            if sources.is_empty() {
+                had.add(id, id);
             }
         }
-        let of_lines: Vec<(&str, Sole)> = (lines.keys())
-            .filter_map(|id| Some((*id, against.get(id)?.clone())))
+        // Those of a challenger's line are of the challenger too, whether
+        // or not the line is drawn.
+        let of_lines: Vec<(&str, Sole)> = (against.iter())
+            .filter(|(id, _)| !place.contains_key(*id))
+            .map(|(id, had)| (*id, had.clone()))
             .collect();
         for (relationship, had) in of_lines {
-            for line in challengers(relationship) {
-                against.entry(of(&line.from)).or_default().merge(&had);
+            let held = (self.case.document.get(relationship)).filter(|each| {
+                each.is_counter()
+                    && (each.target()).is_some_and(|of| !place.contains_key(of.as_str()))
+            });
+            for from in held.iter().flat_map(|each| each.sources()) {
+                if let Some((from, _)) = place.get_key_value(from.as_str()) {
+                    against.entry(of(from)).or_default().merge(&had);
+                }
             }
         }
         // Of a challenger's line, by the challenger where that is defeated.
