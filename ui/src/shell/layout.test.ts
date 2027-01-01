@@ -8,14 +8,18 @@ import {
   choosePanels,
   keptLayout,
   listedPanels,
+  loadLanguage,
   loadPanels,
   loadProblemFilters,
+  loadTheme,
   panelOn,
   readDevelopment,
   readSharedOnce,
   readLayout,
   readPanels,
   readProblemFilters,
+  saveLanguage,
+  saveTheme,
   shownLayout,
   viewShown,
 } from './layout';
@@ -157,6 +161,25 @@ describe('loadProblemFilters', () => {
     expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
     storage({ 'assurance-forge.problem-filters.v2': '{not json' });
     expect(loadProblemFilters()).toEqual(DEFAULT_FILTERS);
+    vi.unstubAllGlobals();
+  });
+});
+
+describe('the theme and the language kept (#2032)', () => {
+  it('are what was chosen, and none where nothing, something else or no storage is there', () => {
+    const stored: Record<string, string> = {};
+    vi.stubGlobal('localStorage', { getItem: (key: string) => stored[key] ?? null, setItem: (key: string, value: string) => void (stored[key] = value) });
+    expect([loadTheme(), loadLanguage()]).toEqual([null, null]);
+    saveTheme('dark');
+    saveLanguage('ja');
+    expect([loadTheme(), loadLanguage()]).toEqual(['dark', 'ja']);
+    saveTheme('system');
+    expect(loadTheme()).toBe('system');
+    for (const key of Object.keys(stored)) stored[key] = 'blue';
+    expect([loadTheme(), loadLanguage()]).toEqual([null, null]);
+    vi.stubGlobal('localStorage', undefined);
+    saveTheme('light');
+    expect([loadTheme(), loadLanguage()]).toEqual([null, null]);
     vi.unstubAllGlobals();
   });
 });

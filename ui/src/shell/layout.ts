@@ -3,6 +3,7 @@
 // same without it. DATUM's Workspace changes it; the page only keeps it.
 
 import type { WorkspaceDockId, WorkspaceLayout, WorkspaceMeasure } from '../design';
+import type { Language, ThemeChoice } from '../i18n/messages';
 
 type WorkspaceTier = WorkspaceMeasure['tier'];
 
@@ -346,3 +347,34 @@ export function saveProblemFilters(filters: ProblemFilters) {
     // Storage is a convenience.
   }
 }
+
+/**
+ * View > Appearance: the theme and the language chosen (#2032), null where
+ * none was. public/splash.js reads the same two before the application's
+ * script is there, so the splash starts in them: the names and the values are
+ * held equal by e2e/startup.spec.ts.
+ */
+const THEME_KEY = 'assurance-forge.theme.v1';
+const LANGUAGE_KEY = 'assurance-forge.language.v1';
+
+function kept<Choice extends string>(key: string, choices: readonly Choice[]): Choice | null {
+  try {
+    const stored = localStorage.getItem(key);
+    return choices.find((choice) => choice === stored) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function keep(key: string, choice: string) {
+  try {
+    localStorage.setItem(key, choice);
+  } catch {
+    // Storage is a convenience.
+  }
+}
+
+export const loadTheme = () => kept<ThemeChoice>(THEME_KEY, ['system', 'light', 'dark']);
+export const saveTheme = (theme: ThemeChoice) => keep(THEME_KEY, theme);
+export const loadLanguage = () => kept<Language>(LANGUAGE_KEY, ['en', 'ja']);
+export const saveLanguage = (language: Language) => keep(LANGUAGE_KEY, language);

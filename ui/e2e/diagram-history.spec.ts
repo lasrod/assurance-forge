@@ -32,6 +32,13 @@ async function at(page: Page, point: { x: number; y: number }) {
   return { x: box.x + point.x * view.scale + view.offsetX, y: box.y + point.y * view.scale + view.offsetY };
 }
 
+/** Back pressed twice, the second before the first has arrived. Not in one turn: WebKit takes two calls in one for a single Back. */
+const twoBacks = (page: Page) => page.evaluate(async () => {
+  window.history.back();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  window.history.back();
+});
+
 /** Opens the first ACP with a confidence argument in a package of its own, by a click on its label. */
 async function openAcp(page: Page) {
   const acps = (await hook(page)).diagram!.diagram.edges.flatMap((edge) => edge.acps);
@@ -103,10 +110,7 @@ test('two Backs at once arrive at the first diagram, and another opened then end
   await row(page, /^BrakingContract/).click();
   await expect.poll(() => drawn(page)).not.toBe('pkg_vehicle');
   const third = await drawn(page);
-  await page.evaluate(() => {
-    window.history.back();
-    window.history.back();
-  });
+  await twoBacks(page);
   await expect.poll(() => drawn(page)).toBe(first);
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
@@ -126,10 +130,7 @@ test('two Backs at once over one diagram shown twice arrive at the first, with F
   await expect.poll(() => drawn(page)).toBe('contract_braking');
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
-  await page.evaluate(() => {
-    window.history.back();
-    window.history.back();
-  });
+  await twoBacks(page);
   await expect.poll(() => page.evaluate(() => (window.history.state as { afDiagram: { at: number } }).afDiagram.at)).toBe(1);
   await page.waitForTimeout(300);
   expect(await drawn(page)).toBe('pkg_vehicle');

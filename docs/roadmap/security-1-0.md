@@ -117,7 +117,7 @@ the repository's code scanning alerts.
 
 **Every exception in `osv-scanner.toml` lapses, on 2027-03-31.** The three entries in
 `osv-scanner.toml`'s `IgnoredVulns` carry `ignoreUntil = 2027-03-31`;
-`minimatch`'s, added on 30 December 2026, was removed with its update (#1910);
+`minimatch`'s, added on 30 December 2026, was taken out on 2 January 2027 (#1910);
 `deny.toml` has one since 27 December 2026, the withdrawn `field-offset`
 0.3.6, until 3 January 2027 (#1859). Of the nine there were, SR8 removed four (#823) and
 SR7 two, with `deny.toml`'s one entry (RUSTSEC-2026-0206, #833).
@@ -130,7 +130,7 @@ release statement (SD7).
 |---|---|---|
 | RUSTSEC-2026-0206 `rustybuzz` | `deny.toml`, `osv-scanner.toml` | #687, SR7: removed in #833 |
 | `field-offset` 0.3.6, withdrawn | `deny.toml` | #1859: the update to 0.3.8, from 3 January 2027 |
-| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: removed, updated to 11.0.25 in #2035 |
+| GHSA-p9q2-3w37-w9wr `minimatch`, the lint tool's | `osv-scanner.toml` | #1910: the update to 11.0.25, removed on 2 January 2027 |
 | RUSTSEC-2026-0192 `ttf-parser` | `osv-scanner.toml` | #687, SR7: removed in #833 |
 | RUSTSEC-2026-0543 `chrono` | `osv-scanner.toml` | SD8: an issue and a check, SR1: #896 and the check; the exception stays, its reason naming them |
 | GHSA-wrw7-89jp-8q8g (RUSTSEC-2024-0429) `glib` | `osv-scanner.toml` | Upstream (#690); accepted, SR15 |

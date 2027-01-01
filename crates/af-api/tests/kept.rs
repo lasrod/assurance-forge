@@ -7,7 +7,7 @@
 mod kept;
 
 use af_api::Core;
-use af_api::contract::{EditResult, OpenResult, ReviewOpened, WriteResult};
+use af_api::contract::{EditResult, OpenResult, ReviewOpened, ReviewWrite, WriteResult};
 use af_layout::Style;
 use std::path::{Path, PathBuf};
 
@@ -170,6 +170,57 @@ fn a_recovery_copy_a_release_kept_is_restored() {
     }
 }
 
+/// The releases before 0.11.0, which wrote no review of these kinds.
+const WITHOUT_ANSWERS: [&str; 6] = ["0.5.0", "0.6.0", "0.7.0", "0.8.0", "0.9.0", "0.10.0"];
+
+/// An agent's word that a finding no longer applies, its confirmations, and
+/// the findings a proposal answers (#1929), from the report and, with a
+/// finding that was not saved, from the recovery copy.
+#[test]
+fn what_was_answered_and_confirmed_in_a_release_is_read_and_restored() {
+    for (version, folder) in releases() {
+        if WITHOUT_ANSWERS.contains(&version.as_str()) {
+            continue;
+        }
+        let case = read(&folder.join("answered.sacm.xmi"));
+        let mut core = opened(&version, &case);
+        let read_back = core.open_review(&read(&folder.join("answered.review.json")), kept::AT);
+        assert!(
+            matches!(read_back, ReviewOpened::Opened { .. }),
+            "{version}: {read_back:?}"
+        );
+        let saved = kept::answer_lines(&core);
+        same(
+            &version,
+            &saved,
+            &folder.join("answered.review.expected.txt"),
+        );
+
+        // And all of it is written again.
+        let ReviewWrite::Written { json, .. } = core.write_review("answered.sacm.xmi", kept::AT)
+        else {
+            panic!("{version}: the report is not written");
+        };
+        let mut again = opened(&version, &case);
+        let _ = again.open_review(json.as_bytes(), kept::AT);
+        assert_eq!(kept::answer_lines(&again), saved, "{version}: saved again");
+
+        // The case is as it was saved; the review alone is not.
+        let restored = core.restore(&read(&folder.join("answered.recovery.txt")));
+        assert!(
+            matches!(restored, EditResult::Reviewed { .. }),
+            "{version}: {restored:?}"
+        );
+        let restored = kept::answer_lines(&core);
+        assert_ne!(saved, restored, "{version}: the finding not saved");
+        same(
+            &version,
+            &restored,
+            &folder.join("answered.recovery.review.expected.txt"),
+        );
+    }
+}
+
 /// A release in the changelog, from 0.5.0 on, has its files here: its pull
 /// request makes them (CONTRIBUTING.md, "Releasing").
 #[test]
@@ -210,6 +261,18 @@ fn this_version_makes_files_it_reads() {
     assert_eq!(
         kept::text(&kept::review_lines(&core)),
         of("reviewed.review.expected.txt")
+    );
+
+    let mut core = opened("answered", of("answered.sacm.xmi").as_bytes());
+    let _ = core.open_review(of("answered.review.json").as_bytes(), kept::AT);
+    assert_eq!(
+        kept::text(&kept::answer_lines(&core)),
+        of("answered.review.expected.txt")
+    );
+    let _ = core.restore(of("answered.recovery.txt").as_bytes());
+    assert_eq!(
+        kept::text(&kept::answer_lines(&core)),
+        of("answered.recovery.review.expected.txt")
     );
 }
 
