@@ -3579,6 +3579,10 @@ fn issue_2006_a_challenges_standing_is_what_the_case_shows() {
     // Nor is it another for a part of it that cannot be drawn.
     let again = inference("L9", "CG1", "G2", r#" isCounter="true" reasoning="X2""#);
     assert_eq!(resolutions(&defeat_with(&again), "G2"), ["sustained"]);
+    // Nor is a challenger of such a part that is defeated itself.
+    let joint = goal_of("Q1", r#" assertionDeclaration="defeated""#)
+        + &inference("L9", "CG1 Q1", "G2", r#" isCounter="true" reasoning="X2""#);
+    assert_eq!(resolutions(&defeat_with(&joint), "G2")[0], "sustained");
     // Two of one thing by one challenger that differ do not say.
     let line =
         |id: &str, more: &str| inference(id, "Q1", "S1", &format!(r#" isCounter="true"{more}"#));
@@ -3690,6 +3694,20 @@ fn issue_2006_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
         assert_eq!(cg2["element_id"], "CG2");
         assert!(cg2.get("resolution").is_none(), "{id}: {cg2}");
     }
+    // So is one of two where the other cannot be drawn.
+    let counter = r#" isCounter="true""#;
+    let hidden = challenge("Q1", "CG2") + &inference("L1", "X2", "CH3", counter);
+    let hidden = with(&defeat_with(&hidden), claim, &lost);
+    assert!(parents(&hidden)[0].get("resolution").is_none());
+    // Of two that challenge the relationship together, one is defeated: the
+    // reply defeated that one alone.
+    let joint = goal_of("Q3", r#" assertionDeclaration="defeated""#)
+        + &goal_of("Q4", "")
+        + &inference("L1", "Q3 Q4", "E1", counter)
+        + &challenge("Q1", "L1");
+    let joint = parents(&defeat_with(&joint));
+    assert_eq!(entry(&joint, "Q3")["resolution"], "sustained");
+    assert_eq!(entry(&joint, "Q4")["resolution"], "open");
     // Two such lines of one challenger, or one beside a challenge of it
     // itself, are one challenge of it.
     let counter = r#" isCounter="true""#;
@@ -4192,9 +4210,16 @@ fn issue_2006_the_names_challenges_and_undeveloped_are_in_the_digest() {
     }
     // Only how many are left out differs.
     let few = many_below(55, NEEDS_SUPPORT);
-    let more = many_below(56, NEEDS_SUPPORT);
-    assert_eq!(undeveloped(&few, "G1"), undeveloped(&more, "G1"));
-    assert_ne!(digest("G1", &few), digest("G1", &more));
+    let last = |more: &str| format!(r#"xmi:type="sacm:Claim" xmi:id="U54"{more}"#);
+    let fewer = with(&few, &last(NEEDS_SUPPORT), &last(""));
+    let path = |text: &str| {
+        let g1 = Held::new(parse(text), "en").built("G1");
+        let path = package(&g1, "EVIDENCE_PATH");
+        (path.data.clone(), path.omitted["undeveloped_elements"])
+    };
+    let ((said, left), (same, one_less)) = (path(&few), path(&fewer));
+    assert_eq!((said, left), (same, one_less + 1));
+    assert_ne!(digest("G1", &few), digest("G1", &fewer));
     let many = |count: usize| {
         let all = (0..count).map(|n| challenge(&format!("Q{n:02}"), "S1"));
         defeat_with(&all.collect::<String>())

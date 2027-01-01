@@ -564,10 +564,15 @@ impl<'a> Writer<'a> {
     fn disputed(&self, dispute: &Value) -> String {
         let [from, to] = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
         let at = (from.clone(), to);
-        let into = || (self.relationships.iter()).find(|((_, to), _)| *to == from);
+        let into = || {
+            let link = self.links.iter().find(|link| {
+                text_of(link, "to") == from && text_of(link, "type") == "supported_by"
+            })?;
+            (self.relationships).get(&(text_of(link, "from").to_owned(), from.clone()))
+        };
         let of = (self.relationships.get(&at)).or_else(|| {
             let strategy = self.kind(&from) == "GSN Strategy";
-            strategy.then(into).flatten().map(|(_, id)| id)
+            strategy.then(into).flatten()
         });
         of.cloned()
             .unwrap_or_else(|| panic!("setup: no link of {dispute}"))

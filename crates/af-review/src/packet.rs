@@ -556,9 +556,12 @@ struct Builder<'a> {
 
 /// The challenges of the case.
 struct Disputes<'a> {
-    /// Each challenge line, and where it stands as SCCG says it
-    /// (`resolution`), where that can be told.
-    challenges: Vec<(&'a Edge, Option<&'static str>)>,
+    /// Each challenge line, and whether it is defeated, or its challenger.
+    challenges: Vec<(&'a Edge, bool)>,
+    /// Where an undefeated challenge stands, by what it is of, and, for one
+    /// of the line by which a challenger challenges a relationship, by that
+    /// challenger ([`Disputes::resolution`]).
+    undefeated: HashMap<(&'a str, Option<&'a str>), Option<&'static str>>,
     lines: ChallengedLines<'a>,
     /// Each node's place in the argument, by its id.
     place: HashMap<&'a str, usize>,
@@ -619,6 +622,25 @@ impl Said {
     }
 }
 
+/// Whether any of one challenger's challenges of one thing is defeated, and
+/// whether any is not.
+#[derive(Clone, Copy, Default)]
+struct Defeats {
+    some: bool,
+    others: bool,
+}
+
+impl Defeats {
+    fn add(&mut self, defeated: bool) {
+        self.some |= defeated;
+        self.others |= !defeated;
+    }
+
+    fn all(self) -> bool {
+        self.some && !self.others
+    }
+}
+
 /// [`Disputes::order`]: one for each line of each relationship.
 type Order<'e> = (usize, usize, &'e str, &'static str, &'e str);
 
@@ -630,6 +652,18 @@ impl Disputes<'_> {
         let ends = (place(&line.from), place(&line.to));
         let kind = kind_word(line.kind);
         (ends.0, ends.1, &line.to, kind, &line.relationship)
+    }
+
+    /// Where one challenger's challenge of `of` stands as SCCG says it
+    /// (`resolution`), where that can be told; of the line `line` of it.
+    fn resolution(&self, of: &str, line: Option<&Edge>, had: Defeats) -> Option<&'static str> {
+        let challenger = line.filter(|line| line.to_relationship);
+        match (had.some, had.others) {
+            (true, false) => Some("answered"),
+            // Records of one challenge that do not agree.
+            (true, true) => None,
+            _ => *(self.undefeated).get(&(of, challenger.map(|line| line.from.as_str())))?,
+        }
     }
 }
 
@@ -876,7 +910,24 @@ impl<'a> Builder<'a> {
         for (at, node) in view.nodes.iter().enumerate() {
             place.entry(node.id.as_str()).or_insert(at);
         }
-        let lines = challenged_lines(view);
+        let partial = self.not_whole();
+        // One that is not placed whole may be what defeated its target.
+        let undrawn: Vec<(&str, SacmElement<'_>, &str)> = (partial.iter())
+            .filter_map(|id| {
+                let challenge = self
+                    .case
+                    .document
+                    .get(id)
+                    .filter(|each| each.is_counter())?;
+                let target = challenge.target()?;
+                (!self.is_defeated_challenge(challenge)).then_some((
+                    *id,
+                    challenge,
+                    target.as_str(),
+                ))
+            })
+            .collect();
+        let lines = challenged_lines(view, undrawn.iter().map(|(.., target)| *target));
         // An away element is the element it repeats.
         let of = |id: &'a str| -> &'a str {
             place
@@ -905,24 +956,17 @@ impl<'a> Builder<'a> {
                 had.add(&edge.relationship, &edge.from);
             }
         }
-        // One that is not placed whole may be what defeated its target.
-        let partial = self.not_whole();
-        for id in &partial {
-            if let Some(challenge) = self.case.document.get(id).filter(|each| each.is_counter())
-                && let Some(target) = challenge.target()
-                && !self.is_defeated_challenge(challenge)
-            {
-                let node = place.get_key_value(target.as_str()).map(|(id, _)| of(id));
-                let line = lines.get_key_value(target.as_str()).map(|(id, _)| *id);
-                if let Some(target) = node.or(line) {
-                    let had = against.entry(target).or_default();
-                    let sources = challenge.sources();
-                    for from in sources {
-                        had.add(id, from.as_str());
-                    }
-                    if sources.is_empty() {
-                        had.add(id, id);
-                    }
+        for (id, challenge, target) in &undrawn {
+            let node = place.get_key_value(target).map(|(id, _)| of(id));
+            let line = lines.get_key_value(target).map(|(id, _)| *id);
+            if let Some(target) = node.or(line) {
+                let had = against.entry(target).or_default();
+                let sources = challenge.sources();
+                for from in sources.iter().filter(|from| !self.is_lost(from.as_str())) {
+                    had.add(id, from.as_str());
+                }
+                if sources.is_empty() {
+                    had.add(id, id);
                 }
             }
         }
@@ -934,24 +978,23 @@ impl<'a> Builder<'a> {
                 against.entry(of(&line.from)).or_default().merge(&had);
             }
         }
-        // What an undefeated challenge of each thing challenged is: of a
-        // challenger's line, by the challenger where that is defeated.
-        let is_one = |id: &str| against.get(id).is_some_and(Sole::is_one);
-        let mut undefeated: HashMap<&str, Option<&'static str>> = HashMap::new();
+        // Of a challenger's line, by the challenger where that is defeated.
+        let stands = |id: &'a str| {
+            let one = || against.get(of(id)).is_some_and(Sole::is_one);
+            is_defeated(id).then(|| one().then_some("sustained"))
+        };
+        let mut undefeated: HashMap<(&str, Option<&str>), Option<&'static str>> = HashMap::new();
         for (edge, _) in &standing {
-            undefeated.entry(&edge.to).or_insert_with(|| {
-                let mut lost = (challengers(&edge.to))
-                    .filter(|line| is_defeated(&line.from))
-                    .peekable();
-                let one = if lost.peek().is_some() {
-                    lost.all(|line| is_one(of(&line.from)))
-                } else if is_defeated(&edge.to) {
-                    is_one(of(&edge.to))
-                } else {
-                    return Some("open");
-                };
-                one.then_some("sustained")
-            });
+            let to = edge.to.as_str();
+            if undefeated.contains_key(&(to, None)) {
+                continue;
+            }
+            let itself = stands(to).unwrap_or(Some("open"));
+            undefeated.insert((to, None), itself);
+            for line in challengers(to) {
+                let from = line.from.as_str();
+                undefeated.insert((to, Some(from)), stands(from).unwrap_or(itself));
+            }
         }
         let mut astray: HashSet<String> = HashSet::new();
         if !partial.is_empty() {
@@ -975,16 +1018,11 @@ impl<'a> Builder<'a> {
         }
         let challenges = standing
             .into_iter()
-            .map(|(edge, standing)| {
-                let resolution = match standing {
-                    Standing::Defeated => Some("answered"),
-                    Standing::Answered | Standing::Stands => undefeated[edge.to.as_str()],
-                };
-                (edge, resolution)
-            })
+            .map(|(edge, standing)| (edge, standing == Standing::Defeated))
             .collect();
         Disputes {
             challenges,
+            undefeated,
             lines,
             place,
             astray,
@@ -1012,9 +1050,9 @@ impl<'a> Builder<'a> {
             }
         }
         // The challenges that are of any of them, by challenger.
-        let mut by: BTreeMap<usize, Vec<(&Edge, Option<&'static str>)>> = BTreeMap::new();
+        let mut by: BTreeMap<usize, Vec<(&Edge, bool)>> = BTreeMap::new();
         let mut unplaced: BTreeSet<&str> = BTreeSet::new();
-        for &(challenge, resolution) in &disputes.challenges {
+        for &(challenge, defeated) in &disputes.challenges {
             let of = challenge.to.as_str();
             let is_of = if challenge.to_relationship {
                 near.contains(of)
@@ -1029,7 +1067,7 @@ impl<'a> Builder<'a> {
                 Some(&challenger) => by
                     .entry(challenger)
                     .or_default()
-                    .push((challenge, resolution)),
+                    .push((challenge, defeated)),
                 None => {
                     unplaced.insert(&challenge.relationship);
                 }
@@ -1050,22 +1088,22 @@ impl<'a> Builder<'a> {
             type Row<'e> = (Option<&'e Edge>, Said);
             let mut rows: BTreeMap<Of<'_>, Row<'_>> = BTreeMap::new();
             // However often the case holds one, it is one.
-            let mut once: BTreeMap<(&str, bool), Said> = BTreeMap::new();
-            for (challenge, resolution) in challenges {
+            let mut once: BTreeMap<(&str, bool), Defeats> = BTreeMap::new();
+            for (challenge, defeated) in challenges {
                 let of = (challenge.to.as_str(), challenge.to_relationship);
-                once.entry(of).or_default().add(resolution);
+                once.entry(of).or_default().add(defeated);
             }
-            for ((of, to_relationship), said) in once {
-                let resolution = said.agreed();
+            for ((of, to_relationship), had) in once {
                 if !to_relationship {
                     let row = rows.entry((at[of], None)).or_default();
-                    row.1.add(resolution);
+                    row.1.add(disputes.resolution(of, None, had));
                     continue;
                 }
                 for line in disputes.lines.get(of).into_iter().flatten().copied() {
                     // At the node itself, it is not on an away element.
                     let away = ends(line).filter_map(|end| at.get(end).copied()).min();
                     if let Some(away) = away {
+                        let resolution = disputes.resolution(of, Some(line), had);
                         let line = (!line.to_relationship).then_some(line);
                         let of = (away, line.map(|line| disputes.order(line)));
                         let row = rows.entry(of).or_insert((line, Said::default()));
@@ -1096,16 +1134,17 @@ impl<'a> Builder<'a> {
     /// Whether a counter relationship is declared defeated, or each of its
     /// challengers is, drawn or not.
     fn is_defeated_challenge(&self, challenge: SacmElement<'_>) -> bool {
-        let defeated = Some(AssertionDeclaration::Defeated);
         let sources = challenge.sources();
-        challenge.assertion_declaration() == defeated
-            || !sources.is_empty()
-                && sources.iter().all(|id| {
-                    let id = id.as_str();
-                    self.node(id).is_some_and(|node| node.defeated)
-                        || (self.case.document.get(id))
-                            .is_some_and(|each| each.assertion_declaration() == defeated)
-                })
+        challenge.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+            || !sources.is_empty() && sources.iter().all(|id| self.is_lost(id.as_str()))
+    }
+
+    /// Whether the element `id` is defeated, drawn or not.
+    fn is_lost(&self, id: &str) -> bool {
+        self.node(id).is_some_and(|node| node.defeated)
+            || (self.case.document.get(id)).is_some_and(|each| {
+                each.assertion_declaration() == Some(AssertionDeclaration::Defeated)
+            })
     }
 
     /// The relationships with an end, or a reasoning, that is not drawn.
@@ -1413,17 +1452,37 @@ impl<'a> Builder<'a> {
         // What it challenges itself, and each challenger whose line to a
         // relationship it does.
         let mut direct: HashMap<&str, Said> = HashMap::new();
-        let mut once: BTreeMap<&str, Said> = BTreeMap::new();
-        for (edge, resolution) in &disputes.challenges {
-            if edge.from == node && !edge.to_relationship {
-                direct.entry(&edge.to).or_default().add(*resolution);
-            } else if edge.from == node {
-                once.entry(&edge.to).or_default().add(*resolution);
+        let mut once: BTreeMap<(&str, bool), Defeats> = BTreeMap::new();
+        // Whether each challenge line of a relationship a parent is an end
+        // of is defeated.
+        let mut by_lines: HashMap<&str, Defeats> = HashMap::new();
+        let mut drawn: BTreeMap<&str, Defeats> = BTreeMap::new();
+        for (edge, defeated) in &disputes.challenges {
+            if edge.from == node {
+                let of = (edge.to.as_str(), edge.to_relationship);
+                once.entry(of).or_default().add(*defeated);
+                if edge.to_relationship {
+                    drawn.entry(&edge.to).or_default().add(edge.defeated);
+                }
             }
         }
-        for (of, said) in once {
-            let resolution = said.agreed();
+        for (of, defeats) in drawn {
             for line in disputes.lines.get(of).into_iter().flatten() {
+                for end in ends(line) {
+                    let had = by_lines.entry(end).or_default();
+                    had.some |= defeats.some;
+                    had.others |= defeats.others;
+                }
+            }
+        }
+        for ((of, to_relationship), had) in once {
+            if !to_relationship {
+                let resolution = disputes.resolution(of, None, had);
+                direct.entry(of).or_default().add(resolution);
+                continue;
+            }
+            for line in disputes.lines.get(of).into_iter().flatten() {
+                let resolution = disputes.resolution(of, Some(line), had);
                 if line.to_relationship {
                     direct.entry(&line.from).or_default().add(resolution);
                     if !found.iter().any(|(each, _)| *each == line.from) {
@@ -1477,7 +1536,12 @@ impl<'a> Builder<'a> {
                     if !at_it.is_empty() {
                         map.insert("challenged_relationships".to_owned(), json!(at_it));
                     }
-                    if lines_to_parent_defeated(view, Some(&disputes.lines), node, &id) {
+                    let mut lines = lines_to_parent(view, node, &id);
+                    if let Some(had) = by_lines.get(id.as_str()) {
+                        lines.some |= had.some;
+                        lines.others |= had.others;
+                    }
+                    if lines.all() {
                         map.insert("line_defeated".to_owned(), json!(true));
                     }
                 }
@@ -1813,7 +1877,7 @@ impl<'a> Builder<'a> {
                         .collect();
                     !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
                 } else {
-                    lines_to_parent_defeated(view, None, &self.node.id, &strategy.id)
+                    lines_to_parent(view, &self.node.id, &strategy.id).all()
                 };
                 if defeated {
                     map.insert("line_defeated".to_owned(), json!(true));
@@ -2462,15 +2526,23 @@ fn hangs(edge: &Edge) -> Option<(&str, &str, &'static str)> {
 /// The lines of each relationship something challenges, by its id.
 type ChallengedLines<'a> = HashMap<&'a str, Vec<&'a Edge>>;
 
-fn challenged_lines(view: &View) -> ChallengedLines<'_> {
-    let mut lines: ChallengedLines<'_> = (view.edges.iter())
+/// Of those a challenge line reaches, and of `also`.
+fn challenged_lines<'a, 'b>(
+    view: &'a View,
+    also: impl Iterator<Item = &'b str>,
+) -> ChallengedLines<'a> {
+    let mut lines: ChallengedLines<'a> = (view.edges.iter())
         .filter(|edge| edge.kind == EdgeKind::Challenge && edge.to_relationship)
         .map(|edge| (edge.to.as_str(), Vec::new()))
         .collect();
-    if !lines.is_empty() {
+    let also: HashSet<&str> = also.collect();
+    if !lines.is_empty() || !also.is_empty() {
         for edge in &view.edges {
-            if let Some(of) = lines.get_mut(edge.relationship.as_str()) {
+            let id = edge.relationship.as_str();
+            if let Some(of) = lines.get_mut(id) {
                 of.push(edge);
+            } else if also.contains(id) {
+                lines.insert(id, vec![edge]);
             }
         }
     }
@@ -2600,37 +2672,16 @@ fn modular(view: &View) -> bool {
         .is_some_and(|first| modules.any(|other| other != first))
 }
 
-/// Whether every line that puts `node` under `parent` is defeated, as
-/// `parents` reads the lines (DF4), and with `challenged`, each challenge of
-/// a relationship `parent` is an end of.
-fn lines_to_parent_defeated(
-    view: &View,
-    challenged: Option<&ChallengedLines<'_>>,
-    node: &str,
-    parent: &str,
-) -> bool {
-    let lines: Vec<&Edge> = view
-        .edges
-        .iter()
-        .filter(|edge| match edge.kind {
-            EdgeKind::SupportedBy | EdgeKind::InContextOf => {
-                edge.to == node && edge.from == parent && !edge.to_relationship
-            }
-            EdgeKind::Challenge if edge.from == node => {
-                if edge.to_relationship {
-                    challenged
-                        .and_then(|lines| lines.get(edge.to.as_str()))
-                        .is_some_and(|lines| {
-                            lines.iter().any(|line| ends(line).any(|end| end == parent))
-                        })
-                } else {
-                    edge.to == parent
-                }
-            }
-            _ => false,
-        })
-        .collect();
-    !lines.is_empty() && lines.iter().all(|edge| edge.defeated)
+/// Whether the lines that put `node` under `parent` are defeated, as
+/// `parents` reads the lines (DF4).
+fn lines_to_parent(view: &View, node: &str, parent: &str) -> Defeats {
+    let mut had = Defeats::default();
+    for edge in &view.edges {
+        if hangs(edge).is_some_and(|(below, above, _)| below == node && above == parent) {
+            had.add(edge.defeated);
+        }
+    }
+    had
 }
 
 /// A node's text as the view draws it: its statement, or its name when it
