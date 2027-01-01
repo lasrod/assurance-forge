@@ -262,6 +262,18 @@ fn this_version_makes_files_it_reads() {
         kept::text(&kept::review_lines(&core)),
         of("reviewed.review.expected.txt")
     );
+
+    let mut core = opened("answered", of("answered.sacm.xmi").as_bytes());
+    let _ = core.open_review(of("answered.review.json").as_bytes(), kept::AT);
+    assert_eq!(
+        kept::text(&kept::answer_lines(&core)),
+        of("answered.review.expected.txt")
+    );
+    let _ = core.restore(of("answered.recovery.txt").as_bytes());
+    assert_eq!(
+        kept::text(&kept::answer_lines(&core)),
+        of("answered.recovery.review.expected.txt")
+    );
 }
 
 /// What is not read is refused with a code and its place, and nothing is
