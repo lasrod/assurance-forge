@@ -173,6 +173,11 @@ impl PassedOver {
         self.request == request && self.state == state && self.nodes.contains(node)
     }
 
+    /// How many it holds, of whichever request and state.
+    pub(crate) fn len(&self) -> usize {
+        self.nodes.len()
+    }
+
     /// Records the nodes `given` and those `passed` over in `state`: those
     /// of `request` alone.
     pub(crate) fn keep<'a>(
