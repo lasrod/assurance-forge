@@ -666,6 +666,28 @@ it('an undo of a decision refused, or overtaken by another review, is none made 
   }
 });
 
+it('an undo of a decision closes no proposal opened while it waited (#1997)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  await settle();
+  let answer: () => void = () => undefined;
+  // Answered of P2, and told once P3 is shown.
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  let undone: boolean | 'notMade' | null = null;
+  await act(async () => void hook.undoDecision().then((said) => (undone = said)));
+  await settle();
+  expect(undone).toBeNull();
+  await act(async () => void hook.proposalActions.preview('P3', null));
+  await settle();
+  expect(proposal).toBe('P3');
+  told = [];
+  await act(async () => answer());
+  await settle();
+  expect(undone).toBe('notMade');
+  expect(told).toEqual([]);
+  expect(proposal).toBe('P3');
+  expect(doc.state).toMatchObject({ kind: 'notUndone', crossed: true });
+});
+
 it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalAccepted', ids: ['P1'] }));
   await settle();

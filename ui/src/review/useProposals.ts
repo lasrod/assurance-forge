@@ -575,6 +575,9 @@ export function useProposals({
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
+    // Another proposal asked for since is not the one Undo is to close.
+    const asked = previewsAsked.current;
+    const shownStill = async () => (await after.here()) && asked === previewsAsked.current;
     const mine = {};
     undoingDecision.current = mine;
     try {
@@ -602,7 +605,12 @@ export function useProposals({
         }
         return result;
       };
-      const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);
+      const closed = await proposal(heldTo(shownStill, close), { kind: 'proposalClosed', id: after.id }, followEdit);
+      if (at === null && (await after.here()) && asked !== previewsAsked.current) {
+        await doc.editsDrawn();
+        doc.say({ kind: 'notUndone', crossed: true });
+        return 'notMade';
+      }
       const takenBack = async (): Promise<boolean> => {
         if (closed !== 'applied' || at === null || !(await after.here())) return false;
         const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
