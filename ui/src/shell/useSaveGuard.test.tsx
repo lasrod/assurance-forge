@@ -107,7 +107,7 @@ describe('before changes are lost', () => {
       await act(async () => hook.guardSettled(goesOn, undefined, false, accepts));
       expect(hook.losing).not.toBeNull();
     };
-    const answer = (save: (() => Promise<boolean>) | null) => act(async () => hook.answerLosing(save));
+    const answer = (save: ((written: () => void) => Promise<boolean>) | null) => act(async () => hook.answerLosing(save));
 
     it('is recorded, saved where that was chosen, and opened', async () => {
       await show({});
@@ -202,6 +202,8 @@ describe('before changes are lost', () => {
       for (const [save, saved] of [
         [changed, true],
         [async () => false, false],
+        // Refused once the browser had downloaded it.
+        [async (written: () => void) => (written(), false), true],
         [async () => Promise.reject(new Error('gone')), false],
         [null, false],
       ] as const) {

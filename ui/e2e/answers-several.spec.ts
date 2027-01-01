@@ -382,13 +382,64 @@ test('Undo pressed twice after Reject and open next opens the rejected one again
   await proposed(page, [second!]);
   await openTab(page);
   await reviewRow(panel(page), id).click();
+  await expect(page.getByTestId('status')).toContainText(`Previewing proposal ${id}`);
+  // Just shown, it is checked, and cannot be decided for a moment: until it has been ready for a while.
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const ready = () => document.querySelector('[data-testid="review-proposal-reject-next"]:not([aria-disabled="true"])') !== null;
+        const look = (left: number) => (!ready() ? resolve(false) : left === 0 ? resolve(true) : void setTimeout(() => look(left - 1), 50));
+        look(10);
+      }),
+  );
   await page.getByTestId('review-proposal-reject-next').click();
-  await expect(page.getByTestId('proposal-banner')).toBeVisible();
+  await expect(page.getByTestId('status')).toContainText('Previewing proposal P2');
   await pressUndo(page);
   await pressUndo(page);
   await expect(page.getByTestId('status')).toContainText(`Proposal ${id} is open again.`);
   await page.waitForTimeout(500);
   await expect(page.getByTestId('status')).toContainText(`Proposal ${id} is open again.`);
   await page.getByTestId('proposal-close').click();
+  await expect(await statementOfG1(page)).toHaveValue('Two.');
+});
+
+test('Undo pressed on a proposal does not take back a decision made on the case before it (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding, second] = await filed(page);
+  const id = await proposed(page, [second!]);
+  await openTab(page);
+  await reviewRow(panel(page), finding!).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Checked by hand.');
+  await page.getByTestId('review-resolve').click();
+  await expect.poll(async () => (await statuses(page))[0]).toBe('resolved');
+  await reviewRow(panel(page), id).click();
+  await expect(page.getByTestId('status')).toContainText(`Previewing proposal ${id}`);
+  // Closed in the core, and still on screen.
+  const diagrams = await holdWorkerCalls(page, 'diagram');
+  await page.getByTestId('proposal-close').click();
+  await expect.poll(diagrams.waiting).toBeGreaterThan(0);
+  await pressUndo(page);
+  await page.waitForTimeout(300);
+  await diagrams.release();
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: a proposal was opened or closed since.');
+  expect((await statuses(page))[0]).toBe('resolved');
+});
+
+test('Redo makes again what the Undo before it took back, whatever an earlier one did not (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding] = await filed(page);
+  await editedTwice(page);
+  await openTab(page);
+  await reviewRow(panel(page), finding!).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Checked by hand.');
+  // The first Undo is used up by the decision refused; the second takes back an edit, which Redo makes again.
+  await page.evaluate((finding) => {
+    void window.__assuranceForgeAgents!.call('Claude Code', 's1', 'amend_finding', { finding, problem: 'Vague still.' });
+    document.querySelector<HTMLElement>('[data-testid="review-resolve"]')!.click();
+    for (const key of ['z', 'z', 'y']) document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true }));
+  }, finding!);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(5);
   await expect(await statementOfG1(page)).toHaveValue('Two.');
 });

@@ -546,7 +546,12 @@ export async function createWasmCore(
     acceptProposalSaving: null,
     acceptChainSaving: null,
     saveReview: async (caseName, revision, reviewRevision, at) =>
-      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) => worker('reviewSaved')(caseName, review, opening, null)),
+      downloaded(await worker('writeReview')(caseName, revision, reviewRevision, at), (review, opening) =>
+        worker('reviewSaved')(caseName, review, opening, null).then(
+          (saved) => (saved.result === 'refused' ? { ...saved, written: true } : saved),
+          () => ({ result: 'refused', code: 'AF-SAVE-007', written: true }),
+        ),
+      ),
     saveReviewAs: null,
     openReviewDialog: null,
     openChangesDialog: null,

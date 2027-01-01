@@ -938,25 +938,25 @@ export function App({
   // the last, nothing is undone, and that is said. What it is pressed for is
   // known at the press: the decision on its way then, and the case or the
   // proposal shown then, never the other (#1997).
-  // How many Undos waiting took nothing back: a Redo pressed after each is of
-  // it, and makes nothing again either (#1997).
-  const undosSkipped = useRef(0);
+  // Whether each Undo waiting took something back, the last one last: a Redo
+  // pressed after one that did not is of it, and makes nothing again (#1997).
+  const undosMade = useRef<boolean[]>([]);
   const undoAsAsked = useCallback(() => {
-    if (!undoesInTurn()) undosSkipped.current = 0;
+    if (!undoesInTurn()) undosMade.current = [];
     const pressed = done();
     const going = decisionOnItsWay();
     const crossed = crossedSince();
     inTurn(async () => {
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
-      if ((await takeBackLatest.current(undefined, () => done() === pressed, going)) || (await undoDecisionLatest.current())) {
-        if (going !== null && (await going.catch(() => null))?.result !== 'done') undosSkipped.current += 1;
-        return;
-      }
+      // Shown another since, a decision made on that is not what it was
+      // pressed for; the one the proposal was opened after still is.
       const now = crossed();
+      const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed, going));
+      if (taken || (await undoDecisionLatest.current())) return void undosMade.current.push(taken !== 'notMade');
+      undosMade.current.push(now === null);
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
       else if (now !== null) {
-        undosSkipped.current += 1;
         await editsDrawn();
         // Opened by the Undo before, which has said so.
         if (now === 'user') say({ kind: 'notUndone', crossed: true });
@@ -987,10 +987,7 @@ export function App({
     if (!undoesInTurn()) return redoWith(followEdit);
     const crossed = crossedSince();
     inTurn(async () => {
-      if (undosSkipped.current > 0) {
-        undosSkipped.current -= 1;
-        return;
-      }
+      if (undosMade.current.pop() === false) return;
       // Once what is on its way is answered, a proposal opened among it.
       await settledRevision();
       if (crossed() === null) return redoWith(followEdit);
@@ -4460,7 +4457,7 @@ export function App({
             list={(items) => nameList(language, items)}
             onCancel={() => setLosing(null)}
             onClose={() => void answerLosing(null)}
-            onSave={() => void answerLosing(() => saveReviewWith(false))}
+            onSave={() => void answerLosing((written) => saveReviewWith(false, written))}
           />
         )}
         {hasFile && (

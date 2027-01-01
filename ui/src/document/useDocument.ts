@@ -1580,10 +1580,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
 
   /**
    * File ▸ Save Review and Save Review As… (RR7): the review as the page
-   * shows it, with the case at the revision on screen. Whether it was saved.
+   * shows it, with the case at the revision on screen. Whether it was saved;
+   * `onWritten` is told where it was not, but its file was handed over.
    */
   const saveReview = useCallback(
-    async (as: boolean): Promise<boolean> => {
+    async (as: boolean, onWritten?: () => void): Promise<boolean> => {
       const on = coreRef.current;
       if (!on || shown.current === null || fileName === null) return false;
       const request = latest.current;
@@ -1594,12 +1595,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       const saving = as && on.saveReviewAs ? on.saveReviewAs : on.saveReview;
       savesSent.current += 1;
       const mine = savesSent.current;
-      let result: SaveResult;
+      let result: SaveResult & { written?: true };
       try {
         result = await saving(fileName, revision, reviewRevision, Date.now());
       } catch {
         result = { result: 'refused', code: 'AF-SAVE-007' };
       }
+      if (result.written) onWritten?.();
       if (request !== latest.current) return result.result === 'saved';
       if (result.result === 'cancelled') return false;
       savesSaid.current = Math.max(savesSaid.current, mine);

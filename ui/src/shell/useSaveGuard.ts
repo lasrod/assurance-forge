@@ -233,27 +233,29 @@ export function useSaveGuard({
   const { say } = doc;
   /**
    * The answer to the question about the review: it is not saved, or saved
-   * first with `save`. What is to be accepted is recorded before the save,
+   * first with `save`, which tells where its file was written though it was
+   * refused. What is to be accepted is recorded before the save,
    * for it to be kept; where the file then stays, whatever the reason, it is
    * taken back.
    */
-  const answerLosing = async (save: (() => Promise<boolean>) | null): Promise<void> => {
+  const answerLosing = async (save: ((written: () => void) => Promise<boolean>) | null): Promise<void> => {
     const asked = losing;
     setLosing(null);
     if (asked === null) return;
     const { accepts, still, wanted = () => true } = asked;
     if (accepts && !(wanted() && (await accepts.make(wanted)))) return;
     let saved = true;
-    const saves = save !== null && wanted();
-    if (saves) {
-      saved = await save().catch(() => {
+    let written = false;
+    if (save && wanted()) {
+      saved = await save(() => (written = true)).catch(() => {
         say({ kind: 'reviewSaveRefused', code: 'AF-SAVE-007' });
         return false;
       });
+      written ||= saved;
     }
     const goes = !saved ? 'not saved' : still ? await still(save !== null) : 'yes';
     if (goes === 'yes') return asked.then();
-    await accepts?.back(saves && saved);
+    await accepts?.back(written);
     if (goes === 'changed') asked.again?.();
   };
   /** For what closes the file with no other in its place: the window's close and Reload too. */

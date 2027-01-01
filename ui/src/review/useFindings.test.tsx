@@ -141,7 +141,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   review = { ...reviewOf('Vague.'), open: null };
   const page = () => act(() => root.render(<Page />));
   const back = async (only?: string) => {
-    let answer: boolean | undefined;
+    let answer: boolean | 'notMade' | undefined;
     await act(async () => void (answer = await hook.takeBack(only)));
     return answer;
   };
@@ -208,7 +208,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   for (const checks of [0, 1]) {
     said.mockClear();
     let asked = 0;
-    let undone: boolean | undefined;
+    let undone: boolean | 'notMade' | undefined;
     await act(async () => void (undone = await hook.takeBack(undefined, () => (asked += 1) <= checks)));
     expect([undone, asked, sent]).toEqual([true, checks + 1, []]);
     expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
@@ -243,7 +243,7 @@ it('takes back a decision on its way once it is made, and nothing where it was n
     let release!: () => void;
     decided = new Promise<void>((resolve) => (release = resolve)).then(outcome);
     asks = 0;
-    let undone: boolean | undefined;
+    let undone: boolean | 'notMade' | undefined;
     await act(async () => {
       hook.findingActions.confirm(finding('Vague.')).catch(() => undefined);
       void hook.takeBack().then((done) => (undone = done));
@@ -269,7 +269,7 @@ it('takes back a decision on its way once it is made, and nothing where it was n
   ]) {
     sent.length = 0;
     said.mockClear();
-    expect(await undoneBefore(outcome)).toBe(true);
+    expect(await undoneBefore(outcome)).toBe('notMade');
     expect(sent.filter((each) => each.startsWith('back'))).toEqual([]);
     expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: null });
   }
@@ -482,11 +482,11 @@ it('an Undo pressed for a decision is used up where that is refused before its t
   expect(hook.onItsWay()).toBeNull();
   settled = { revision: 4 } as History;
   const undone = async () => {
-    let answer: boolean | undefined;
+    let answer: boolean | 'notMade' | undefined;
     await act(async () => void (answer = await hook.takeBack(undefined, () => true, going)));
     return answer;
   };
-  expect(await undone()).toBe(true);
+  expect(await undone()).toBe('notMade');
   expect(said.mock.calls).toEqual([[{ kind: 'notTakenBack', id: null }]]);
   // Pressed twice: the second is of the edit before it.
   expect(await undone()).toBe(false);

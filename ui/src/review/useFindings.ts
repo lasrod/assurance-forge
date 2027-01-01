@@ -335,15 +335,16 @@ export function useFindings({
    * for. With `only`, that finding's decision and no other's; and only while
    * nothing was done since the press, as `last` says. `going` is the
    * decision that was on its way at the press: an Undo that waited its turn
-   * is still used up by it where it was refused meanwhile (#1997).
+   * is still used up by it where it was refused meanwhile (#1997), which is
+   * answered `notMade`.
    */
-  const takeBack = async (only?: string, last: () => boolean = () => true, going: Promise<ReviewResult> | null = deciding.current): Promise<boolean> => {
+  const takeBack = async (only?: string, last: () => boolean = () => true, going: Promise<ReviewResult> | null = deciding.current): Promise<boolean | 'notMade'> => {
     if (!decided.current && takesBack === null) return false;
     // Pressed for one that was then not made: there is nothing of it to take back.
     if (going !== null && usedUp.current !== going && (await going.catch(() => null))?.result !== 'done') {
       usedUp.current = going;
       doc.say({ kind: 'notTakenBack', id: null });
-      return true;
+      return 'notMade';
     }
     const here = doc.sameReview(reviews);
     const past = await doc.settledHistory(true).catch(() => null);
