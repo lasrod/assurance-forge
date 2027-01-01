@@ -4,10 +4,13 @@
 evidence tab becomes, so that it serves an assessment of claims supported by
 evidence (CSE) as AVSC-D-04-2025 describes one, and in what stages. The user
 decided CA-1 to CA-9 on 15 December 2026, accepted as proposed: stage 1 is
-to be built; stage 2 is built only once stage 1 is in use and the user asks
-for it. They amend CS1, CS5, CS7 and CS8 of
-[the CSE register](milestone-3-cse.md). Once built, what they decided is
-folded into
+built; stage 2, recording an assessment here, was to wait until the user asked
+for it. **On 1 January 2027 the user decided that stage 2 is not built:** the
+register and its CSV are what this application gives an assessment, and what an
+assessor concludes is kept in their own tools. CA-7 to CA-9 are withdrawn.
+The others amend CS1, CS5 and CS7 of
+[the CSE register](milestone-3-cse.md). What they decided is
+to be folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and the mapping record, and this page is removed.
 
@@ -59,15 +62,15 @@ section.
 
 | | Decision | Why |
 |---|---|---|
-| CA-1 | Built in two stages. Stage 1 makes the register one an assessor can work from; stage 2 records an assessment in Assurance Forge, and is built only once stage 1 is in use and the user asks for it | Decided by the user on 15 December 2026. Few cases follow the practice (CS11); an assessor can work from a good register in their own tools before the editor keeps their records |
+| CA-1 | Stage 1 makes the register one an assessor can work from. Stage 2, recording an assessment in Assurance Forge, is not built | Decided by the user on 15 December 2026, and of stage 2 on 1 January 2027. Few cases follow the practice (CS11); an assessor works from a good register in their own tools |
 | CA-2 | A row is a claim: a node drawn as a Goal that a line of support joins to a Solution, directly or through a Strategy (CS3), or that counter evidence challenges (CS2). Its evidence is listed in the row, each piece marked for or against, with the Strategy it supports through. Amends CS1 and CS5 | §3.6: the claim, with its evidence, is what is assessed |
 | CA-3 | A row also shows the argument the case gives for it: the Justifications in its context and its Strategy's, and the ACPs on its evidence lines, by identifier | §6.3: the argument is what the assessor judges. In GSN it is a Justification or a confidence argument at an ACP (§1:5) |
 | CA-4 | Choosing a row selects its Goal in the module that draws it, shown if it is not; never the whole case. Selecting the Goal, or one of its evidence lines, on the diagram chooses its row. Amends CS7 | Decided by the user on 15 December 2026. Every other panel shows an element where it belongs |
-| CA-5 | The register is exported as a CSV file, a row per claim and its evidence, with each element's SACM id, so a row can be found again. Desktop: saved where the user chooses; web: downloaded | A spreadsheet is where an assessment without the editor's records is kept; the ids let stage 2 read one back |
+| CA-5 | The register is exported as a CSV file, a row per claim and its evidence, with each element's SACM id, so a row can be found again. Desktop: saved where the user chooses; web: downloaded | A spreadsheet is where an assessment without the editor's records is kept; the ids let a row be found again |
 | CA-6 | The tab stays optional and off by default (CS11). Its (?) names AVSC-D-04-2025; no text of the document is shipped | CS11; the document's licence forbids reproducing it |
-| CA-7 | Stage 2 keeps an assessment in the review file beside the case, never in the case: per claim, a rating for each of the two kinds of support, a status, a rationale, who assessed it and when; per piece of evidence, a rating, a rationale, who and when. Who is the reviewer's name (FI5). Amends CS8: the argument stays in the case, as a Justification or an ACP's confidence argument, as CS8 said; the judgement of it does not | Decided by the user on 15 December 2026. A rating, a status and an assessor are about the case, as a review finding is, and every user who opens the case would otherwise carry them. The cost: another SACM tool does not see them |
-| CA-8 | Stage 2's criteria and rating scales are a file of their own, the organisation's, chosen before an assessment starts and named in it. The editor ships neutral scales, none of AVSC's | §6.1; CA-6 |
-| CA-9 | Stage 2's evidence ratings start from what the case says: SCCG's EV.7 fields (owner, version, status, date, location) and the version, date, owner and status Element Properties gives an evidence's `Artifact` (W53, W112). A rating is set by a person; an agent may propose one with its reasons, as it files a finding, which a person accepts or not | §6.2: the evidence criteria are about control, which EV.7 already reads. Nothing an agent files changes anything until a person accepts it |
+| CA-7 | Withdrawn on 1 January 2027: an assessment kept in the review file | Of stage 2, which is not built (CA-1) |
+| CA-8 | Withdrawn on 1 January 2027: its criteria and rating scales in a file of their own | Of stage 2, which is not built (CA-1) |
+| CA-9 | Withdrawn on 1 January 2027: its evidence ratings begun from what the case says | Of stage 2, which is not built (CA-1) |
 
 ## Stage 1
 
@@ -104,24 +107,11 @@ it in each row, since each line names its claim. A defeated line is listed
 and counted neither for nor against, and a challenge of a challenge counts
 in neither, as the PR for #1330 records.
 
-## Stage 2, once asked for
-
-Built from CA-7 to CA-9 and these questions, answered first:
-
-- Which statuses, and whether "assessed with findings" makes review findings.
-- What marks an assessment as made against an older case: which changes to a
-  claim or its evidence make it stale, and which do not (§7.1 leaves a newer
-  version of evidence out).
-- How the independence of §5.1 is shown: the assessor's name beside the
-  evidence's owner, warned when they are the same.
-- The report: what it holds, and its format.
-- How a counter pairing is assessed (CS8 left it open: GSN puts no ACP on a
-  challenge).
-
 ## What is not done here
 
 | Left out | Why |
 |---|---|
 | Choosing the claims to assess | Out of AVSC's scope (§1, footnote 7); a row per claim lets the assessor choose |
-| Reading owners and review dates from a document system | An organisation's own; CA-9 reads what the case says |
+| Recording what an assessor concludes | Decided by the user on 1 January 2027 (CA-1) |
+| Reading owners and review dates from a document system | An organisation's own |
 | Assessing a claim's decomposition | The review and SCCG do it; AVSC leaves it out (§1) |

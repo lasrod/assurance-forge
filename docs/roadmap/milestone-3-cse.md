@@ -8,7 +8,8 @@ and the mapping record, and this page is removed.
 
 **Amended on 15 December 2026** by the [CSE assessment plan](cse-assessment.md):
 CA-2 replaces CS1 and CS5 (a row is a claim), CA-4 replaces CS7 (a row
-selects its Goal in its module), CA-7 replaces CS8 in part; and by the
+selects its Goal in its module), and an assessment is not recorded here (CA-1),
+so of CS8 only the ACPs shown remain; and by the
 [filters plan](problem-filters.md), PF7, for CS11's last sentence.
 
 ## The outcome
@@ -54,7 +55,7 @@ assessment will be kept, and builds no editing of one.
 
 | Left out | Why |
 |---|---|
-| Editing an assessment: owner, criteria, status, notes | M3: read-only first. CS8 decides where it will go; what an assessment holds, and the status's carrier, are decided when it is built |
+| Editing an assessment: owner, criteria, status, notes | M3: read-only first; not built, decided on 1 January 2027 (CA-1) |
 | Adding, linking or unlinking evidence from the register | The diagram does these (W4, W18, W37), and DATUM's table has no control in a cell |
 | Adding an ACP from the register | The line's menu does it (W33 to W36); choosing a row selects the line |
 | The C++ application's project-file assessments and their import | A case is its SACM files (Phase 0) |
