@@ -409,8 +409,8 @@ impl Session {
                     .iter()
                     .filter(|id| {
                         !held(id)
- && !mark(id)
- && af_terms::scope::pattern_package_id(after, id).is_none()
+                            && !mark(id)
+                            && af_terms::scope::pattern_package_id(after, id).is_none()
                     })
                     .cloned(),
             )

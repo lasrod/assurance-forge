@@ -316,7 +316,13 @@ pub fn drawing(
         .with("xmlns", "http://www.w3.org/2000/svg")
         .with(
             "viewBox",
-            format!("{} {} {} {}", num(b.x), num(b.y), num(b.width), num(b.height)),
+            format!(
+                "{} {} {} {}",
+                num(b.x),
+                num(b.y),
+                num(b.width),
+                num(b.height)
+            ),
         )
         .with("width", num(b.width))
         .with("height", num(b.height))
