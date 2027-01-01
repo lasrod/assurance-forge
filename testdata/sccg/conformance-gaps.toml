@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.18.0's conformance cases expect
+# What Forge does not yet answer as SCCG 0.19.0's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of
@@ -146,7 +146,7 @@ case = "challenges-by-target"
 item = "CHALLENGES of G1"
 lane = "out-of-scope"
 wrong = 'payload {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"element_id":"CSn1","element_type":"GSN Solution","resolution":"open","text":"Braking test report BTR-06, section 5, records three runs that exceed AC-BRK-04."},{"element_id":"CG2","element_type":"GSN Counter Claim","relationship":{"from_id":"G1","relationship_type":"SupportedBy","to_id":"Sn1"},"resolution":"sustained","text":"Section 4 covers a tyre set outside the vehicle specification."}]}, expected {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"element_id":"CSn1","element_type":"GSN Solution","text":"Braking test report BTR-06, section 5, records three runs that exceed AC-BRK-04."},{"element_id":"CG2","element_type":"GSN Counter Claim","relationship":{"from_id":"G1","relationship_type":"supported_by","to_id":"Sn1"},"resolution":"sustained","text":"Section 4 covers a tyre set outside the vehicle specification."}]}'
-reason = "The case does not record where CSn1 stands. A GSN case always shows it: neither CSn1 nor what it challenges is defeated, so Forge says open, as SCCG's migration guide has it. The rest of the list is as expected."
+reason = "The case does not record where CSn1 stands. A GSN case always shows it: neither CSn1 nor what it challenges is defeated, so Forge says open, as SCCG has it. The rest of the list is as expected."
 
 [[gap]]
 case = "challenges-by-target"
@@ -154,3 +154,33 @@ item = "PARENT of CSn1"
 lane = "out-of-scope"
 wrong = 'payload {"parent_elements":[{"element_id":"G1","element_type":"GSN Goal","relationship_type":"Challenges","resolution":"open","text":"Stopping distance meets AC-BRK-04."}]}, expected {"parent_elements":[{"element_id":"G1","element_type":"GSN Goal","relationship_type":"challenges","text":"Stopping distance meets AC-BRK-04."}]}'
 reason = "As above: Forge says open where the case records nothing."
+
+# 0.19.0.
+
+[[gap]]
+case = "challenge-away-copy"
+item = "CHALLENGES of G1"
+lane = "out-of-scope"
+wrong = 'payload {"challenges":[{"element_id":"CG2","element_type":"GSN Counter Claim","recorded_on":"AG1","resolution":"open","text":"AC-BRK-04 does not cover the towing configuration used here."},{"element_id":"CG3","element_type":"GSN Counter Claim","recorded_on":"AG1","relationship":{"from_id":"G9","relationship_type":"SupportedBy","to_id":"AG1"},"resolution":"open","text":"AC-BRK-04 is a dry road criterion."},{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Two runs exceed AC-BRK-04."}]}, expected {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Two runs exceed AC-BRK-04."},{"element_id":"CG2","element_type":"GSN Counter Claim","recorded_on":"AG1","resolution":"open","text":"AC-BRK-04 does not cover the towing configuration used here."},{"element_id":"CG3","element_type":"GSN Counter Claim","recorded_on":"AG1","relationship":{"from_id":"G9","relationship_type":"supported_by","to_id":"AG1"},"resolution":"open","text":"AC-BRK-04 is a dry road criterion."}]}'
+reason = "The case's order has CG1, of the brake module, before CG2 and CG3, of the vehicle module. SACM holds each module's elements together, in the order of the modules, so the vehicle module's come first. Each row is as expected."
+
+[[gap]]
+case = "challenge-away-copy"
+item = "PARENT of CG2"
+lane = "out-of-scope"
+wrong = 'payload {"parent_elements":[{"away":{"cites":"G1","module":"brake","module_name":"brake"},"cites":"G1","element_id":"AG1","element_type":"GSN Goal","module":"vehicle","relationship_type":"Challenges","resolution":"open","text":"Stopping distance meets AC-BRK-04."}]}, expected {"parent_elements":[{"element_id":"AG1","element_type":"GSN Goal","module":"vehicle","relationship_type":"challenges","resolution":"open","text":"Stopping distance meets AC-BRK-04."}]}'
+reason = "All as expected, and two fields more: Forge says of an away element which element it cites and where that is (V34)."
+
+[[gap]]
+case = "challenge-standing"
+item = "CHALLENGES of G1"
+lane = "out-of-scope"
+wrong = 'payload {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"defeated":true,"element_id":"CG3","element_type":"GSN Counter Claim","resolution":"answered","text":"The brake test used worn tyres."},{"element_id":"CG5","element_type":"GSN Counter Claim","resolution":"open","text":"The brake test omits full load."}]}, expected {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"element_id":"CG3","element_type":"GSN Counter Claim","resolution":"answered","text":"The brake test used worn tyres."},{"element_id":"CG5","element_type":"GSN Counter Claim","resolution":"open","text":"The brake test omits full load."}]}'
+reason = "All as expected, and a field more: Forge says of an element that it is marked defeated (V34), as CG3 is."
+
+[[gap]]
+case = "challenge-standing"
+item = "PARENT of CG4"
+lane = "out-of-scope"
+wrong = 'payload {"parent_elements":[{"defeated":true,"element_id":"CG3","element_type":"GSN Counter Claim","relationship_type":"Challenges","resolution":"sustained","text":"The brake test used worn tyres."}]}, expected {"parent_elements":[{"element_id":"CG3","element_type":"GSN Counter Claim","relationship_type":"challenges","resolution":"sustained","text":"The brake test used worn tyres."}]}'
+reason = "As above, of CG3."

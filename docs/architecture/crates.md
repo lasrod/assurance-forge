@@ -164,7 +164,7 @@ Built:
 
 ## af-sccg
 
-The Safety Case Core Guidelines catalogue, SCCG 0.18.0 (contract 6.1.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
+The Safety Case Core Guidelines catalogue, SCCG 0.19.0 (contract 6.2.0) built in from the submodule `external/safety-case-core-guidelines` at its tag, its SHA-256 the attested release's as `testdata/sccg/release/` records it (`tests/release.rs`, G7), and checked as the contract requires; the SCCG role of a node of the view and the one review profile it chooses (V10 to V14 of the mapping record; SG1 to SG3 of the catalogue plan). The catalogue reaches the interface through `Core::guidelines`.
 
 Built:
 

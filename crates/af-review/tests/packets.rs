@@ -2114,7 +2114,8 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // 0.17.0 only asks less of AR.2: what found nothing before still holds.
     assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
     assert_eq!(marked("G1", Some("structure"), "0.17.0"), State::Current);
-    // 0.18.0 asks SU.11 of evidence.
+    // 0.18.0 asks SU.11 of evidence, and 0.19.0 nothing more.
+    assert_eq!(marked("Sn1", None, "0.18.0"), State::Current);
     assert_eq!(marked("Sn1", None, "0.17.0"), stale);
     assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.12.0"), State::Current);
@@ -3493,9 +3494,11 @@ fn issue_2006_a_packet_lists_the_challenges_of_the_node_and_of_its_relationships
     assert_eq!(open, [json!({ "element_id": "Q1", "resolution": "open" })]);
 }
 
-/// Where the case does not say how a challenge stands, nor does the packet.
+/// A reply that is not decided leaves a challenge open (SCCG 0.19.0), and
+/// where the case does not say which of several defeated what they are of,
+/// nor does the packet.
 #[test]
-fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
+fn issue_2006_a_challenges_standing_is_what_the_case_shows() {
     let resolutions = |text: &str, node: &str| -> Vec<Value> {
         let said = challenges_of(text, node);
         // Left out, not said to be null.
@@ -3509,20 +3512,31 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
         );
         said.iter().map(|each| each["resolution"].clone()).collect()
     };
-    // One that a challenge which stands is against.
+    // One that a challenge which stands is against: nothing is decided.
     let disputed = defeat_with(&(challenge("Q1", "S1") + &challenge("Q2", "Q1")));
-    assert_eq!(resolutions(&disputed, "S1"), [Value::Null]);
+    assert_eq!(resolutions(&disputed, "S1"), ["open"]);
     assert_eq!(resolutions(&disputed, "Q1"), ["open"]);
-    // Nor one of a circle, where each has a challenge against it.
+    // The reply accepted, it is sustained, and what it answers is answered.
+    let lost = r#" assertionDeclaration="defeated""#;
+    let accepted = defeat_with(
+        &(with(
+            &goal_of("Q1", lost),
+            "<description",
+            r#"<taggedValue xmi:id="tv_Q1"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="asserted"/></content></taggedValue><description"#,
+        ) + &inference("L1", "Q1", "S1", r#" isCounter="true""#)
+            + &challenge("Q2", "Q1")),
+    );
+    assert_eq!(resolutions(&accepted, "S1"), ["answered"]);
+    assert_eq!(resolutions(&accepted, "Q1"), ["sustained"]);
+    // One that defeated its target did, whatever is then said against it.
+    let replied = defeat_with(&challenge("Q1", "CG1"));
+    assert_eq!(resolutions(&replied, "G2"), ["sustained"]);
+    // Each of a circle is open, where each has a challenge against it.
     let counter = r#" isCounter="true""#;
     let circle =
         challenge("Q1", "S1") + &challenge("Q2", "Q1") + &inference("L1", "Q1", "Q2", counter);
     for node in ["S1", "Q1", "Q2"] {
-        assert_eq!(
-            resolutions(&defeat_with(&circle), node),
-            [Value::Null],
-            "{node}"
-        );
+        assert_eq!(resolutions(&defeat_with(&circle), node), ["open"], "{node}");
     }
     // Two of what is defeated: which of them did it is not told.
     let two = defeat_with(&challenge("Q1", "G2"));
@@ -3537,13 +3551,13 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
             "{of}"
         );
     }
-    // Nor when one that cannot be drawn is against the challenger, or
-    // against the challenge.
+    // One that cannot be drawn against the challenger, or against the
+    // challenge, changes nothing of it.
     for of in ["CG1", "CH1"] {
         let hidden = inference("Q1", "X2", of, r#" isCounter="true""#);
         assert_eq!(
             resolutions(&defeat_with(&hidden), "G2"),
-            [Value::Null],
+            ["sustained"],
             "{of}"
         );
     }
@@ -3559,7 +3573,10 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
     let lost = by(r#" assertionDeclaration="defeated""#);
     assert_eq!(resolutions(&lost, "G2"), ["sustained", "answered"]);
     assert_eq!(resolutions(&by(""), "G2"), [Value::Null, Value::Null]);
-    // Nor of two challenges of one thing by one challenger that differ.
+    // Two challenges of it by one challenger are one.
+    let again = defeat_with(&inference("L9", "CG1", "G2", counter));
+    assert_eq!(resolutions(&again, "G2"), ["sustained"]);
+    // Two of one thing by one challenger that differ do not say.
     let line =
         |id: &str, more: &str| inference(id, "Q1", "S1", &format!(r#" isCounter="true"{more}"#));
     let defeated = r#" assertionDeclaration="defeated""#;
@@ -3634,35 +3651,42 @@ fn issue_2006_a_challengers_parent_says_where_its_challenge_stands() {
 }
 
 /// A challenge of a challenge's line that is itself of a line: the line has
-/// one node, and what it reaches is the relationship.
+/// one node, so it is a challenge of that challenger (SCCG 0.19.0).
 #[test]
 fn issue_2006_a_challenge_of_a_challenge_of_a_line_is_said_of_the_challenger() {
     let text = defeat_with(&challenge("Q1", "CH3"));
     assert_eq!(
         challenges_of(&text, "CG2"),
-        [json!({
-            "element_id": "Q1", "resolution": "open",
-            "relationship": joined("Challenges", "CG2", "E1"),
-        })]
+        [json!({ "element_id": "Q1", "resolution": "open" })]
     );
-    // Which leaves it untold how CH3 stands.
-    assert!(challenges_of(&text, "Sn1")[0].get("resolution").is_none());
-    let q1 = Held::new(parse(&text), "en").built("Q1");
-    assert_eq!(ids(field(&q1, "PARENT", "parent_elements")), ["CG2"]);
-    // Two such lines of one challenger are two relationships.
+    // The ends of the relationship do not list it.
+    assert_eq!(challenges_of(&text, "Sn1"), challenges_of(DEFEAT, "Sn1"));
+    let parents = |text: &str| -> Value {
+        let q1 = Held::new(parse(text), "en").built("Q1");
+        field(&q1, "PARENT", "parent_elements").clone()
+    };
+    let is_direct = |parents: &Value| {
+        assert_eq!(ids(parents), ["CG2"]);
+        let cg2 = &parents[0];
+        assert_eq!(cg2["relationship_type"], "Challenges");
+        assert_eq!(cg2["resolution"], "open");
+        assert!(cg2.get("challenged_relationships").is_none(), "{cg2}");
+    };
+    is_direct(&parents(&text));
+    // Two such lines of one challenger, or one beside a challenge of it
+    // itself, are one challenge of it.
     let counter = r#" isCounter="true""#;
     let two = defeat_with(
         &(challenge("Q1", "CH3")
             + &inference("L2", "CG2", "I1", counter)
             + &inference("L3", "Q1", "L2", counter)),
     );
-    let q1 = Held::new(parse(&two), "en").built("Q1");
-    let parent = &field(&q1, "PARENT", "parent_elements")[0];
-    let reached: Vec<&Value> = (parent["challenged_relationships"].as_array().into_iter())
-        .flatten()
-        .map(|each| &each["to_id"])
-        .collect();
-    assert_eq!(reached, ["E1", "I1"]);
+    let both = defeat_with(&(challenge("Q1", "CH3") + &inference("L2", "Q1", "CG2", counter)));
+    for text in [&two, &both] {
+        is_direct(&parents(text));
+        let said = challenges_of(text, "CG2");
+        assert_eq!(said, [json!({ "element_id": "Q1", "resolution": "open" })]);
+    }
 }
 
 /// Evidence that challenges directly is listed under its own type, and its
@@ -3721,13 +3745,41 @@ fn issue_2006_a_challenge_of_an_away_element_is_said_of_what_it_repeats() {
     let g2 = challenges_of(&text, "G2");
     let of = |id: &str| g2.iter().find(|each| each["element_id"] == id).cloned();
     let q1 = of("Q1").unwrap_or_else(|| panic!("{g2:?}"));
-    assert_eq!(q1["on_away"], "AG2");
+    assert_eq!(q1["recorded_on"], "AG2");
     // Beside CG1, a challenge of the same defeated goal.
     assert!(q1.get("resolution").is_none(), "{q1}");
     let line = |to: &str| joined("SupportedBy", "V1", to);
     let q2 = of("Q2").unwrap_or_else(|| panic!("{g2:?}"));
-    assert_eq!(q2["on_away"], "AG2");
+    assert_eq!(q2["recorded_on"], "AG2");
     assert_eq!(q2["relationship"], line("AG2"));
+    // One challenger of the node and of its copy: first that of the node,
+    // with its relationships, then those on the copy.
+    let counter = r#" isCounter="true""#;
+    let all = defeat_with(
+        &(goal_of("Q1", "")
+            + &inference("L1", "Q1", "AG2", counter)
+            + &inference("L2", "Q1", "VI1", counter)
+            + &inference("L3", "Q1", "I1", counter)
+            + &inference("L4", "Q1", "G2", counter)),
+    );
+    let said = challenges_of(&all, "G2");
+    let said: Vec<(Option<&str>, Option<&str>)> = (said.iter())
+        .filter(|each| each["element_id"] == "Q1")
+        .map(|each| {
+            let from = each["relationship"]["from_id"].as_str();
+            (each["recorded_on"].as_str(), from)
+        })
+        .collect();
+    let on = Some("AG2");
+    assert_eq!(
+        said,
+        [
+            (None, None),
+            (None, Some("S1")),
+            (on, None),
+            (on, Some("V1"))
+        ]
+    );
     assert_eq!(
         challenges_of(&text, "V1"),
         ["AG2", "AG3"].map(
@@ -4087,7 +4139,12 @@ fn issue_2006_the_names_challenges_and_undeveloped_are_in_the_digest() {
     let renamed = with(DEFEAT, "WinterConditions", "SummerConditions");
     let added = defeat_with(&challenge("Q1", "G6"));
     // Answered since: its words are the same, where it stands is not.
-    let answered = defeat_with(&challenge("Q1", "CG1"));
+    let line = r#"source="CG1" target="G2" isCounter="true""#;
+    let answered = with(
+        DEFEAT,
+        line,
+        &format!(r#"{line} assertionDeclaration="defeated""#),
+    );
     let unplaced = defeat_with(&inference("Q1", "X2", "G6", r#" isCounter="true""#));
     for (node, before, after) in [
         ("C1", DEFEAT, &renamed),

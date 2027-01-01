@@ -184,6 +184,8 @@ struct Writer<'a> {
     next: usize,
     /// The relationship each link is written as, by its ends.
     relationships: BTreeMap<(String, String), String>,
+    /// The challenges of relationships written, by challenger and of what.
+    written: BTreeSet<(String, String)>,
     disputes: &'a [Value],
 }
 
@@ -224,6 +226,7 @@ impl<'a> Writer<'a> {
             artifacts: String::new(),
             next: 0,
             relationships: BTreeMap::new(),
+            written: BTreeSet::new(),
             disputes: list(case, "relationship_challenges"),
         }
     }
@@ -312,7 +315,13 @@ impl<'a> Writer<'a> {
         };
         let element = match text_of(node, "type") {
             "GSN Goal" | "GSN Counter Claim" => {
-                let declared = if node["undeveloped"].as_bool() == Some(true) {
+                // What a sustained challenge is of is defeated.
+                let lost = self.links.iter().any(|link| {
+                    text_of(link, "to") == id && text_of(link, "resolution") == "sustained"
+                });
+                let declared = if lost {
+                    "defeated"
+                } else if node["undeveloped"].as_bool() == Some(true) {
                     "needsSupport"
                 } else {
                     ""
@@ -533,11 +542,9 @@ impl<'a> Writer<'a> {
     }
 
     /// Defeated, as the case says where a challenge stands: `answered` is
-    /// one defeated itself, and what a `sustained` one is of is defeated.
-    /// Neither is `open`. Only for a relationship; no case has a sustained
-    /// challenge of an element.
+    /// one defeated itself, and a relationship a `sustained` one is of is
+    /// defeated ([`Self::node`] says it of an element). Neither is `open`.
     fn defeated(&self, from: &str, to: &str, resolution: &str) -> &'static str {
-        assert_ne!(resolution, "sustained", "setup: of an element");
         let sustained = self.disputes.iter().any(|dispute| {
             text_of(dispute, "from_id") == from
                 && text_of(dispute, "to_id") == to
@@ -550,13 +557,30 @@ impl<'a> Writer<'a> {
         }
     }
 
-    /// A challenge of a relationship: a counter relationship to it.
+    /// The relationship a challenge is of: that of the link its ends name;
+    /// for a link that leaves a Strategy, the one the Strategy is in; with
+    /// no `to_id`, that by which the challenger `from_id` challenges a
+    /// relationship.
+    fn disputed(&self, dispute: &Value) -> String {
+        let [from, to] = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
+        let at = (from.clone(), to);
+        let into = || (self.relationships.iter()).find(|((_, to), _)| *to == from);
+        let of = (self.relationships.get(&at)).or_else(|| {
+            let strategy = self.kind(&from) == "GSN Strategy";
+            strategy.then(into).flatten().map(|(_, id)| id)
+        });
+        of.cloned()
+            .unwrap_or_else(|| panic!("setup: no link of {dispute}"))
+    }
+
+    /// A challenge of a relationship: a counter relationship to it, once
+    /// for a challenger, whichever of its links the case names.
     fn dispute(&mut self, dispute: &Value) {
         let by = text_of(dispute, "challenge");
-        let ends = ["from_id", "to_id"].map(|end| text_of(dispute, end).to_owned());
-        let [from, to] = ends;
-        let of = self.relationships.get(&(from, to)).cloned();
-        let of = of.unwrap_or_else(|| panic!("setup: no link of {dispute}"));
+        let of = self.disputed(dispute);
+        if !self.written.insert((by.to_owned(), of.clone())) {
+            return;
+        }
         let (id, kind) = (self.fresh("K"), counter_kind(self.kind(by)));
         let defeated = self.defeated(
             "",
@@ -569,6 +593,8 @@ impl<'a> Writer<'a> {
         let written = format!(
             r#"<argumentElement xmi:type="sacm:{kind}" xmi:id="{id}" source="{by}" target="{of}" isCounter="true"{defeated}><name content="{id}"/></argumentElement>"#
         );
+        self.relationships
+            .insert((by.to_owned(), String::new()), id);
         self.push(&self.module_of(by), &written);
     }
 

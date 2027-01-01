@@ -1,1 +1,1 @@
-{"arguments":{"packet":"{\"digest\":\"79f067a301d88a30d7f9784aec891c5515bece71434d90693efdb863569045f5\",\"node\":\"G2\",\"sccg_version\":\"0.18.0\",\"state\":\"fuzz-instance.1\",\"history\":{\"state\":\"available\"}}","pass":"structure"},"name":"mark_nothing_found"}
+{"arguments":{"packet":"{\"digest\":\"79f067a301d88a30d7f9784aec891c5515bece71434d90693efdb863569045f5\",\"node\":\"G2\",\"sccg_version\":\"0.19.0\",\"state\":\"fuzz-instance.1\",\"history\":{\"state\":\"available\"}}","pass":"structure"},"name":"mark_nothing_found"}
