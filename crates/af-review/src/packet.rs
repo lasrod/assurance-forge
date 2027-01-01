@@ -1057,7 +1057,7 @@ impl<'a> Builder<'a> {
             // One of several who is defeated did not do it beside the others.
             if !defeated && !is_defeated(&edge.from) {
                 let had = against.entry(of(&edge.to)).or_default();
-                had.add(&edge.relationship, of(&edge.from));
+                had.add(&edge.relationship, &edge.from);
             }
         }
         for (id, challenge, target) in &undrawn {
@@ -1144,7 +1144,15 @@ impl<'a> Builder<'a> {
                 under.extend(hangs(edge).map(|(node, ..)| (edge.relationship.as_str(), node)));
             }
             for id in &partial {
-                let held = (self.case.document.get(id)).filter(|each| !each.is_counter());
+                // One of artifacts, or that cites another, puts nothing under
+                // anything, placed whole or not.
+                let held = (self.case.document.get(id)).filter(|each| {
+                    let artifacts = matches!(
+                        each.kind(),
+                        SacmKind::AssertedArtifactSupport | SacmKind::AssertedArtifactContext
+                    );
+                    !each.is_counter() && !each.is_citation() && !artifacts
+                });
                 let Some(each) = held else { continue };
                 // One left as read from the GSN Metamodel has its premises as
                 // its targets.

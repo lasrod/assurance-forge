@@ -4046,6 +4046,29 @@ fn evidence_line(id: &str, source: &str, target: &str, more: &str) -> String {
     )
 }
 
+/// Two copies of one element that each challenge what is defeated are two
+/// challenges: the case does not say which of them did it.
+#[test]
+fn issue_2011_two_copies_that_challenge_are_two_challenges() {
+    let goal = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="G1" assertionDeclaration="defeated"><name content="G1"/><taggedValue xmi:id="tv_G1"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="asserted"/></content></taggedValue></argumentElement>"#;
+    let by = |copy: &str| {
+        let line = evidence_line(&format!("on_{copy}"), copy, "G1", r#" isCounter="true""#);
+        node_of("Solution", copy, Some("Sn1")) + &line
+    };
+    for (copies, expected) in [
+        (vec!["A1"], Some(json!("sustained"))),
+        (vec!["A1", "A2"], None),
+    ] {
+        let here = goal.to_owned() + &copies.iter().map(|copy| by(copy)).collect::<String>();
+        let text = two_modules(&here, &node_of("Solution", "Sn1", None));
+        let rows = challenges_of(&text, "G1");
+        assert_eq!(rows.len(), copies.len(), "{rows:?}");
+        for row in &rows {
+            assert_eq!(row.get("resolution").cloned(), expected, "{rows:?}");
+        }
+    }
+}
+
 /// Evidence cited in another module under a strategy is under that strategy,
 /// with its line's defeat.
 #[test]
@@ -4095,6 +4118,14 @@ fn issue_2011_a_parent_not_placed_is_not_left_out_in_silence() {
     let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="C1" source="A1" target="X9"><name content="C1"/></argumentElement>"#;
     let both = evidence_line("E1", "Sn1", "G1", "") + context;
     assert_eq!(states(&both, "Sn1"), known);
+    // One of artifacts, or that cites another, puts nothing under anything.
+    let supported = evidence_line("E1", "Sn1", "G1", "");
+    for other in [
+        r#"<argumentElement xmi:type="sacm:AssertedArtifactSupport" xmi:id="R1" source="Sn1" target="A1"><name content="R1"/></argumentElement>"#.to_owned(),
+        evidence_line("R1", "Sn1", "X9", r#" isCitation="true" citedElement="E1""#),
+    ] {
+        assert_eq!(states(&(supported.clone() + &other), "Sn1"), known, "{other}");
+    }
     // Through a strategy, that is what is under the conclusion.
     let through = inference("I1", "G2", "X9", r#" reasoning="S1""#);
     assert_eq!(states(&through, "S1"), unknown);
@@ -4102,7 +4133,8 @@ fn issue_2011_a_parent_not_placed_is_not_left_out_in_silence() {
 
 /// The same of a line of the GSN Metamodel left as read, whose sources are
 /// the parents: one of them missing is a parent not known, and a premise
-/// missing is no parent of its conclusion. One with no conclusion at all has a parent not known.
+/// missing is no parent of its conclusion. One with no conclusion at all has
+/// a parent not known.
 #[test]
 fn issue_2011_a_line_left_in_gsns_direction_has_its_sources_for_parents() {
     let parent = |line: &str, of: &str| {
