@@ -320,23 +320,22 @@ export function useFindings({
   // the case's own edits.
   const takesBack = history?.takesBack ?? null;
   /** Says that Undo took nothing back, after what was done since says of itself. */
-  const notUndone = async (): Promise<true> => {
+  const notUndone = async (): Promise<'notMade'> => {
     await deciding.current?.catch(() => null);
     await doc.editsDrawn();
     doc.say({ kind: 'notUndone' });
-    return true;
+    return 'notMade';
   };
   /**
    * Takes back the decision on a finding that Undo takes back next, asked of
    * the core once what is on its way is answered. False when there is none,
    * for Undo to do as it does: a change of the case, or of a proposal shown,
-   * was made since. True otherwise, refused, not answered or not, which is
-   * said: Undo never goes on to another change than the one it was pressed
+   * was made since. True once it is taken back, and `notMade` where it was
+   * refused, not answered or is not to be, which is said: Undo never goes on to another change than the one it was pressed
    * for. With `only`, that finding's decision and no other's; and only while
    * nothing was done since the press, as `last` says. `going` is the
    * decision that was on its way at the press: an Undo that waited its turn
-   * is still used up by it where it was refused meanwhile (#1997), which is
-   * answered `notMade`.
+   * is still used up by it where it was refused meanwhile (#1997).
    */
   const takeBack = async (only?: string, last: () => boolean = () => true, going: Promise<ReviewResult> | null = deciding.current): Promise<boolean | 'notMade'> => {
     if (!decided.current && takesBack === null) return false;
@@ -351,7 +350,7 @@ export function useFindings({
     // Not answered: what is next is not known.
     if (past === null) {
       doc.say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-      return true;
+      return 'notMade';
     }
     const id = past.takesBack ?? null;
     if (!last() || (only !== undefined && id !== only)) return notUndone();
@@ -368,7 +367,7 @@ export function useFindings({
     if (late) return notUndone();
     if (result.result === 'refused') {
       doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id: result.arguments[0] ?? id } : { kind: 'editRefused', code: result.code, about: null });
-      return true;
+      return 'notMade';
     }
     // With every mark it took, as an edit's words are.
     const together = result.takenBack ?? 1;

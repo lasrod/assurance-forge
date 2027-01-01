@@ -544,28 +544,29 @@ export function useProposals({
    * Reopen is then there (PP12). None is previewed, so that the next Undo is
    * of the case too.
    */
-  const undoCase = async (asked: number): Promise<void> => {
+  const undoCase = async (asked: number): Promise<boolean> => {
     const here = sameFile();
     let first: string | undefined;
     const outcome = await doc.undo(followEdit, asked, (ids) => {
       [first] = ids;
     });
-    if (!(await here())) return;
+    if (!(await here())) return false;
     if (outcome === 'unchanged') {
       // After what the edit made since says of itself.
       await doc.editsDrawn();
       doc.say({ kind: 'notUndone' });
     } else if (outcome === 'applied' && first !== undefined) onReopened(first);
+    return outcome === 'applied';
   };
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
-   * neither, for Undo to do as it does; true once another file is open,
-   * where nothing is to be undone by it.
+   * neither, for Undo to do as it does; `notMade` once another file is open,
+   * or where it took nothing back and Undo is to do nothing else (#1997).
    */
-  const undoDecision = async (): Promise<boolean> => {
+  const undoDecision = async (): Promise<boolean | 'notMade'> => {
     // Undo pressed again before the first is answered takes back no more.
-    if (undoingDecision.current) return true;
+    if (undoingDecision.current) return 'notMade';
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
@@ -575,16 +576,16 @@ export function useProposals({
       // Of a file no longer open; nothing is undone in one opened since Undo was asked.
       if (!(await after.here())) {
         openedAfter.current = null;
-        return !(await here());
+        return (await here()) ? false : 'notMade';
       }
       const now = await doc.settledHistory(true);
       if (now === null && (await after.here())) {
         // What is next is not known, and stays to be undone.
         doc.say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-        return true;
+        return 'notMade';
       }
       openedAfter.current = null;
-      if (!(await after.here())) return true;
+      if (!(await after.here())) return 'notMade';
       if (now?.proposal !== after.id || now.revision !== after.revision) return false;
       // The case's revision once it is closed: an edit made since is not what Undo was pressed for.
       let at: number | null = null;
@@ -597,14 +598,12 @@ export function useProposals({
         return result;
       };
       const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (closed !== 'applied' || at === null || !(await after.here())) return true;
+      if (closed !== 'applied' || at === null || !(await after.here())) return 'notMade';
       const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
-      if (rejected === undefined) await undoCase(at);
-      else {
-        const refused = await reopen(rejected, true);
-        if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
-      }
-      return true;
+      if (rejected === undefined) return (await undoCase(at)) || 'notMade';
+      const refused = await reopen(rejected, true);
+      if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
+      return refused ? 'notMade' : true;
     } finally {
       // One of the file before leaves this file's own.
       if (undoingDecision.current === mine) undoingDecision.current = null;

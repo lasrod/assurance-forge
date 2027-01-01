@@ -305,11 +305,11 @@ it('does not open an accepted pattern in place of the case opened meanwhile', as
 it('undoes no decision, nor anything else, in the case opened meanwhile', async () => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
   await settle();
-  let undone: boolean | null = null;
+  let undone: boolean | 'notMade' | null = null;
   await overtaken('diagram', () => hook.undoDecision().then((said) => (undone = said)));
   expect(told).toEqual(['first.sacm: close']);
-  // True: the page undoes nothing itself.
-  expect(undone).toBe(true);
+  // Not false: the page undoes nothing itself.
+  expect(undone).toBe('notMade');
 });
 
 describe('while another review of the case is being opened (#1783)', () => {
@@ -606,13 +606,13 @@ it('an undo of a decision whose history is not answered goes on to no other chan
   await settle();
   told = [];
   const undone = async () => {
-    let answer: boolean | null = null;
+    let answer: boolean | 'notMade' | null = null;
     await act(async () => void hook.undoDecision().then((said) => (answer = said)));
     await settle();
     return answer;
   };
   waits = { call: 'history', until: Promise.reject(new Error('gone')) };
-  expect(await undone()).toBe(true);
+  expect(await undone()).toBe('notMade');
   expect(told).toEqual([]);
   waits = null;
   expect(await undone()).toBe(true);
@@ -660,9 +660,9 @@ it('an undo of a decision never answered in one case leaves the next case its ow
   // The first one's end leaves the second one's still on its way.
   await first();
   await settle();
-  let again: boolean | null = null;
+  let again: boolean | 'notMade' | null = null;
   await act(async () => void hook.undoDecision().then((said) => (again = said)));
-  expect(again).toBe(true);
+  expect(again).toBe('notMade');
 });
 
 it('a preview asked for and replaced before it is begun closes and shows nothing', async () => {

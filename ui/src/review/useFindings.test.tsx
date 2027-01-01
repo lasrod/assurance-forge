@@ -172,7 +172,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   // Refused, not answered, or of a review not shown yet: said, and no other change undone.
   settled = history;
   result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: 'F1' });
   // And what is next is read again: that decision is forgotten.
   expect(forgets).toEqual({ forgetsUndo: true });
@@ -184,7 +184,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
     history = drawn;
     page();
     said.mockClear();
-    expect(await back()).toBe(true);
+    expect(await back()).toBe('notMade');
     expect(said.mock.calls).toEqual([[{ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }]]);
   }
   expect(sent).toEqual([]);
@@ -193,14 +193,14 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   settled = history;
   inCore = 2;
   sent.length = 0;
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
   expect(sent).toEqual([]);
   inCore = 1;
 
   // The status line's Undo is of its own finding only, and says so.
   said.mockClear();
-  expect(await back('F2')).toBe(true);
+  expect(await back('F2')).toBe('notMade');
   expect(sent).toEqual([]);
   expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
 
@@ -210,7 +210,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
     let asked = 0;
     let undone: boolean | 'notMade' | undefined;
     await act(async () => void (undone = await hook.takeBack(undefined, () => (asked += 1) <= checks)));
-    expect([undone, asked, sent]).toEqual([true, checks + 1, []]);
+    expect([undone, asked, sent]).toEqual(['notMade', checks + 1, []]);
     expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
   }
 
@@ -225,7 +225,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   expect(await back()).toBe(true);
   expect(said).toHaveBeenLastCalledWith({ kind: 'findingTakenBack', id: 'F1', together: 3 });
   result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F2'] };
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: 'F2' });
   act(() => root.unmount());
 });

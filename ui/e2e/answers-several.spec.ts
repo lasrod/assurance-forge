@@ -443,3 +443,27 @@ test('Redo makes again what the Undo before it took back, whatever an earlier on
   await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(5);
   await expect(await statementOfG1(page)).toHaveValue('Two.');
 });
+
+test('Redo pressed after an Undo that did nothing, as something was done since, does nothing either (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding] = await filed(page);
+  await editedTwice(page);
+  await openTab(page);
+  await reviewRow(panel(page), finding!).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Checked by hand.');
+  const diagrams = await holdWorkerCalls(page, 'diagram');
+  await pressUndo(page);
+  await pressUndo(page);
+  await expect.poll(diagrams.waiting).toBe(1);
+  // Refused, so that it leaves what Redo has to make again.
+  await page.evaluate((finding) => {
+    void window.__assuranceForgeAgents!.call('Claude Code', 's1', 'amend_finding', { finding, problem: 'Vague still.' });
+    document.querySelector<HTMLElement>('[data-testid="review-resolve"]')!.click();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true, cancelable: true }));
+  }, finding!);
+  await diagrams.release();
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: something else was changed since.');
+  await page.waitForTimeout(300);
+  await expect(await statementOfG1(page)).toHaveValue('One.');
+});

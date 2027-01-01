@@ -947,21 +947,25 @@ export function App({
     const going = decisionOnItsWay();
     const crossed = crossedSince();
     inTurn(async () => {
+      // Until it has: refused, not answered or stopped, it took nothing back.
+      const mine = undosMade.current.push(false) - 1;
+      const made = () => void (undosMade.current[mine] = true);
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
       // Shown another since, a decision made on that is not what it was
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
       const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed, going));
-      if (taken || (await undoDecisionLatest.current())) return void undosMade.current.push(taken !== 'notMade');
-      undosMade.current.push(now === null);
+      const undone = taken || (await undoDecisionLatest.current());
+      if (undone === true) made();
+      if (undone) return;
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
       else if (now !== null) {
         await editsDrawn();
         // Opened by the Undo before, which has said so.
         if (now === 'user') say({ kind: 'notUndone', crossed: true });
       }
-      else await undo(at);
+      else if (await undo(at)) made();
     });
   }, [inTurn, undoesInTurn, undo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
