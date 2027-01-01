@@ -373,14 +373,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  /* Rename… under the current diagram's name (#1358): on a row of its own,
-     as the value's column is narrower than the longer labels (#2000). */
-  .af-text-property > .af-package-rename {
-    grid-column: 1 / -1;
-    justify-self: start;
-    margin-block-start: var(--datum-space-4);
-  }
-
   .af-support {
     min-inline-size: 0;
   }
@@ -2864,8 +2856,7 @@
 
   /* A node's further descriptions (#1364), under its statement in the
      same grid: each text's fields as the statement's, the row gap and 12px
-     apart, with no rule or heading between them (.af-language-group); Add
-     a description as far from the last, since it adds a text to the list. */
+     apart, with no rule or heading between them (.af-language-group). */
   .af-further-descriptions,
   .af-further-description {
     display: contents;
@@ -2873,14 +2864,6 @@
 
   .af-further-description > .af-language-group {
     margin-block-start: var(--datum-space-12);
-  }
-
-  /* DATUM's text action at the end of the list of descriptions (#1393,
-     lasrod/datum-ui#288): its box, a list row tall, one group gap after the
-     last description, and what follows a step further, so it ends the list. */
-  .af-add-description {
-    grid-column: 1 / -1;
-    margin-block: var(--datum-space-12) var(--datum-space-16);
   }
 
   /* A pattern's parameters (T3): each token, its definition under it, then

@@ -453,6 +453,8 @@ export function DiagramCanvas({
   // The canvas is there by the time a style is: the style is read from it.
   const colours = useMemo(() => (canvas.current && style ? palette(canvas.current, style) : null), [style]);
   const [hovered, setHovered] = useState<string | null>(null);
+  // An ACP under the pointer, which a click opens (#2022).
+  const [acpHover, setAcpHover] = useState(false);
   const [termHover, setTermHover] = useState<TermHit | null>(null);
   const [linkHover, setLinkHover] = useState<LinkHit | null>(null);
   // The addresses drawn that open, read once a diagram (#1038).
@@ -786,6 +788,7 @@ export function DiagramCanvas({
         }
         pointLink(link);
         pointTerm(term);
+        setAcpHover(!!onAcp && !move && !mark && !hitTest(diagram.diagram, viewport, point.x, point.y) && hitAcp(diagram.diagram, viewport, point.x, point.y) !== null);
       }
       return;
     }
@@ -1294,7 +1297,7 @@ export function DiagramCanvas({
               : armed
                 ? 'grab'
                 : !shownHover
-                  ? 'default'
+                  ? (acpHover ? 'pointer' : 'default')
                   : !move || move.allowed.has(shownHover) || move.lines?.has(shownHover)
                     ? 'pointer'
                     : 'not-allowed',
@@ -1305,6 +1308,7 @@ export function DiagramCanvas({
         onPointerCancel={onPointerCancel}
         onPointerLeave={() => {
           setHovered(null);
+          setAcpHover(false);
           pointTerm(null);
           pointProblem(null);
           pointLink(null);

@@ -629,14 +629,6 @@ export class Gestures {
       await sub.locator(`[data-key$="${String(claim)}"], [data-id$="${String(claim)}"], [id$="${String(claim)}"]`).first().click();
     },
 
-    addDescription: async ({ element, text, language }, changed) => {
-      await this.select(String(element));
-      // In the first set's field of its language: the switch is moved before the set is made.
-      const side = await this.inLanguage(language);
-      await this.page.getByTestId('element-description-add').click();
-      const field = this.page.getByTestId('element-description-new').locator(`textarea[data-testid^="element-description-"]${side ? '[data-testid$="-second"]' : ':not([data-testid$="-second"])'}`);
-      await this.type(field, String(text), changed);
-    },
     setDescriptionText: async ({ element, index, text, language }, changed) => {
       await this.select(String(element));
       await this.typeIn(`element-description-${Number(index) + 1}`, text, language, changed);

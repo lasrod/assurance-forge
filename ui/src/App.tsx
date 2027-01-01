@@ -153,6 +153,8 @@ import { ReviewRequestStrip } from './review/ReviewRequestStrip';
 import { useReviewRequest } from './review/useReviewRequest';
 import { useProposals } from './review/useProposals';
 import { useFindings } from './review/useFindings';
+import { useDiagramHistory } from './shell/useDiagramHistory';
+import { useFilterSteps } from './shell/useFilterSteps';
 import { editShortcut, findShortcutOf, isNewCaseShortcut, isOpenShortcut, saveShortcutOf } from './shell/shortcuts';
 import { MenuBar, REPORT_PROBLEM } from './shell/MenuBar';
 import { ancestors, lineByNodes, lineName, opensOnModules, outlineTree, rowName, type LineEnd, type ProblemCount } from './diagram/outline';
@@ -716,10 +718,13 @@ export function App({
   const legend = useLegend(core, diagram, legendShown);
   // The Problems panel's filters: the user's own, kept as the layout is (PL8).
   const [problemFilters, setProblemFilters] = useState<ProblemFilters>(loadProblemFilters);
-  const filterProblems = (filters: ProblemFilters) => {
+  const keepProblemFilters = useCallback((filters: ProblemFilters) => {
     saveProblemFilters(filters);
     setProblemFilters(filters);
-  };
+  }, []);
+  // A kind hidden, or shown again, is taken back by Undo where it was the last thing done (#2023).
+  const filterSteps = useFilterSteps({ filters: problemFilters, apply: keepProblemFilters, history, done: doc.done, opened });
+  const { change: filterProblems, undo: undoFilter, redo: redoFilter } = filterSteps;
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const { value: termUses } = useTermUses(core, diagram);
@@ -906,13 +911,12 @@ export function App({
     },
     [setStatementLanguageWith, followEdit],
   );
-  // A node's further descriptions (#1364): each add, edit and removal one
+  // A node's further descriptions (#1364): each edit and removal one
   // edit and one undo step, said in the status line with its Undo.
   const { furtherDescription: furtherDescriptionWith } = doc;
   const furtherDescriptions = useMemo<FurtherDescriptionEdits>(
     () => ({
-      add: (id, about, text, language, place, made, onMade) => furtherDescriptionWith(id, { kind: 'add', text, language, place, made }, about, followEdit, onMade),
-      set: (id, about, key, place, text, language, made, onMade) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language, made }, about, followEdit, onMade),
+      set: (id, about, key, place, text, language, onMade) => furtherDescriptionWith(id, { kind: 'set', key, place, text, language }, about, followEdit, onMade),
       remove: (id, about, key, place) => furtherDescriptionWith(id, { kind: 'remove', key, place }, about, followEdit),
     }),
     [furtherDescriptionWith, followEdit],
@@ -955,6 +959,13 @@ export function App({
       // Shown another since, a decision made on that is not what it was
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
+      const filter = now === null ? undoFilter(await settledForUndo()) : null;
+      if (filter !== null) {
+        made();
+        // After what a command before it says, drawn late.
+        await editsDrawn();
+        return say({ kind: 'problemFilter', hidden: filter.hid, redone: false });
+      }
       const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed && crossed() === null, going));
       const undone = taken || (await undoDecisionLatest.current(() => done() === pressed));
       if (undone === true) made();
@@ -967,8 +978,9 @@ export function App({
       }
       else if (await undo(at)) made();
     });
-  }, [inTurn, undoesInTurn, undo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
-  const canUndo = findings.takesBack !== null || history?.canUndo === true;
+  }, [inTurn, undoesInTurn, undo, undoFilter, settledForUndo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
+  const canUndo = filterSteps.canUndo || findings.takesBack !== null || history?.canUndo === true;
+  const canRedo = filterSteps.canRedo || history?.canRedo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
   // edits on their way are answered (a field left by the click, an Undo
@@ -988,17 +1000,24 @@ export function App({
     [settledForUndo, undo],
   );
   const redo = useCallback(() => {
-    if (!undoesInTurn()) return redoWith(followEdit);
+    /** The kind of problem hidden, or shown again, made again where it is next; else the edit. */
+    const again = async () => {
+      const filter = redoFilter(await settledForUndo());
+      if (filter === null) return redoWith(followEdit);
+      await editsDrawn();
+      say({ kind: 'problemFilter', hidden: filter.hid, redone: true });
+    };
+    if (!undoesInTurn()) return filterSteps.canRedo ? again() : redoWith(followEdit);
     const crossed = crossedSince();
     inTurn(async () => {
       if (undosMade.current.pop() === false) return;
       // Once what is on its way is answered, a proposal opened among it.
       await settledRevision();
-      if (crossed() === null) return redoWith(followEdit);
+      if (crossed() === null) return again();
       await editsDrawn();
       say({ kind: 'notRedone' });
     });
-  }, [inTurn, undoesInTurn, crossedSince, settledRevision, editsDrawn, say, redoWith, followEdit]);
+  }, [inTurn, undoesInTurn, crossedSince, settledRevision, settledForUndo, editsDrawn, say, redoFilter, filterSteps.canRedo, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file
@@ -1994,7 +2013,7 @@ export function App({
     showPanelRef.current('glossary');
   };
   // The Case Explorer: its tree, menu and dialogs.
-  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuGlossary, menuCopy, menuInside, askGlossary, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, onGlossaryMade: showGlossaryMade, t, doc });
+  const { explorer, explorerExpanded, setExplorerExpanded, explorerSelected, chooseExplorerRow, setChosenInterface, interfaceMarks, caseRow, explorerMenu, explorerMenuRow, menuRow, menuModule, menuContract, menuCase, menuGlossary, menuCopy, menuInside, askGlossary, chooseExplorerMenu, moduleAsk, setModuleAsk, moduleDone, contractAsk, setContractAsk, contractDone } = useCaseExplorer({ opened, packages, fileName, diagram, selected, setSelected, shownPackage, shownArchitecture, showPackage, showArchitecture, fileReadOnly, contractReason, followEdit, onGlossaryMade: showGlossaryMade, onDocuments: () => showPanelRef.current('evidence'), t, doc });
   // Element Properties with nothing selected (#1358): the module, contract
   // module or case whose diagram is open, the case in the whole case's
   // views; none in a pattern file, whose description is Pattern
@@ -2013,12 +2032,13 @@ export function App({
           revision: diagram?.revision ?? null,
           readOnly: fileReadOnly !== null,
           onDescription: (text, language, onMade) => doc.setPackageDescription(openRow.id, text, language, followEdit, onMade),
-          onRename: () =>
-            setModuleAsk(
-              openRow.theCase
-                ? { mode: 'case', id: openRow.id, name: openRow.name ?? '', language: openRow.nameLanguage }
-                : { mode: 'rename', id: openRow.id, name: openRow.name ?? '', contract: openRow.kind === 'ArgumentPackageBinding' },
-            ),
+          // The case's in a language (W93, LG6); a module's in none (W58, W73).
+          onName: async (text, language, onMade) =>
+            (openRow.theCase
+              ? await doc.setCaseName(openRow.id, text, language, { written: nameWrittenIn(openRow.nameLanguage, language), retagged: text.trim() === openRow.name }, followEdit, onMade)
+              : await doc.renameModule(openRow.id, text, followEdit, openRow.kind === 'ArgumentPackageBinding', onMade)
+            ).outcome,
+          onUndo: undoOf,
         }
       : null;
   packageShownRef.current = openShown !== null;
@@ -2378,6 +2398,24 @@ export function App({
     showPanel: () => showPanel('find'),
     focusCanvas,
     t,
+  });
+  // Back and Forward, between the diagrams shown (#2020).
+  useDiagramHistory({
+    opened,
+    shown: diagram && { package: shownPackage, architecture: shownArchitecture },
+    selected,
+    view: { viewport, room: { width: centreSize.width, height: centreSize.height } },
+    isThere: (place) => place.package === null || packages.some((item) => item.id === place.package),
+    show: (place) => {
+      wanted.current = null;
+      return place.architecture ? showArchitecture(place.package) : showPackage(place.package);
+    },
+    restore: ({ selected, view }) => {
+      setSelected(selected);
+      if (view.viewport) moveView(inRoom(view.viewport, view.room, centreSize));
+    },
+    // The desktop's window, as with Ctrl+N: a browser has its own.
+    keys: core?.newCaseShortcut === true,
   });
   const findNow = useRef(find);
   findNow.current = find;
@@ -2941,7 +2979,7 @@ export function App({
         // What is on its way may be what is asked to be undone, or give what to redo: taken in turn.
         const settling = undoesInTurn() || editsPending() || underWay();
         if (command === 'undo' && (canUndo || settling)) undoAsAsked();
-        if (command === 'redo' && (history?.canRedo || settling)) redo();
+        if (command === 'redo' && (canRedo || settling)) redo();
         return;
       }
       // Ctrl+N (⌘N), as File ▸ New Case says, where the window hands it to the page.
@@ -2957,7 +2995,7 @@ export function App({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [chooseFile, newCase, core, history, canUndo, undoAsAsked, redo, editsPending, undoesInTurn, underWay, diagram, save, saveAs]);
+  }, [chooseFile, newCase, core, canUndo, canRedo, undoAsAsked, redo, editsPending, undoesInTurn, underWay, diagram, save, saveAs]);
 
   // The glossary's edits, each as every edit: the canvas keeps its view.
   const glossaryActions: GlossaryActions = {
@@ -3320,7 +3358,7 @@ export function App({
         onExportPage={() => setExportingPage('page')}
         onExportKit={() => setExportingPage('kit')}
         exportReason={proposalOpen !== null ? t('exportSvgProposalOpen') : null}
-        history={hasFile && history ? { canUndo, canRedo: history.canRedo } : null}
+        history={hasFile && history ? { canUndo, canRedo } : null}
         onUndo={undoAsAsked}
         onRedo={redo}
         find={hasFile ? { hasResults: find.hasResults, hasPlace: find.hasPlace, onCommand: (command) => find.command(command, null), onBack: find.back } : null}

@@ -487,6 +487,12 @@ impl Core {
             deleted: record.deleted.clone(),
             unmarked,
             reopened: Vec::new(),
+            edit: match record.command {
+                af_session::Command::Undo { revision } | af_session::Command::Redo { revision } => {
+                    Some(revision)
+                }
+                _ => None,
+            },
         }
     }
 

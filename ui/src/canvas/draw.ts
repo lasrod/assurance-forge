@@ -818,10 +818,11 @@ export function hitAcp(diagram: Diagram, viewport: Viewport, x: number, y: numbe
 
 /**
  * The assurance claim points on `edge`: each a solid square on the line, in
- * the line's colour, and its label beside it as an identifier is drawn. Far
- * out, the squares alone.
+ * the line's colour, and its label beside it as an identifier is drawn,
+ * underlined as another link is where a click opens the confidence argument
+ * in a diagram of its own (#2022). Far out, the squares alone.
  */
-function drawAcps(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, families: Families, scale: number, marks: Marks) {
+function drawAcps(context: CanvasRenderingContext2D, edge: DiagramEdge, palette: Palette, families: Families, scale: number, marks: Marks, pixels: Pixels) {
   // As drawEdge strokes the line: marked when selected, or a place.
   const key = edgeKey(edge);
   const marked = marks.selected === key || marks.move?.lines?.has(key) === true;
@@ -836,8 +837,17 @@ function drawAcps(context: CanvasRenderingContext2D, edge: DiagramEdge, palette:
     // The overview draws a description's square larger: its label is as much farther off.
     const off = marks.overview?.has(acp.claim) && acp.package === null ? Math.max(0, (OVERVIEW_ACP / scale - square.width) / 2) : 0;
     const side = labelSide(acp);
-    context.fillText(label.text, label.x + (side === 'right' ? off : side === 'left' ? -off : 0), label.baseline + (side === 'above' ? -off : side === 'below' ? off : 0));
+    const x = label.x + (side === 'right' ? off : side === 'left' ? -off : 0);
+    const baseline = label.baseline + (side === 'above' ? -off : side === 'below' ? off : 0);
+    context.fillText(label.text, x, baseline);
+    // Not in the overview's picture, where a click shows the node in its list.
+    if (opensElsewhere(acp) && !marks.overview) underlineAt(context, x, baseline, label.width, 1, pixels);
   }
+}
+
+/** Whether a click on an ACP opens another diagram: its confidence argument is in a package of its own, not a description or a goal drawn here. */
+export function opensElsewhere(acp: Pick<AcpMark, 'package'>): boolean {
+  return acp.package !== null;
 }
 
 /** Where an ACP's label is of its square. */
@@ -1101,7 +1111,7 @@ export function draw(
     const carries = marks.change?.lines.has(edgeKey(edge)) === true;
     if (marks.change) context.globalAlpha = carries ? 1 : elseAlpha;
     drawEdge(context, edge, carries ? affectedPalette : palette, snap, scale, marks);
-    drawAcps(context, edge, palette, families, scale, marks);
+    drawAcps(context, edge, palette, families, scale, marks, pixels);
     drawBallLabel(context, edge, palette, families, scale);
     drawn.edges += 1;
   }
@@ -2682,15 +2692,17 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
  * CS6; DATUM's "An address out of the product"): 1 CSS px at baseline + 2px
  * in the text's own colour, as another package's name, on every line the
  * address is on; the one under the pointer 2px, all its lines at once. Far
- * out, where text is too small to read, none.
+ * out, where text is too small to read, none. A Solution's ID that opens
+ * its evidence (#2019) is a link in the identifier's colour.
  */
 function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, marks: Marks, pixels: Pixels) {
   const key = drawnKey(node);
   const links = marks.links?.open.get(key);
   if (!links || links.length === 0 || links[0].mark.size * pixels.scale < SMALLEST_TEXT_PX) return;
   const hovered = marks.links?.hovered?.node === key ? marks.links.hovered.occurrence : null;
-  context.fillStyle = palette.text;
+  const identifiers = new Set(node.text.filter((line) => line.role === 'identifier').map((line) => line.baseline));
   for (const { mark } of links) {
+    context.fillStyle = identifiers.has(mark.baseline) ? palette.secondary : palette.text;
     underlineAt(context, mark.x, mark.baseline, mark.width, mark.occurrence === hovered ? 2 : 1, pixels);
   }
 }

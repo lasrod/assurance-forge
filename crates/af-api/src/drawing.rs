@@ -5,7 +5,7 @@ use crate::contract::{
     self, CseLine, DiagramAt, DiagramAtRef, Outline, OutlineDescription, OutlineRelation,
     OutlineRow,
 };
-use crate::exporting::{mark_links, mark_terms, named_part};
+use crate::exporting::{mark_evidence, mark_links, mark_terms, named_part};
 use crate::{Core, convert, count};
 use af_gsn::view;
 use af_layout::{Engine, Fonts, SharedLeaves, Style};
@@ -203,6 +203,7 @@ impl Core {
                 if !engine.wants_faces() {
                     mark_terms(engine, open.session.document(), view, language, &mut laid);
                     mark_links(engine, view, &mut laid);
+                    mark_evidence(open.session.document(), view, language, &mut laid);
                 }
                 laid
             };

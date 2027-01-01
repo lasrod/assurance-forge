@@ -461,11 +461,6 @@ fn propose_takes_the_module_and_away_commands_with_their_descriptions() {
         ),
         // A node's further descriptions (#1364).
         (
-            "addDescription",
-            &["element", "text", "language"][..],
-            "AF-EDIT-137",
-        ),
-        (
             "setDescriptionText",
             &["element", "index", "text", "language"][..],
             "every other language kept",
@@ -998,4 +993,24 @@ fn a_record_of_too_much_is_refused_whole() {
         assert_eq!(refusal.code, "AF-MCP-011");
         assert_eq!(refusal.arguments, [argument, count]);
     }
+}
+
+/// A node has one description (#2017): one more is not among the commands
+/// `propose` lists, and a call that names it is refused as one that names
+/// a command there is not.
+#[test]
+fn issue_2017_no_agent_proposes_a_further_description() {
+    let propose = tool("propose").unwrap_or_else(|| panic!("propose"));
+    let schema = serde_json::to_string(&(propose.input)()).unwrap_or_default();
+    assert!(schema.contains("setDescriptionText"));
+    assert!(!schema.contains("addDescription"), "{schema}");
+    let asked = json!({ "state": "s", "commands": [
+        { "command": "setText", "element": "G1", "field": "Statement", "text": "A", "language": "en" },
+        { "command": "addDescription", "element": "G1", "text": "B", "language": "en" },
+    ] });
+    let refused = af_agent::call("propose", Some(&asked))
+        .err()
+        .unwrap_or_else(|| panic!("taken"));
+    assert_eq!(refused.code, "AF-MCP-011");
+    assert_eq!(refused.arguments, ["commands.2.command", "addDescription"]);
 }

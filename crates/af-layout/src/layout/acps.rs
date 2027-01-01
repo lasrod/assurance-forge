@@ -18,7 +18,7 @@ use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 
 /// Half the side of an ACP's square.
-pub(crate) const ACP_HALF: f32 = 5.0;
+pub(crate) const ACP_HALF: f32 = 7.0;
 
 /// Between an ACP's square and its label.
 pub(crate) const ACP_GAP: f32 = 4.0;
@@ -39,7 +39,8 @@ const ACP_ALONE_STEPS: usize = 24;
 /// with its label to the right; a second ACP of the same relationship below
 /// the first. A label that would cross a line, or cover a node, a ball or
 /// another ACP, goes where it does not (#754): beside the square on its
-/// other side, above or below it, or at one of its corners, then with the
+/// other side, above or below it, at one of its corners, or below both of
+/// two nodes side by side (#2021), then with the
 /// square moved along its line, a step at a time, towards the arrowhead
 /// first. A square that another relationship's line crosses, as where lines
 /// from one node share a stem, is moved along its line the same way, but
@@ -141,6 +142,8 @@ pub(crate) fn place_acps(
             height: 2.0 * ACP_HALF,
         };
         let width = shaper.width(&acp.label, size, font);
+        // Below both of two nodes side by side, where above them is taken.
+        let mut under = None;
         let (x, baseline) = if across {
             // Above the square, centred on it; a second ACP's label further
             // up. Between two nodes side by side, which a short line joins,
@@ -154,6 +157,10 @@ pub(crate) fn place_acps(
                 (true, Some(a), Some(b)) => a.y.min(b.y).min(middle.y - ACP_HALF),
                 _ => middle.y - ACP_HALF,
             };
+            if let (true, Some(a), Some(b)) = (side_by_side, shape(&edge.from), shape(&edge.to)) {
+                let bottom = a.bottom().max(b.bottom());
+                under = Some((middle.x - width / 2.0, bottom + ACP_GAP + ascent * size));
+            }
             (
                 middle.x - width / 2.0,
                 top - ACP_GAP - descent * size - row * line_height,
@@ -307,6 +314,7 @@ pub(crate) fn place_acps(
                         drawn
                             .into_iter()
                             .chain(around(placed))
+                            .chain(under.map(|(x, baseline)| (label_at(x, baseline), true)))
                             .find(|(label, elsewhere)| {
                                 taken.label_clear(label, *elsewhere, clear_of_lines)
                             })

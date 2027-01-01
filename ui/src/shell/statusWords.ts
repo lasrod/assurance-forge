@@ -185,7 +185,7 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: t('textChanged', { field: t('propertyStatement') }) };
     case 'furtherDescription':
       return {
-        text: t(state.action === 'added' ? 'furtherDescriptionAdded' : state.action === 'changed' ? 'furtherDescriptionChanged' : 'furtherDescriptionRemoved', { n: state.place }),
+        text: t(state.action === 'changed' ? 'furtherDescriptionChanged' : 'furtherDescriptionRemoved', { n: state.place }),
       };
     case 'statementLanguage': {
       // Each language named in the interface's (#1307); a text in none said so.
@@ -405,9 +405,14 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: said.join(t('sentenceJoin')) };
     }
     case 'undone':
-      return { text: t('undone') };
-    case 'redone':
-      return { text: t('redone') };
+    case 'redone': {
+      if (!state.what) return { text: t(state.kind) };
+      // What was said as the edit was made, its quoted texts in their languages.
+      const { text, quoted } = statusWords(state.what, t, language);
+      return { text: t(state.kind === 'undone' ? 'undoneWhat' : 'redoneWhat', { what: text }), quoted };
+    }
+    case 'problemFilter':
+      return { text: t(state.redone ? 'redoneWhat' : 'undoneWhat', { what: t(state.hidden ? 'problemKindWasHidden' : 'problemKindWasShown') }) };
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
       // #940: refused for what a line holds, the line and its declaration by name.

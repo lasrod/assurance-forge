@@ -201,7 +201,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(popup).toBeHidden();
     await expect(support(page).getByRole('radio', { name: 'Undeveloped' })).toBeFocused();
     await expect(option(page, 'By contract')).toBeChecked();
-    await expect(status(page)).toHaveText('Undone.');
+    await expect(status(page)).toHaveText('Undone: G2 marked as undeveloped, in place of its to-be-supported-by-contract mark.');
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 
@@ -315,7 +315,7 @@ test.describe('saying what an edit replaced (UT3)', () => {
     await expect(consequence(page)).toBeHidden();
     await page.getByTestId('status-undo').click();
     await expect.poll(() => marks(page, 'G3')).toEqual([]);
-    await expect(status(page)).toHaveText('Undone.');
+    await expect(status(page)).toHaveText('Undone: G3 marked as undeveloped.');
     await expect(page.getByTestId('status-undo')).toHaveCount(0);
   });
 });

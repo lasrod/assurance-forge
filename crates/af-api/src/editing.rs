@@ -805,6 +805,7 @@ impl Core {
             revision: self.revision,
             can_undo: open.session.can_undo().is_some(),
             can_redo: open.session.can_redo().is_some(),
+            undoes: open.session.can_undo(),
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             takes_back: (open.review.takes_back(open.session.can_undo())).map(str::to_owned),

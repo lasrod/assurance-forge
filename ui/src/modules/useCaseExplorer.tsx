@@ -42,6 +42,7 @@ export function useCaseExplorer({
   contractReason,
   followEdit,
   onGlossaryMade,
+  onDocuments,
   t,
   doc,
 }: Pick<CaseDocument, 'opened' | 'packages' | 'fileName' | 'diagram'> & {
@@ -56,6 +57,8 @@ export function useCaseExplorer({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   /** A glossary was added (W110): it is shown in the Glossary tab. */
   onGlossaryMade: (id: string) => void;
+  /** The row of the documents the Solutions cite was chosen: they are listed in the Evidence tab (#2024). */
+  onDocuments: () => void;
   t: T;
   doc: CaseDocument;
 }) {
@@ -144,7 +147,8 @@ export function useCaseExplorer({
       setSelected(null);
       setChosenInterface(item.id);
       void showPackage(item.implements);
-    } else if (item?.opens) void showPackage(item.id);
+    } else if (item?.kind === 'ArtifactPackage') onDocuments();
+    else if (item?.opens) void showPackage(item.id);
     else if (item?.architecture) {
       if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
       void showArchitecture(item.id);

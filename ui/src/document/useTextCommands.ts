@@ -1,6 +1,6 @@
 // The marks and the texts of an element, a module and a pattern.
 import { useCallback } from 'react';
-import type { Core, EditResult, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
+import type { EditResult, NodeKind, TextField, WhenHeld, PatternTopic } from '../core/Core';
 import type { DocumentState, EditShown, Promotion } from './documentState';
 import type { Edits } from './edits';
 
@@ -239,54 +239,23 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
     [edit],
   );
   /**
-   * A node's further description (#1364): one added holding `text` in
-   * `language`, its key (its SACM id) given to `made` once it is; one set
-   * in `language`, or removed, named by its key, which names it wherever
-   * the edits made meanwhile have moved it; one edit, one undo step, said
-   * with the number its label shows (`place`). A set's key may be on its
-   * way, an add's answer: the set is sent at once, among the edits a save
-   * waits for, and made once the key is known; with none (the add
-   * refused), its text is added instead, its key given to `made`. A
-   * removal's key may be on its way too (#1769); with none, it changes
-   * nothing, nor does a text emptied. `onMade` hears the revision an
-   * applied change made.
+   * A node's further description (#1364): one language's text of it set, or
+   * the whole of it removed, named by its key (its SACM id), which names it
+   * wherever the edits made meanwhile have moved it; one edit, one undo
+   * step, said with the number its label shows (`place`). `onMade` hears
+   * the revision an applied change made.
    */
   const furtherDescription = useCallback(
     (
       id: string,
-      change:
-        | { kind: 'add'; text: string; language: string; place: number; made?: (key: string) => void }
-        | { kind: 'set'; key: string | Promise<string | null>; place: number; text: string; language: string; made?: (key: string) => void }
-        | { kind: 'remove'; key: string | Promise<string | null>; place: number },
+      change: { kind: 'set'; key: string; place: number; text: string; language: string } | { kind: 'remove'; key: string; place: number },
       about: NodeKind | null,
       onShown: EditShown,
       onMade?: (revision: number) => void,
-    ) => {
-      const said: DocumentState = {
-        kind: 'furtherDescription',
-        action: change.kind === 'add' ? 'added' : change.kind === 'set' ? 'changed' : 'removed',
-        place: change.place,
-      };
-      const added = async (on: Core, text: string, language: string, made?: (key: string) => void) => {
-        const result = await on.addDescription(id, text, language);
-        const key = result.result === 'applied' ? result.created[0] : undefined;
-        if (key !== undefined) made?.(key);
-        return result;
-      };
-      const run = async (on: Core): Promise<EditResult> => {
-        if (change.kind === 'add') return added(on, change.text, change.language, change.made);
-        const key = await change.key;
-        if (key === null) {
-          if (change.kind === 'remove' || change.text.trim() === '') return { result: 'unchanged' };
-          if (said.kind === 'furtherDescription') said.action = 'added';
-          return added(on, change.text, change.language, change.made);
-        }
-        if (change.kind === 'remove') return on.removeDescription(id, key);
-        return on.setDescriptionText(id, key, change.text, change.language);
-      };
-      return edit(
+    ) =>
+      edit(
         async (on) => {
-          const result = await run(on);
+          const result = change.kind === 'remove' ? await on.removeDescription(id, change.key) : await on.setDescriptionText(id, change.key, change.text, change.language);
           if (result.result === 'applied') onMade?.(result.revision);
           return result;
         },
@@ -294,9 +263,8 @@ export function useTextCommands({ edit }: Pick<Edits, 'edit'>) {
         id,
         about,
         onShown,
-        said,
-      );
-    },
+        { kind: 'furtherDescription', action: change.kind === 'set' ? 'changed' : 'removed', place: change.place },
+      ),
     [edit],
   );
   /**

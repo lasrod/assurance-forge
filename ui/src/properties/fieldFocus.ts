@@ -51,7 +51,7 @@ const NONE_IN = 120;
 /**
  * Focuses the field that keeps `text`, once the question it was asked in has
  * closed and what shows it is drawn (S11, #1775). Where there is no field, what
- * opens one is pressed (`OPENS`): a name's Replace, or Add a description;
+ * opens one is pressed (`OPENS`): a name's Replace;
  * and then `other`, given where the text's language is not known, shows the
  * other one. With none after that, or in five seconds, `none` is called.
  * Given up once a key or the pointer is pressed.

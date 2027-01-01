@@ -362,11 +362,23 @@ export function confidenceFor(labels: readonly string[], t: T): string {
   return t('confidenceFor', { acps: labels.join(t('listSeparator')) });
 }
 
+/**
+ * The kind by what the node is in the argument (#2018): an away element's,
+ * which has a symbol of its own (GSN v3 Table 1:4-1), or a counter goal or
+ * counter evidence, a Goal or Solution a challenge leaves (§1:6.2).
+ */
+function kindWords({ kind, away, counter }: Pick<ElementDetails, 'kind' | 'away' | 'counter'>, t: T): string {
+  if (away) return t('connectAway', { kind: t(KINDS[kind]) });
+  if (counter && kind === 'goal') return t('counterGoalItem');
+  if (counter && kind === 'solution') return t('counterEvidenceItem');
+  return t(KINDS[kind]);
+}
+
 /** The GSN kind in words, and whether it is undeveloped or to be supported by contract (R29, MX18). */
-export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>, t: T): string {
+export function kindLabel(details: Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription' | 'away' | 'counter'>, t: T): string {
   // A confidence Claim an ACP shows: not a node of the argument.
   if (details.acpDescription) return t('acpDescription');
-  const kind = t(KINDS[details.kind]);
+  const kind = kindWords(details, t);
   if (details.supportedByContract) return t('kindSupportedByContract', { kind });
   return details.undeveloped ? t('kindUndeveloped', { kind }) : kind;
 }
@@ -2289,7 +2301,7 @@ function ElementSection({
           {/* Its descriptions after the statement (#1364): here only, never
               on the diagram (T3, the 9 December rule); read only where its
               texts are not edited here. Keyed by the element as the
-              fields around it are, so a set being added stays its own. */}
+              fields around it are. */}
           <FurtherDescriptions
             key={details.id}
             details={details}
