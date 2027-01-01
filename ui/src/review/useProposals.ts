@@ -328,9 +328,18 @@ export function useProposals({
           return false;
         }),
       // The case stays open: nothing is accepted, or, where it cannot be taken back, that it is is said.
-      back: async () => {
+      back: async (saved) => {
         const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)));
-        if (result.result !== 'done' && (await here())) doc.say({ kind: 'patternNotOpened', id });
+        if (!(await here())) return;
+        if (result.result !== 'done') doc.say({ kind: 'patternNotOpened', id });
+        // After what the edit that kept the case open says of itself, and
+        // without the next question waiting for its drawing (#1997).
+        // Saved again before that, the file has it as it is here.
+        else if (saved)
+          void doc.editsDrawn().then(async () => {
+            const now = await core?.history().catch(() => null);
+            if (now?.reviewModified !== false && (await here())) doc.say({ kind: 'savedAsAccepted', id });
+          });
       },
     });
   // What the findings of the proposal chosen said as it was chosen (#1929):
@@ -508,7 +517,7 @@ export function useProposals({
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; here: () => Promise<boolean> } | null>(null);
+  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; undoes: boolean; here: () => Promise<boolean> } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
   /** Counts the previews' runs: one of the file before leaves what is asked in the next to that file's. */
   const previewRuns = useRef(0);
@@ -540,72 +549,92 @@ export function useProposals({
    * Reopen is then there (PP12). None is previewed, so that the next Undo is
    * of the case too.
    */
-  const undoCase = async (asked: number): Promise<void> => {
+  const undoCase = async (asked: number): Promise<boolean> => {
     const here = sameFile();
     let first: string | undefined;
     const outcome = await doc.undo(followEdit, asked, (ids) => {
       [first] = ids;
     });
-    if (!(await here())) return;
+    if (!(await here())) return false;
     if (outcome === 'unchanged') {
       // After what the edit made since says of itself.
       await doc.editsDrawn();
       doc.say({ kind: 'notUndone' });
     } else if (outcome === 'applied' && first !== undefined) onReopened(first);
+    return outcome === 'applied';
   };
   /**
    * Undoes the accept the proposal shown was opened after, or opens again
    * the one rejected before it (#1655). Answers false when there is
-   * neither, for Undo to do as it does; true once another file is open,
-   * where nothing is to be undone by it.
+   * neither, for Undo to do as it does; `notMade` once another file is open,
+   * or where it took nothing back and Undo is to do nothing else (#1997).
+   * `pressedLast` says whether nothing Undo takes back was done since the press.
    */
-  const undoDecision = async (): Promise<boolean> => {
+  const undoDecision = async (pressedLast: () => boolean = () => true): Promise<boolean | 'notMade'> => {
     // Undo pressed again before the first is answered takes back no more.
-    if (undoingDecision.current) return true;
+    if (undoingDecision.current) return 'notMade';
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
+    // What was asked since, an edit or another proposal, is not what Undo is
+    // to close: nothing but the closing itself. What an agent files is neither.
+    const [asked, from] = [previewsAsked.current, doc.commanded()];
+    const overtaken = (own: number) => asked !== previewsAsked.current || doc.commanded() !== from + own || !pressedLast();
+    let late = false;
+    const shownStill = async () => (await after.here()) && !(late = overtaken(1));
     const mine = {};
     undoingDecision.current = mine;
     try {
       // Of a file no longer open; nothing is undone in one opened since Undo was asked.
       if (!(await after.here())) {
         openedAfter.current = null;
-        return !(await here());
+        return (await here()) ? false : 'notMade';
       }
       const now = await doc.settledHistory(true);
       if (now === null && (await after.here())) {
         // What is next is not known, and stays to be undone.
         doc.say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-        return true;
+        return 'notMade';
       }
       openedAfter.current = null;
-      if (!(await after.here())) return true;
+      if (!(await after.here())) return 'notMade';
       if (now?.proposal !== after.id || now.revision !== after.revision) return false;
       // The case's revision once it is closed: an edit made since is not what Undo was pressed for.
       let at: number | null = null;
       const close = async (on: Core): Promise<EditResult> => {
         const result = await on.closeProposal(Date.now());
-        if (result.result === 'shown' || result.result === 'applied') at = result.revision;
+        if (result.result === 'shown' || result.result === 'applied') {
+          at = result.revision;
+          doc.crossedByUndo(at);
+        }
         return result;
       };
-      const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (closed !== 'applied' || at === null || !(await after.here())) return true;
-      const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
-      if (rejected === undefined) await undoCase(at);
-      else {
+      const closed = await proposal(heldTo(shownStill, close), { kind: 'proposalClosed', id: after.id }, followEdit);
+      if (late) {
+        await doc.editsDrawn();
+        doc.say(pressedLast() ? { kind: 'notUndone', crossed: true } : { kind: 'notUndone' });
+        return 'notMade';
+      }
+      const takenBack = async (): Promise<boolean> => {
+        if (closed !== 'applied' || at === null || !(await after.here())) return false;
+        const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
+        if (rejected === undefined) return undoCase(at);
         const refused = await reopen(rejected, true);
         if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
-      }
-      return true;
+        // Another review opened meanwhile, it opened nothing again.
+        return refused === null && (await after.here());
+      };
+      if (await takenBack()) return true;
+      if (at !== null) doc.crossedByUndo(at, false);
+      return 'notMade';
     } finally {
       // One of the file before leaves this file's own.
       if (undoingDecision.current === mine) undoingDecision.current = null;
     }
   };
-  const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
+  const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened, undoes = false): Promise<void> => {
     previewsAsked.current += 1;
-    previewWanted.current = { id, node, decided, here: sameFile() };
+    previewWanted.current = { id, node, decided, undoes, here: sameFile() };
     if (previewRun.current) return previewRun.current;
     const mine = (previewRuns.current += 1);
     const running = (async () => {
@@ -678,6 +707,7 @@ export function useProposals({
           const opened = await proposal(
             heldTo(here, async (each) => {
               const result = await each.openProposal(id);
+              if (next.undoes && result.result === 'shown') doc.crossedByUndo(result.revision);
               if (decided && decided.kind !== 'proposalReopened' && result.result === 'shown') openedAfter.current = { id, revision: result.revision, decided, here };
               return result;
             }),
@@ -716,7 +746,7 @@ export function useProposals({
     const again = (await core?.review().catch(() => null))?.proposals.find((each) => each.id === id);
     const now = await core?.history().catch(() => null);
     const goneOn = !(await here()) || asked !== previewsAsked.current || !before || !now || now.proposal !== null || now.revision !== before.revision;
-    if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said);
+    if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said, undoes);
     return null;
   };
   // A proposal from the Review tab (PP6, PP7, PP9, RT9).

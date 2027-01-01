@@ -1271,7 +1271,8 @@ export interface Core {
    * review no longer at `reviewRevision`, or a case no longer at `revision`,
    * is not saved (AF-REPORT-009).
    */
-  saveReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<SaveResult>;
+  /** `written`: refused once the report was handed over as a download, which holds the review as it was then (#1997). */
+  saveReview(caseName: string, revision: number, reviewRevision: number, at: number): Promise<SaveResult & { written?: true }>;
   /** File ▸ Save Review As…, where the shell has a save dialog; null in the browser. */
   readonly saveReviewAs: ((caseName: string, revision: number, reviewRevision: number, at: number) => Promise<SaveResult>) | null;
   /**

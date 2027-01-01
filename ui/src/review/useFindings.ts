@@ -75,7 +75,7 @@ export function useFindings({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   language: Language;
   t: T;
-  doc: Pick<CaseDocument, 'say' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
+  doc: Pick<CaseDocument, 'say' | 'done' | 'changeReview' | 'recordChallenge' | 'sameReview' | 'settledHistory' | 'editsDrawn'>;
 }) {
   /** The name asked for while none is set; null records nothing. Asked only then: with one, what is recorded begins at once, in turn with an Undo pressed next. */
   const named = () => namedFor(recording, doc.sameReview(reviews));
@@ -240,10 +240,18 @@ export function useFindings({
   // one was made since the page was opened, and the last on its way.
   const decided = useRef(false);
   const deciding = useRef<Promise<ReviewResult> | null>(null);
+  /** The one that was not made and used up the Undo pressed for it: the next Undo goes on (#1997). */
+  const usedUp = useRef<Promise<ReviewResult> | null>(null);
+  /** What had been done once it was asked, as `done` counts. */
+  const decidedAt = useRef(0);
+  const { done } = doc;
+  /** The decision on its way, for an Undo to know as it is pressed that it is for it: null where something was done after it, which Undo is then of (#1997). */
+  const onItsWay = useCallback(() => (decidedAt.current === done() ? deciding.current : null), [done]);
   const answered = async (run: Parameters<typeof doc.changeReview>[0]): Promise<ReviewResult> => {
     decided.current = true;
     const result = doc.changeReview(run);
     deciding.current = result;
+    decidedAt.current = done();
     try {
       return await result;
     } finally {
@@ -316,35 +324,37 @@ export function useFindings({
   // the case's own edits.
   const takesBack = history?.takesBack ?? null;
   /** Says that Undo took nothing back, after what was done since says of itself. */
-  const notUndone = async (): Promise<true> => {
+  const notUndone = async (): Promise<'notMade'> => {
     await deciding.current?.catch(() => null);
     await doc.editsDrawn();
     doc.say({ kind: 'notUndone' });
-    return true;
+    return 'notMade';
   };
   /**
    * Takes back the decision on a finding that Undo takes back next, asked of
    * the core once what is on its way is answered. False when there is none,
    * for Undo to do as it does: a change of the case, or of a proposal shown,
-   * was made since. True otherwise, refused, not answered or not, which is
-   * said: Undo never goes on to another change than the one it was pressed
+   * was made since. True once it is taken back, and `notMade` where it was
+   * refused, not answered or is not to be, which is said: Undo never goes on to another change than the one it was pressed
    * for. With `only`, that finding's decision and no other's; and only while
-   * nothing was done since the press, as `last` says.
+   * nothing was done since the press, as `last` says. `going` is the
+   * decision that was on its way at the press: an Undo that waited its turn
+   * is still used up by it where it was refused meanwhile (#1997).
    */
-  const takeBack = async (only?: string, last: () => boolean = () => true): Promise<boolean> => {
+  const takeBack = async (only?: string, last: () => boolean = () => true, going: Promise<ReviewResult> | null = deciding.current): Promise<boolean | 'notMade'> => {
     if (!decided.current && takesBack === null) return false;
     // Pressed for one that was then not made: there is nothing of it to take back.
-    const going = deciding.current;
-    if (going !== null && (await going.catch(() => null))?.result !== 'done') {
+    if (going !== null && usedUp.current !== going && (await going.catch(() => null))?.result !== 'done') {
+      usedUp.current = going;
       doc.say({ kind: 'notTakenBack', id: null });
-      return true;
+      return 'notMade';
     }
     const here = doc.sameReview(reviews);
     const past = await doc.settledHistory(true).catch(() => null);
     // Not answered: what is next is not known.
     if (past === null) {
       doc.say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-      return true;
+      return 'notMade';
     }
     const id = past.takesBack ?? null;
     if (!last() || (only !== undefined && id !== only)) return notUndone();
@@ -361,7 +371,7 @@ export function useFindings({
     if (late) return notUndone();
     if (result.result === 'refused') {
       doc.say(result.code === FINDING_CHANGED ? { kind: 'notTakenBack', id: result.arguments[0] ?? id } : { kind: 'editRefused', code: result.code, about: null });
-      return true;
+      return 'notMade';
     }
     // With every mark it took, as an edit's words are.
     const together = result.takenBack ?? 1;
@@ -452,6 +462,7 @@ export function useFindings({
     findingActions,
     takesBack,
     takeBack,
+    onItsWay,
     // Of the review it was asked of alone (#1783).
     confirmingAll: confirmingAll?.reviews === reviews ? confirmingAll : null,
     confirmAll,

@@ -86,7 +86,7 @@ export const saidAtControl = new WeakSet<DocumentState>();
  */
 export interface StatusWords {
   text: string;
-  tone?: 'error';
+  tone?: 'error' | 'warning';
   quoted?: Quoted[];
 }
 
@@ -606,7 +606,11 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
     case 'notTakenBack':
       return { text: state.id === null ? t('notMadeStatus') : t('notTakenBackStatus', { id: state.id }), tone: 'error' };
     case 'notUndone':
-      return { text: t('notUndoneStatus'), tone: 'error' };
+      return { text: t(state.crossed ? 'notUndoneCrossedStatus' : 'notUndoneStatus'), tone: 'error' };
+    case 'notRedone':
+      return { text: t('notRedoneStatus'), tone: 'error' };
+    case 'savedAsAccepted':
+      return { text: t('savedAsAcceptedStatus', { id: state.id }), tone: 'warning' };
     case 'patternNotOpened':
       return { text: t('patternNotOpenedStatus', { id: state.id }), tone: 'error' };
     case 'notAccepted':

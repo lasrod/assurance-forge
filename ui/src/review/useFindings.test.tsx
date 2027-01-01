@@ -23,6 +23,8 @@ let inCore = 1;
 const sent: string[] = [];
 /** The core answers a decision once this has settled. */
 let decided: Promise<unknown> | null = null;
+/** What was done that Undo takes back, counted. */
+let doings = 0;
 /** How often the settled history was asked for. */
 let asks = 0;
 const core = {
@@ -41,6 +43,7 @@ const doc = {
   settledHistory: async (answered: boolean) => ((asks += 1), expect(answered).toBe(true), settled),
   say: said,
   editsDrawn: async () => undefined,
+  done: () => doings,
   changeReview: async (run: (on: Core) => Promise<ReviewResult>, more: unknown) => ((forgets = more), review ? run(core) : result),
   sameReview: (of: number) => async () => of === inCore,
 } as unknown as CaseDocument;
@@ -141,7 +144,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   review = { ...reviewOf('Vague.'), open: null };
   const page = () => act(() => root.render(<Page />));
   const back = async (only?: string) => {
-    let answer: boolean | undefined;
+    let answer: boolean | 'notMade' | undefined;
     await act(async () => void (answer = await hook.takeBack(only)));
     return answer;
   };
@@ -172,7 +175,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   // Refused, not answered, or of a review not shown yet: said, and no other change undone.
   settled = history;
   result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: 'F1' });
   // And what is next is read again: that decision is forgotten.
   expect(forgets).toEqual({ forgetsUndo: true });
@@ -184,7 +187,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
     history = drawn;
     page();
     said.mockClear();
-    expect(await back()).toBe(true);
+    expect(await back()).toBe('notMade');
     expect(said.mock.calls).toEqual([[{ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }]]);
   }
   expect(sent).toEqual([]);
@@ -193,14 +196,14 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   settled = history;
   inCore = 2;
   sent.length = 0;
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
   expect(sent).toEqual([]);
   inCore = 1;
 
   // The status line's Undo is of its own finding only, and says so.
   said.mockClear();
-  expect(await back('F2')).toBe(true);
+  expect(await back('F2')).toBe('notMade');
   expect(sent).toEqual([]);
   expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
 
@@ -208,9 +211,9 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   for (const checks of [0, 1]) {
     said.mockClear();
     let asked = 0;
-    let undone: boolean | undefined;
+    let undone: boolean | 'notMade' | undefined;
     await act(async () => void (undone = await hook.takeBack(undefined, () => (asked += 1) <= checks)));
-    expect([undone, asked, sent]).toEqual([true, checks + 1, []]);
+    expect([undone, asked, sent]).toEqual(['notMade', checks + 1, []]);
     expect(said.mock.calls).toEqual([[{ kind: 'notUndone' }]]);
   }
 
@@ -225,7 +228,7 @@ it('takes back the decision Undo takes back next, and never goes on to another c
   expect(await back()).toBe(true);
   expect(said).toHaveBeenLastCalledWith({ kind: 'findingTakenBack', id: 'F1', together: 3 });
   result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F2'] };
-  expect(await back()).toBe(true);
+  expect(await back()).toBe('notMade');
   expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: 'F2' });
   act(() => root.unmount());
 });
@@ -243,7 +246,7 @@ it('takes back a decision on its way once it is made, and nothing where it was n
     let release!: () => void;
     decided = new Promise<void>((resolve) => (release = resolve)).then(outcome);
     asks = 0;
-    let undone: boolean | undefined;
+    let undone: boolean | 'notMade' | undefined;
     await act(async () => {
       hook.findingActions.confirm(finding('Vague.')).catch(() => undefined);
       void hook.takeBack().then((done) => (undone = done));
@@ -269,7 +272,7 @@ it('takes back a decision on its way once it is made, and nothing where it was n
   ]) {
     sent.length = 0;
     said.mockClear();
-    expect(await undoneBefore(outcome)).toBe(true);
+    expect(await undoneBefore(outcome)).toBe('notMade');
     expect(sent.filter((each) => each.startsWith('back'))).toEqual([]);
     expect(said).toHaveBeenLastCalledWith({ kind: 'notTakenBack', id: null });
   }
@@ -456,5 +459,45 @@ it('asks for a name before anything is recorded with none, and records nothing w
   await act(async () => void (await hook.findingActions.reopen('F1')));
   expect(asked).toBe(0);
   recording = { now: () => 'Ana', ask: async () => 'Ana' };
+  act(() => root.unmount());
+});
+
+it('an Undo pressed for a decision is used up where that is refused before its turn, and the next goes on (#1997)', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  said.mockClear();
+  review = { ...reviewOf('Vague.'), open: null };
+  // The case was edited before the decision: that is what Undo would go on to.
+  history = { revision: 4 } as History;
+  act(() => root.render(<Page />));
+  let release!: () => void;
+  decided = new Promise<void>((resolve) => (release = resolve));
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
+  let going: ReturnType<typeof hook.onItsWay> = null;
+  await act(async () => {
+    hook.findingActions.confirm(finding('Vague.')).catch(() => undefined);
+    going = hook.onItsWay();
+    // An edit sent after it is what Undo is of.
+    doings += 1;
+    expect(hook.onItsWay()).toBeNull();
+    doings -= 1;
+    release();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  decided = null;
+  expect(going).not.toBeNull();
+  expect(hook.onItsWay()).toBeNull();
+  settled = { revision: 4 } as History;
+  const undone = async () => {
+    let answer: boolean | 'notMade' | undefined;
+    await act(async () => void (answer = await hook.takeBack(undefined, () => true, going)));
+    return answer;
+  };
+  expect(await undone()).toBe('notMade');
+  expect(said.mock.calls).toEqual([[{ kind: 'notTakenBack', id: null }]]);
+  // Pressed twice: the second is of the edit before it.
+  expect(await undone()).toBe(false);
+  expect(said).toHaveBeenCalledOnce();
+  expect(sent.filter((each) => each.startsWith('back'))).toEqual([]);
   act(() => root.unmount());
 });

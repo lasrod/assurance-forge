@@ -132,6 +132,11 @@ const core = {
     say(`open pattern ${id}`);
     return { result: 'opened', revision };
   },
+  setText: async () => {
+    say('text');
+    revision += 1;
+    return { result: 'applied', revision, element: null, created: [], changed: ['G1'], deleted: [] };
+  },
   removeProposal: async (id: string) => {
     say(`remove ${id}`);
     return showing(proposal);
@@ -305,11 +310,11 @@ it('does not open an accepted pattern in place of the case opened meanwhile', as
 it('undoes no decision, nor anything else, in the case opened meanwhile', async () => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
   await settle();
-  let undone: boolean | null = null;
+  let undone: boolean | 'notMade' | null = null;
   await overtaken('diagram', () => hook.undoDecision().then((said) => (undone = said)));
   expect(told).toEqual(['first.sacm: close']);
-  // True: the page undoes nothing itself.
-  expect(undone).toBe(true);
+  // Not false: the page undoes nothing itself.
+  expect(undone).toBe('notMade');
 });
 
 describe('while another review of the case is being opened (#1783)', () => {
@@ -606,17 +611,116 @@ it('an undo of a decision whose history is not answered goes on to no other chan
   await settle();
   told = [];
   const undone = async () => {
-    let answer: boolean | null = null;
+    let answer: boolean | 'notMade' | null = null;
     await act(async () => void hook.undoDecision().then((said) => (answer = said)));
     await settle();
     return answer;
   };
   waits = { call: 'history', until: Promise.reject(new Error('gone')) };
-  expect(await undone()).toBe(true);
+  expect(await undone()).toBe('notMade');
   expect(told).toEqual([]);
   waits = null;
   expect(await undone()).toBe(true);
   expect(told[0]).toBe('first.sacm: close');
+});
+
+it('an undo of a decision refused, or overtaken by another review, is none made and none to follow (#1997)', async () => {
+  // The page keeps the first of a call it is given: one stub, whose answer changes.
+  const { reopenProposal } = core;
+  let refuse = true;
+  let holds: Promise<void> | null = null;
+  Object.assign(core, {
+    reopenProposal: async (id: string) => {
+      await holds;
+      return refuse ? { result: 'refused', code: 'AF-REVIEW-012', arguments: [] } : reopenProposal(id);
+    },
+  });
+  const decided = async () => {
+    await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+    await settle();
+    return doc.crossedSince();
+  };
+  let answer: boolean | 'notMade' | null = null;
+  const undo = async () => {
+    answer = null;
+    await act(async () => void hook.undoDecision().then((said) => (answer = said)));
+    await settle();
+  };
+  try {
+    const pressed = await decided();
+    await undo();
+    expect([answer, pressed()]).toEqual(['notMade', 'user']);
+    refuse = false;
+    await decided();
+    await undo();
+    expect(answer).toBe(true);
+    // Another review is opened before it is known whether P1 is open again.
+    await decided();
+    let go: () => void = () => undefined;
+    holds = new Promise((resolve) => (go = resolve));
+    await undo();
+    expect(answer).toBeNull();
+    const opened = { result: 'opened', findings: 0, marks: 0, proposals: 1, stale: 0, orphaned: 0 };
+    await act(async () => void doc.openReview(async () => ({ ...opened, revision: (revision += 1) }) as never, () => undefined));
+    await settle();
+    await act(async () => go());
+    await settle();
+    expect(answer).toBe('notMade');
+  } finally {
+    Object.assign(core, { reopenProposal });
+  }
+});
+
+it.each([
+  ['another is previewed', 'P3', true, (): void => void hook.proposalActions.preview('P3', null)],
+  [
+    'it is closed and a new one started',
+    'P9',
+    true,
+    (): void => {
+      hook.closeProposal('P2');
+      void doc.proposal((on) => on.startProposal(null, 'Ana', 0), undefined, () => undefined);
+    },
+  ],
+  ['it is edited', 'P2', false, (): void => void doc.setText('G1', 'statement', 'new', 'goal', () => undefined)],
+] as const)('an undo of a decision closes no proposal where, while it waited, %s (#1997)', async (_what, open, crossed, meanwhile) => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  await settle();
+  let answer: () => void = () => undefined;
+  // Answered of P2, and told once P3 is shown.
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  let undone: boolean | 'notMade' | null = null;
+  const pressed = doc.done();
+  await act(async () => void hook.undoDecision(() => doc.done() === pressed).then((said) => (undone = said)));
+  await settle();
+  expect(undone).toBeNull();
+  await act(async () => meanwhile());
+  await settle();
+  expect(proposal).toBe(open);
+  told = [];
+  await act(async () => answer());
+  await settle();
+  expect(undone).toBe('notMade');
+  expect(told).toEqual([]);
+  expect(proposal).toBe(open);
+  expect(doc.state).toEqual(crossed ? { kind: 'notUndone', crossed } : { kind: 'notUndone' });
+});
+
+it('an undo of a decision is made though an agent filed while it waited (#1997)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  await settle();
+  let answer: () => void = () => undefined;
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  let undone: boolean | 'notMade' | null = null;
+  await act(async () => void hook.undoDecision().then((said) => (undone = said)));
+  await settle();
+  await act(async () => doc.reviewChanged());
+  await settle();
+  told = [];
+  await act(async () => answer());
+  await settle();
+  expect(undone).toBe(true);
+  expect(told.slice(0, 2)).toEqual(['first.sacm: close', 'first.sacm: reopen P1']);
 });
 
 it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
@@ -660,9 +764,9 @@ it('an undo of a decision never answered in one case leaves the next case its ow
   // The first one's end leaves the second one's still on its way.
   await first();
   await settle();
-  let again: boolean | null = null;
+  let again: boolean | 'notMade' | null = null;
   await act(async () => void hook.undoDecision().then((said) => (again = said)));
-  expect(again).toBe(true);
+  expect(again).toBe('notMade');
 });
 
 it('a preview asked for and replaced before it is begun closes and shows nothing', async () => {
