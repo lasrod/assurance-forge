@@ -3,7 +3,8 @@
 # released.yml with `--config osv-scanner.toml`. See docs/security/owasp.md (ASVS V15).
 #
 # An exception names the advisory, why it does not reach what Assurance Forge
-# ships, and the issue that removes it. Each lapses on its date, when the
+# ships, and the issue that removes it. It must hold for the latest release as
+# well as for main: released.yml reads the release with these same exceptions. Each lapses on its date, when the
 # check fails again and the exception is looked at anew.
 
 # Rust.
