@@ -6,6 +6,7 @@
 // cannot be downloaded it says so, with Reload focused.
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const splash = (page: Page) => page.getByTestId('startup-splash');
 
@@ -108,6 +109,41 @@ test('is painted without the application’s stylesheet, which the application w
   await expect(page.locator('#af-splash')).toBeVisible();
   release();
   await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+test('says nothing moves only while nothing does, the application’s script here and its stylesheet not (#2027, #2028)', async ({ page, context }) => {
+  await context.route('**/assets/index-*.css', () => undefined);
+  const release = await heldCore(context);
+  await page.clock.install();
+  await page.goto('/?lang=en', PAINTED);
+  // The script has run, and taken the core's worker over from the splash's.
+  await page.waitForFunction(() => document.querySelector('script[data-core]') && !('afEarlyCore' in window));
+  await page.clock.runFor(15_000);
+  const detail = page.locator('#af-splash .datum-progress-detail');
+  await expect(detail).toHaveText('No progress.');
+  await expect(detail).toBeVisible();
+  release();
+  await expect(detail).toBeHidden();
+  await expect(page.locator('#af-splash')).not.toHaveAttribute('data-stalled');
+  await expect(splash(page).getByTestId('startup-reload')).toBeHidden();
+});
+
+test('starts where the browser preloads nothing, whether it says so or not (#2027)', async ({ browser, baseURL }) => {
+  for (const says of [false, true]) {
+    const context = await browser.newContext({ baseURL });
+    await context.addInitScript((supported) => {
+      DOMTokenList.prototype.supports = () => supported;
+      // Ignored: neither loaded nor failed.
+      const append = Node.prototype.appendChild;
+      Node.prototype.appendChild = function <T extends Node>(node: T): T {
+        return node instanceof HTMLLinkElement && node.rel === 'preload' ? node : (append.call(this, node) as T);
+      };
+    }, says);
+    const page = await context.newPage();
+    await page.goto('/?lang=en');
+    await expect(page.getByTestId('welcome')).toBeVisible({ timeout: wait(15_000) });
+    await context.close();
+  }
 });
 
 test('the application’s stylesheet, not loaded, is said as a part that is missing (#2027)', async ({ page, context }) => {

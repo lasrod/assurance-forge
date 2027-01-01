@@ -33,8 +33,12 @@
       var early = { worker: new Worker(coreUrl, { type: 'module', name: 'assurance-forge-core' }), heard: [] };
       early.worker.onmessage = function (event) {
         early.heard.push(event);
-        heardCore();
       };
+      // A listener of its own: the application takes `onmessage` over, and may
+      // still wait for its stylesheet, this splash shown meanwhile.
+      early.worker.addEventListener('message', function () {
+        heardCore();
+      });
       early.worker.onmessageerror = function (event) {
         early.heard.push(event);
       };
@@ -60,26 +64,38 @@
     en: { loading: 'Loading', stalled: 'No progress.', reload: 'Reload page', failed: 'Assurance Forge did not start', script: 'A part of the application could not be loaded.', next: 'Check your connection and reload the page. On a company network, give this code to your IT support.' },
     ja: { loading: '読み込み中', stalled: '進んでいません。', reload: 'ページを再読み込み', failed: 'Assurance Forge を起動できませんでした', script: 'アプリケーションの一部を読み込めませんでした。', next: '接続を確認し、ページを再読み込みしてください。会社のネットワークでは、このコードを IT 担当者に伝えてください。' },
   };
+  /** How long the application's stylesheet may be on its way before it is added without having come. */
+  var PRELOAD_MS = 5000;
   var failStart = function () {};
   if (styleUrl) {
     // Fetched first, and a stylesheet of the page only once it is here: WebKit
     // paints nothing while one the page has is on its way, whoever added it.
     window.afStyle = new Promise(function (resolve) {
-      var link = function (rel, then) {
-        var element = document.createElement('link');
-        element.rel = rel;
-        if (rel === 'preload') element.as = 'style';
-        element.onload = then;
+      var added = false;
+      var add = function () {
+        if (added) return;
+        added = true;
+        var style = document.createElement('link');
+        style.rel = 'stylesheet';
+        style.onload = resolve;
         // Never resolved: the application draws nothing, and the splash says why.
-        element.onerror = function () {
+        style.onerror = function () {
           failStart();
         };
-        element.href = styleUrl;
-        document.head.appendChild(element);
+        style.href = styleUrl;
+        document.head.appendChild(style);
       };
-      link('preload', function () {
-        link('stylesheet', resolve);
-      });
+      var first = document.createElement('link');
+      if (!first.relList || !first.relList.supports || !first.relList.supports('preload')) return add();
+      first.rel = 'preload';
+      first.as = 'style';
+      first.onload = add;
+      first.onerror = add;
+      first.href = styleUrl;
+      document.head.appendChild(first);
+      // A browser that says it preloads and does not tells nothing: the
+      // stylesheet is then added all the same. One on its way is not asked for twice.
+      setTimeout(add, PRELOAD_MS);
     });
   }
   var splash = document.getElementById('af-splash');
@@ -133,6 +149,14 @@
   }
   var stalling = setTimeout(stall, STALLED_AFTER_MS);
   heardCore = function () {
+    if (!splash.isConnected || failed) return;
+    // It moves again: what was said of it no longer holds.
+    if (splash.hasAttribute('data-stalled')) {
+      splash.removeAttribute('data-stalled');
+      if (detail) detail.hidden = true;
+      if (reload) reload.hidden = true;
+      if (said) said.textContent = '';
+    }
     clearTimeout(stalling);
     stalling = setTimeout(stall, STALLED_AFTER_MS);
   };
