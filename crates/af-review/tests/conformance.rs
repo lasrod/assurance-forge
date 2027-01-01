@@ -1205,6 +1205,9 @@ struct Gap {
     lane: String,
     reason: String,
     issue: Option<u32>,
+    /// All that is wrong with the item, where the rest of it is to stay as
+    /// expected.
+    wrong: Option<String>,
 }
 
 /// The lanes of the plan that close a gap, and what else an entry may say.
@@ -1270,7 +1273,17 @@ fn g6_forge_answers_every_sccg_conformance_case_but_the_gaps_listed() {
                 (Some(wrong), false) => {
                     problems.push(format!("{case} / {}: {wrong}", outcome.item));
                 }
-                (Some(_), true) => {}
+                (Some(wrong), true) => {
+                    let known = (gaps.iter())
+                        .find(|gap| gap.case == case && gap.item == outcome.item)
+                        .and_then(|gap| gap.wrong.as_ref());
+                    if known.is_some_and(|known| known != wrong) {
+                        problems.push(format!(
+                            "{case} / {}: not only what its entry says: {wrong}",
+                            outcome.item
+                        ));
+                    }
+                }
             }
             met.insert((case.clone(), outcome.item));
         }

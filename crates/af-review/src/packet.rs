@@ -850,12 +850,16 @@ impl<'a> Builder<'a> {
                 had.insert(&edge.relationship);
             }
         }
+        // What one that is not placed whole is against: how that stands is
+        // not shown.
+        let mut disputed: HashSet<String> = HashSet::new();
         for id in self.not_whole() {
             if let Some(challenge) = self.case.document.get(id).filter(|each| each.is_counter())
                 && let Some(target) = challenge.target()
                 && !self.is_defeated_challenge(challenge)
             {
                 let node = place.get_key_value(target.as_str()).map(|(id, _)| of(id));
+                disputed.insert(node.unwrap_or(target.as_str()).to_owned());
                 let line = lines.get_key_value(target.as_str()).map(|(id, _)| *id);
                 if let Some(target) = node.or(line) {
                     against.entry(target).or_default().insert(id);
@@ -868,6 +872,12 @@ impl<'a> Builder<'a> {
                 let resolution = match standing {
                     Standing::Defeated => Some("answered"),
                     Standing::Answered => None,
+                    Standing::Stands
+                        if disputed.contains(of(&edge.from))
+                            || disputed.contains(&edge.relationship) =>
+                    {
+                        None
+                    }
                     Standing::Stands if is_defeated(&edge.to) => {
                         let alone = against.get(of(&edge.to)).is_some_and(|all| all.len() == 1);
                         alone.then_some("sustained")
@@ -941,8 +951,15 @@ impl<'a> Builder<'a> {
             }
         }
         unplaced.extend(self.challenges_unplaced(&at, &near));
+        // A relationship of many ends with many challengers has a row for
+        // each pair: only those that are sent are written out.
+        let most = (self.case.catalogue.data_package(CHALLENGES))
+            .and_then(|package| package.max_items.get("challenges"))
+            .map_or(usize::MAX, |most| *most as usize);
+        let past = rows.len().saturating_sub(most);
         let said: Vec<Value> = rows
             .into_iter()
+            .take(most)
             .map(|((challenger, _, away), (_, line, resolutions))| {
                 let mut each = self.element(&view.nodes[challenger]);
                 if let Some(line) = line {
@@ -958,7 +975,31 @@ impl<'a> Builder<'a> {
             })
             .collect();
         let fields = Map::from_iter([("challenges".to_owned(), Value::Array(said))]);
-        Built::Short(fields, "challenges", unplaced.len())
+        Built::Short(fields, "challenges", unplaced.len() + past)
+    }
+
+    /// Whether the node challenges something the view does not place, or a
+    /// relationship it does not draw whole: what it is attached to is then
+    /// not all known.
+    fn challenges_what_is_not_placed(&self) -> bool {
+        let partial = self.not_whole();
+        if partial.is_empty() {
+            return false;
+        }
+        let node = self.node.id.as_str();
+        let drawn: HashMap<&str, &Edge> = (self.case.view.edges.iter())
+            .filter(|edge| edge.kind == EdgeKind::Challenge && edge.from == node)
+            .map(|edge| (edge.relationship.as_str(), edge))
+            .collect();
+        drawn
+            .values()
+            .any(|edge| edge.to_relationship && partial.contains(edge.to.as_str()))
+            || partial.iter().any(|id| {
+                !drawn.contains_key(id)
+                    && (self.case.document.get(id)).is_some_and(|each| {
+                        each.is_counter() && each.sources().iter().any(|from| from.as_str() == node)
+                    })
+            })
     }
 
     /// Whether a counter relationship is declared defeated, or each of its
@@ -1293,7 +1334,9 @@ impl<'a> Builder<'a> {
         let found = in_argument_order(view, found);
         // A parent the view draws no node for is not dropped: the list
         // would claim fewer parents than the case has (PK2).
-        if found.iter().any(|(id, _)| self.node(id).is_none()) {
+        if found.iter().any(|(id, _)| self.node(id).is_none())
+            || self.challenges_what_is_not_placed()
+        {
             return no_carrier("PARENT");
         }
         let elements: Vec<Value> = found
@@ -1302,7 +1345,6 @@ impl<'a> Builder<'a> {
                 let parent = self.node(&id)?;
                 let mut element = self.element(parent);
                 if let Some(map) = element.as_object_mut() {
-                    map.insert("relationship_type".to_owned(), json!(kind));
                     if modular && let Some(module) = &parent.module {
                         map.insert("module".to_owned(), json!(module));
                     }
@@ -1312,6 +1354,10 @@ impl<'a> Builder<'a> {
                         })
                         .map(|(_, resolution)| *resolution)
                         .collect();
+                    // One it is under in another way too is said to be
+                    // challenged, whichever line is drawn first.
+                    let kind = if of_it.is_empty() { kind } else { "Challenges" };
+                    map.insert("relationship_type".to_owned(), json!(kind));
                     if let Some(resolution) = agreed(&of_it) {
                         map.insert("resolution".to_owned(), json!(resolution));
                     }

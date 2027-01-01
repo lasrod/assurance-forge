@@ -13,6 +13,8 @@
 # lane: the plan's lane that closes it (L2a, L2b, L6, L7); `defect`
 # with its `issue`; `sccg` where SCCG's case looks wrong (to be raised
 # with SCCG); `out-of-scope` for what Forge does not do (CAE).
+# wrong: all that differs, where the rest of the item is to stay as expected:
+# the test fails when anything else of it does.
 #
 # The payload schema check of every package (D6) is a test of its own in
 # the same file, over every packet of every node of every case: it lists
@@ -143,10 +145,12 @@ reason = "Forge is GSN: the case's CAE nodes and what it expects of them are lef
 case = "challenges-by-target"
 item = "CHALLENGES of G1"
 lane = "out-of-scope"
+wrong = 'payload {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"element_id":"CSn1","element_type":"GSN Solution","resolution":"open","text":"Braking test report BTR-06, section 5, records three runs that exceed AC-BRK-04."},{"element_id":"CG2","element_type":"GSN Counter Claim","relationship":{"from_id":"G1","relationship_type":"SupportedBy","to_id":"Sn1"},"resolution":"sustained","text":"Section 4 covers a tyre set outside the vehicle specification."}]}, expected {"challenges":[{"element_id":"CG1","element_type":"GSN Counter Claim","resolution":"open","text":"Stopping distance exceeds AC-BRK-04 on ice."},{"element_id":"CSn1","element_type":"GSN Solution","text":"Braking test report BTR-06, section 5, records three runs that exceed AC-BRK-04."},{"element_id":"CG2","element_type":"GSN Counter Claim","relationship":{"from_id":"G1","relationship_type":"supported_by","to_id":"Sn1"},"resolution":"sustained","text":"Section 4 covers a tyre set outside the vehicle specification."}]}'
 reason = "The case does not record where CSn1 stands. A GSN case always shows it: neither CSn1 nor what it challenges is defeated, so Forge says open, as SCCG's migration guide has it. The rest of the list is as expected."
 
 [[gap]]
 case = "challenges-by-target"
 item = "PARENT of CSn1"
 lane = "out-of-scope"
+wrong = 'payload {"parent_elements":[{"element_id":"G1","element_type":"GSN Goal","relationship_type":"Challenges","resolution":"open","text":"Stopping distance meets AC-BRK-04."}]}, expected {"parent_elements":[{"element_id":"G1","element_type":"GSN Goal","relationship_type":"challenges","text":"Stopping distance meets AC-BRK-04."}]}'
 reason = "As above: Forge says open where the case records nothing."

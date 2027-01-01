@@ -3202,6 +3202,11 @@ fn l2b_a_citation_of_another_file_is_typed_as_of_unknown_kind() {
 /// `terms.sacm.xmi`, with a term of its glossary more, `value` defined as
 /// such, and G1's statement said to be `statement` where one is given.
 fn with_term(value: Option<&str>, statement: Option<&str>) -> Held {
+    Held::new(parse(&text_with_term(value, statement)), "en")
+}
+
+/// The text of [`with_term`].
+fn text_with_term(value: Option<&str>, statement: Option<&str>) -> String {
     let mut text = include_str!("../../../testdata/sacm/terms.sacm.xmi").to_owned();
     if let Some(value) = value {
         let term = format!(
@@ -3217,7 +3222,7 @@ fn with_term(value: Option<&str>, statement: Option<&str>) -> Held {
         assert_eq!(text.matches(own).count(), 1, "setup: G1's statement");
         text = text.replace(own, statement);
     }
-    Held::new(parse(&text), "en")
+    text
 }
 
 /// The glossary's problems, but for those of the term added, which is new.
@@ -3512,6 +3517,16 @@ fn issue_2006_a_challenge_whose_standing_is_not_shown_has_no_resolution() {
             "{of}"
         );
     }
+    // Nor when one that cannot be drawn is against the challenger, or
+    // against the challenge.
+    for of in ["CG1", "CH1"] {
+        let hidden = inference("Q1", "X2", of, r#" isCounter="true""#);
+        assert_eq!(
+            resolutions(&defeat_with(&hidden), "G2"),
+            [Value::Null],
+            "{of}"
+        );
+    }
     // One that is defeated itself did not do it, whether the relationship
     // says so or its challenger does.
     let counter = r#" isCounter="true""#;
@@ -3647,6 +3662,36 @@ fn issue_2006_counter_evidence_is_a_challenge_and_supports_nothing() {
     let parent = entry(field(&sn1, "PARENT", "parent_elements"), "S1");
     assert_eq!(parent["relationship_type"], "Challenges");
     assert_eq!(parent["resolution"], "open");
+    // The only line of a goal and of its evidence: it supports nothing.
+    let evidence = |id: &str, more: &str| {
+        format!(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="{id}" source="Q2" target="Q1"{more}><name content="{id}"/></argumentElement>"#
+        )
+    };
+    let counter = evidence("K8", r#" isCounter="true""#);
+    let q2 = r#"<argumentElement xmi:type="sacm:ArtifactReference" xmi:id="Q2"><name content="Q2"/></argumentElement>"#;
+    let ends = goal_of("Q1", "") + q2;
+    let held = Held::new(parse(&defeat_with(&(ends.clone() + &counter))), "en");
+    let (q1, q2) = (held.built("Q1"), held.built("Q2"));
+    assert_eq!(ids(field(&q1, "CHALLENGES", "challenges")), ["Q2"]);
+    for (packet, id) in [
+        (&q1, "CHILDREN"),
+        (&q1, "EVIDENCE_PATH"),
+        (&q2, "SUPPORTED_CLAIMS"),
+    ] {
+        assert_eq!(package(packet, id).state, Availability::Empty, "{id}");
+    }
+    // Evidence that supports a goal and challenges it is said to challenge
+    // it, whichever the case holds first.
+    for both in [
+        evidence("K7", "") + &counter,
+        counter.clone() + &evidence("K7", ""),
+    ] {
+        let held = Held::new(parse(&defeat_with(&(ends.clone() + &both))), "en");
+        let q2 = held.built("Q2");
+        let parent = entry(field(&q2, "PARENT", "parent_elements"), "Q1");
+        assert_eq!(parent["relationship_type"], "Challenges");
+    }
 }
 
 /// An away element has no packet: what challenges it, or a relationship at
@@ -3693,6 +3738,12 @@ fn issue_2006_a_challenge_not_placed_is_counted_as_left_out() {
     assert_eq!(left_out(&line, "Sn1"), Some(1));
     let gone = defeat_with(&(inference("R1", "X2", "G6", "") + &challenge("Q1", "R1")));
     assert_eq!(left_out(&gone, "G6"), Some(1));
+    // Its challenger does not say that it is attached to nothing.
+    let parent = |text: &str| {
+        let q1 = Held::new(parse(text), "en").built("Q1");
+        package(&q1, "PARENT").state
+    };
+    assert_eq!(parent(&gone), Availability::NotImplemented);
     let part = with(
         &defeat_with(&challenge("Q1", "I1")),
         r#"source="G2 G3 G6""#,
@@ -3702,6 +3753,11 @@ fn issue_2006_a_challenge_not_placed_is_counted_as_left_out() {
         assert_eq!(left_out(&part, node), Some(1), "{node}");
     }
     assert_eq!(left_out(&part, "Sn1"), None, "not at it");
+    assert_eq!(parent(&part), Availability::NotImplemented);
+    assert_eq!(
+        parent(&defeat_with(&challenge("Q1", "I1"))),
+        Availability::Available
+    );
     // One in part that nothing challenges.
     let calm = with(DEFEAT, r#"source="G2 G3 G6""#, r#"source="G2 G3 G6 X2""#);
     assert_eq!(left_out(&calm, "G1"), None);
@@ -3853,6 +3909,25 @@ fn issue_2006_a_challengers_findings_are_not_sent() {
         found.as_array().map_or(0, Vec::len)
     };
     assert_eq!((of("CG1"), of("G2")), (1, 0));
+}
+
+#[test]
+fn issue_2006_a_challengers_terms_are_in_the_glossary() {
+    let text = text_with_term(Some("black ice"), None);
+    let says = challenge("Q1", "G1").replace("What Q1 says.", "It fails on black ice.");
+    let at = text
+        .find("<argumentElement")
+        .unwrap_or_else(|| panic!("setup: an element"));
+    let challenged = format!("{}{says}{}", &text[..at], &text[at..]);
+    let defined = |text: &str| {
+        let g1 = Held::new(parse(text), "en").built("G1");
+        let terms = field(&g1, "PROJECT_GLOSSARY", "terms").as_array();
+        let found = terms.into_iter().flatten();
+        let mut found = found.filter(|term| term["term"] == "black ice");
+        found.next().map(|term| term["definition"].clone())
+    };
+    assert_eq!(defined(&text), None, "no other text of the packet uses it");
+    assert_eq!(defined(&challenged), Some(json!("Defined.")));
 }
 
 #[test]
