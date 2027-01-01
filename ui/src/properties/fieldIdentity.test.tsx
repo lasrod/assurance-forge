@@ -62,7 +62,6 @@ function Element({ id, view, turned, evidence, make }: { id: string; view: Langu
     details, selected: id, t, language: 'en', languages, languageView: view,
     onText: (of: string, field: string, _text: string, _about: unknown, _onMade: unknown, language: string) => refuse('text', of, field, field === 'identifier' ? '' : language),
     furtherDescriptions: {
-      add: (of: string, _about: unknown, _text: string, language: string) => refuse('description', of, 'new', language),
       set: (of: string, _about: unknown, key: string, _place: number, _text: string, language: string) => refuse('description', of, key, language),
       remove: refuse,
     },
@@ -91,22 +90,23 @@ const glossaryActions = {
 type Drawn = { view: LanguageView; turned: boolean };
 /** Each panel with fields, and how many different texts its fields write, in both languages. */
 const PANELS: [string, number, (drawn: Drawn) => ReactNode][] = [
-  // ID; name, statement, participant, two descriptions and a new one in two languages.
-  ['a node', 13, (drawn) => <Element id="G1" {...drawn} />],
-  ['another node', 13, (drawn) => <Element id="G2" {...drawn} />],
+  // ID; name, statement, participant, two descriptions in two languages.
+  ['a node', 11, (drawn) => <Element id="G1" {...drawn} />],
+  ['another node', 11, (drawn) => <Element id="G2" {...drawn} />],
   // Named as the pattern's own fields might be.
-  ['a node with the id pattern', 13, (drawn) => <Element id="pattern" {...drawn} />],
+  ['a node with the id pattern', 11, (drawn) => <Element id="pattern" {...drawn} />],
   // The node's, and: two locations and two artifacts' names in two languages, four more of each artifact and two versions covered.
-  ['a Solution', 13 + 4 + 4 + 8 + 4, (drawn) => <Element id="Sn1" {...drawn} evidence={{ resources: order(drawn.turned, 'R1', 'R2'), artifacts: order(drawn.turned, 'A1', 'A2') }} />],
+  ['a Solution', 11 + 4 + 4 + 8 + 4, (drawn) => <Element id="Sn1" {...drawn} evidence={{ resources: order(drawn.turned, 'R1', 'R2'), artifacts: order(drawn.turned, 'A1', 'A2') }} />],
   // What it cites is still to be made: a location and an artifact's name in two languages, and the artifact's four more.
-  ['a Solution citing nothing', 13 + 2 + 2 + 4, (drawn) => <Element id="Sn2" {...drawn} evidence={{ resources: [], artifacts: [] }} />],
+  ['a Solution citing nothing', 11 + 2 + 2 + 4, (drawn) => <Element id="Sn2" {...drawn} evidence={{ resources: [], artifacts: [] }} />],
   ['a term', 6, ({ view }) => <Terms view={view} at="T1" />],
   ['another term', 6, ({ view }) => <Terms view={view} at="T2" />],
   ['a category', 2, ({ view }) => <Terms view={view} at="C1" />],
   ['a glossary', 2, ({ view }) => <Terms view={view} at="terms" />],
-  ['a module', 2, ({ view }) => (
+  // A name in no language, and a description in two.
+  ['a module', 1 + 2, ({ view }) => (
     <LanguageViewContext.Provider value={view}>
-      <PackageProperties shown={{ package: { id: 'M1', name: 'M1', kind: 'ArgumentPackage', description: none }, revision: 1, readOnly: false, onDescription: (_text: string, language: string) => refuse('package', 'M1', language), onRename: null } as unknown as ComponentProps<typeof PackageProperties>['shown']} languages={languages} t={t} />
+      <PackageProperties shown={{ package: { id: 'M1', name: 'M1', kind: 'ArgumentPackage', description: none }, revision: 1, readOnly: false, onDescription: (_text: string, language: string) => refuse('package', 'M1', language), onName: () => refuse('package name', 'M1', ''), onUndo: nothing } as unknown as ComponentProps<typeof PackageProperties>['shown']} languages={languages} t={t} />
     </LanguageViewContext.Provider>
   )],
   // An identifier and a version; a name and eleven texts, and two parameters' definitions, in two languages.
@@ -130,7 +130,6 @@ async function typedIn(panel: (drawn: Drawn) => ReactNode, on: LanguageView['on'
   const root = createRoot(host);
   const view = { on, choose: nothing, replacing: null, replace: nothing } as unknown as LanguageView;
   await act(async () => root.render(panel({ view, turned })));
-  await act(async () => host.querySelector<HTMLElement>('[data-testid="element-description-add"]')?.click());
   const pairs: [string, string][] = [];
   for (const field of host.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('.af-text-property :is(input, textarea)')) {
     sent = [];

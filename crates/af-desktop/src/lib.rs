@@ -640,7 +640,6 @@ pub fn run(args: Args) -> i32 {
                 commands::texts::set_text,
                 commands::texts::set_statement_language,
                 commands::texts::remove_statement_text,
-                commands::texts::add_description,
                 commands::texts::set_description_text,
                 commands::texts::remove_description,
                 commands::texts::edit_languages,

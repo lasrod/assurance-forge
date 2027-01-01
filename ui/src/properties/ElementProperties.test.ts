@@ -68,13 +68,26 @@ describe('the kind in words (R29, MX18)', () => {
   const en = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('en', key, values);
   const ja = (key: Parameters<typeof translate>[1], values?: Record<string, string | number>) => translate('ja', key, values);
   const goal = (undeveloped: boolean, supportedByContract: boolean) =>
-    ({ kind: 'goal', undeveloped, supportedByContract, acpDescription: false }) as Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription'>;
+    ({ kind: 'goal', undeveloped, supportedByContract, acpDescription: false, away: null, counter: false }) as Pick<ElementDetails, 'kind' | 'undeveloped' | 'supportedByContract' | 'acpDescription' | 'away' | 'counter'>;
 
   it('says a goal is to be supported by contract, undeveloped, or neither', () => {
     expect(kindLabel(goal(false, true), en)).toBe('Goal, to be supported by contract');
     expect(kindLabel(goal(false, true), ja)).toBe('ゴール（契約による支持予定）');
     expect(kindLabel(goal(true, false), en)).toBe('Goal, undeveloped');
     expect(kindLabel(goal(false, false), en)).toBe('Goal');
+  });
+
+  it('says an away element, a counter goal and counter evidence as such (#2018)', () => {
+    const away = { cites: 'G9' } as unknown as ElementDetails['away'];
+    const words = (kind: ElementDetails['kind'], more: Partial<ElementDetails>) => [en, ja].map((t) => kindLabel({ ...goal(false, false), kind, ...more }, t));
+    expect(words('goal', { away })).toEqual(['Away Goal', '外部ゴール']);
+    expect(words('solution', { away })).toEqual(['Away Solution', '外部ソリューション']);
+    expect(words('context', { away })).toEqual(['Away Context', '外部コンテキスト']);
+    expect(words('assumption', { away })).toEqual(['Away Assumption', '外部仮定']);
+    expect(words('justification', { away })).toEqual(['Away Justification', '外部正当化']);
+    expect(words('goal', { counter: true })).toEqual(['Counter Goal', '反論ゴール']);
+    expect(words('solution', { counter: true })).toEqual(['Counter Evidence', '反証']);
+    expect(words('goal', { counter: true, undeveloped: true })[0]).toBe('Counter Goal, undeveloped');
   });
 });
 

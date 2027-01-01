@@ -227,6 +227,25 @@ pub fn citable(document: &Document, view: &View, language: &str) -> Vec<Citable>
 /// its relationship alone: a chain of challenges may come back on itself.
 const DEPTH: usize = af_gsn::lines::CHALLENGED_MAX;
 
+/// The locations of the evidence `id`, each Resource's it cites once, in
+/// order, in `language` (T3): those [`evidence`] gives its row.
+pub fn locations(document: &Document, id: &str, language: &str) -> Vec<String> {
+    let mut seen = HashSet::new();
+    document
+        .get(id)
+        .map(|element| element.references(ReferenceEnd::ReferencedArtifactElement))
+        .unwrap_or_default()
+        .iter()
+        .filter(|cited| seen.insert(cited.as_str()))
+        .filter_map(|cited| document.get(cited.as_str()))
+        .filter(|cited| cited.kind() == SacmKind::Resource)
+        .filter_map(|resource| {
+            let values = resource.location()?;
+            af_terms::text::in_language(document, values.values(), language).map(str::to_owned)
+        })
+        .collect()
+}
+
 /// The evidence of `document`, as `view` (its view) draws it, in document
 /// order; locations in `language` (T3).
 pub fn evidence(document: &Document, view: &View, language: &str) -> Vec<Evidence> {

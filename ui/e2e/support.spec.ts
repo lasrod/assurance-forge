@@ -120,7 +120,7 @@ test('the popup’s Undo takes back a contract mark that replaced the undevelope
   await expect.poll(() => marks(page, 'G3')).toEqual(['undeveloped']);
   await expect(popup(page)).toBeHidden();
   await expect(option(page, 'Undeveloped')).toBeChecked();
-  await expect(status(page)).toHaveText('Undone.');
+  await expect(status(page)).toHaveText('Undone: G3 marked as to be supported by contract, in place of its undeveloped mark.');
   await expect.poll(() => revision(page)).toBe(3);
 });
 

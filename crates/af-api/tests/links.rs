@@ -95,8 +95,33 @@ fn an_address_that_wraps_is_a_mark_on_each_line_with_one_occurrence() {
 #[test]
 fn a_node_with_no_address_has_no_marks() {
     let mut core = core();
-    assert!(node(&mut core, "Sn1").links.is_empty());
+    // Its location is a path, or runs something: nothing opens.
     assert!(node(&mut core, "Sn3").links.is_empty());
+    assert!(node(&mut core, "Sn4").links.is_empty());
+}
+
+#[test]
+fn issue_2019_a_solutions_identifier_is_the_one_web_address_it_is_at() {
+    let mut core = core();
+    let evidence = node(&mut core, "Sn1");
+    let [mark] = evidence.links.as_slice() else {
+        panic!("one mark: {evidence:?}");
+    };
+    let line = evidence
+        .text
+        .iter()
+        .find(|line| line.role == TextRole::Identifier)
+        .unwrap_or_else(|| panic!("an identifier: {evidence:?}"));
+    assert_eq!(
+        mark.address,
+        "https://wiki.example.org/display/SAF/HIL-run-0412"
+    );
+    assert_eq!(
+        (mark.x, mark.baseline, mark.width, mark.size),
+        (line.x, line.baseline, line.width, line.size)
+    );
+    // Several addresses: nothing says which would open, so its menu alone does.
+    assert!(node(&mut core, "Sn2").links.is_empty());
 }
 
 #[test]

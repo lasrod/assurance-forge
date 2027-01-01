@@ -154,12 +154,12 @@ test.describe('the status line’s Undo (UT3)', () => {
     await expect(undo).toHaveText('Undo');
     await undo.click();
     await expect(name).toHaveValue(before);
-    await expect(status(page)).toHaveText('Undone.');
+    await expect(status(page)).toHaveText('Undone: Name changed.');
     await expect(undo).toHaveCount(0);
     // Redo is no edit of its own: no Undo beside it.
     await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
     await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: /^Redo/ }).click();
-    await expect(status(page)).toHaveText('Redone.');
+    await expect(status(page)).toHaveText('Redone: Name changed.');
     await expect(undo).toHaveCount(0);
   });
 

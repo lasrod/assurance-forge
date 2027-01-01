@@ -7,7 +7,7 @@
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { toPage } from './canvasPoint';
+import { toPage, zoomInOn } from './canvasPoint';
 
 const SAMPLE = 'links.sacm.xmi';
 const HIL = 'https://wiki.example.org/display/SAF/HIL-run-0412';
@@ -43,11 +43,10 @@ async function opensTab(page: Page, step: () => Promise<void>): Promise<{ url: s
   return result;
 }
 
-/** A node selected by a click on its identifier, away from any address in its text. */
+/** A node selected by a click at its left edge, away from its ID and any address in its text. */
 async function select(page: Page, id: string) {
-  const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!;
-  const line = node.text.find((each) => each.role === 'identifier')!;
-  const point = await toPage(page, { x: line.x + 2, y: line.baseline - line.size / 3 });
+  const { rect } = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!.shape;
+  const point = await toPage(page, { x: rect.x + rect.width * 0.04, y: rect.y + rect.height / 2 });
   await page.mouse.click(point.x, point.y);
   await expect.poll(async () => (await hook(page)).selected).toBe(id);
 }
@@ -77,6 +76,37 @@ const shownWords = (link: ReturnType<Page['getByRole']>) =>
       return seen.textContent;
     }),
   );
+
+test.describe('the ID of a Solution (#2019)', () => {
+  /** The link drawn on the ID of `id`, or none. */
+  const onId = async (page: Page, id: string) => {
+    const node = (await hook(page)).diagram!.diagram.nodes.find((each) => each.id === id)!;
+    const line = node.text.find((each) => each.role === 'identifier')!;
+    return { mark: node.links.find((each) => each.baseline === line.baseline), point: { x: line.x + line.width / 2, y: line.baseline - line.size / 3 } };
+  };
+
+  test('opens its one web address by a click, and with Ctrl or a tap selects', async ({ page }) => {
+    await opened(page);
+    const { mark, point } = await onId(page, 'Sn1');
+    expect(mark).toBeDefined();
+    await zoomInOn(page, { x: mark!.x, y: mark!.baseline - mark!.size, width: mark!.width, height: mark!.size }, 12);
+    const on = await toPage(page, point);
+    await page.mouse.move(on.x, on.y);
+    await expect(page.getByTestId('link-address')).toContainText(HIL);
+    expect(await opensTab(page, () => page.mouse.click(on.x, on.y))).toEqual({ url: HIL, opener: false });
+    expect((await hook(page)).selected).toBeNull();
+    await page.keyboard.down('ControlOrMeta');
+    await page.mouse.click(on.x, on.y);
+    await page.keyboard.up('ControlOrMeta');
+    await expect.poll(async () => (await hook(page)).selected).toBe('Sn1');
+  });
+
+  test('is no link where it cites several addresses, or none that opens', async ({ page }) => {
+    await opened(page);
+    expect((await onId(page, 'Sn2')).mark).toBeUndefined();
+    expect((await onId(page, 'Sn4')).mark).toBeUndefined();
+  });
+});
 
 test.describe('Element Properties', () => {
   test('a location that is a web address has a link under its field, which opens it in a new tab', async ({ page }) => {

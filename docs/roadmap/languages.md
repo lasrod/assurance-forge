@@ -147,14 +147,14 @@ nothing the page sends is refused with AF-EDIT-127. The code is
   language, never another's; an evidence location is a pair (Q8: a
   `MultiLangString`, SACM 2.3 §12.10). An identifier, a version, a term's
   text and its source are in no language and are written as before.
-- **A module's name (W58) has no language choice.** A module is renamed from
-  the Case Explorer's Rename Module… dialog, not in Element Properties'
-  Name control, and `rename_module` takes no language: the name keeps its
+- **A module's name (W58) has no language choice.** A module is renamed in
+  Element Properties' Name field, with nothing selected (#2016), or from the
+  Case Explorer's Rename Module… dialog, and `rename_module` takes no language: the name keeps its
   `lang`, as W16 says of a page that offers none.
 - **The case's own name (W93) has one** (#1235): a module's name is its
   identifier, the case's is the case's text. Rename Case… in the Case
   Explorer offers the language before the name, by LG6's rule, where the
-  case has two. The status says the name's new language when that is all
+  case has two; in Element Properties it is written as a node's name is (#2016). The status says the name's new language when that is all
   that changed.
 - **Japanese faces:** a Japanese value in Element Properties is drawn in the
   interface's IBM Plex Sans JP, which the browser fetches for the characters

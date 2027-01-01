@@ -299,7 +299,7 @@ test('the Challenges filter, the three endings, a counter goal that Undo takes b
   await page.getByTestId('element-review').getByRole('button', { name: 'Mark nothing found' }).click();
   await expect(page.getByTestId('element-review').getByRole('button', { name: 'Mark nothing found' })).toHaveCount(0);
   await page.keyboard.press('Control+z');
-  await expect(page.getByTestId('status')).toHaveText(/^Undone\. .+ of Solution Sn2: mark removed, a finding is open\.$/);
+  await expect(page.getByTestId('status')).toHaveText(/^Undone: F3 recorded as counter goal CG1\. .+ of Solution Sn2: mark removed, a finding is open\.$/);
   await expect(page.getByTestId('element-review')).toContainText('1 open finding');
   await page.screenshot({ path: `${SHOTS}/1854-undone.png` });
   await expect.poll(async () => (await hook(page)).diagram!.diagram.nodes.some((node) => node.id === counter)).toBe(false);

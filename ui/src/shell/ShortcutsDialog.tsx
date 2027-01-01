@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { historyShortcuts } from './useDiagramHistory';
 import { CANVAS_KEYS, shownKeys, type CanvasCommand } from '../canvas/keys';
 import { Button, Dialog, PropertyGrid, PropertyRow } from '../design';
 import type { MessageKey } from '../i18n/messages';
@@ -59,7 +60,7 @@ interface Row {
  * Help ▸ Keyboard Shortcuts… (#1453, MB7): the keys of the diagram, from the
  * table the canvas itself answers by (`canvas/keys.ts`), the application's
  * and those of a text being written. `desktop` lists New Case's, which a
- * browser keeps for a window of its own; `savesAs` lists Save As's, where
+ * browser keeps for a window of its own, and Back's and Forward's, which it has; `savesAs` lists Save As's, where
  * the application has it, as the File menu does.
  */
 export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onClose }: { open: boolean; t: T; desktop: boolean; savesAs: boolean; mac?: boolean; onClose: () => void }) {
@@ -81,6 +82,8 @@ export function ShortcutsDialog({ open, t, desktop, savesAs, mac = isMac(), onCl
     { id: 'find', words: named('findMenu'), keys: [findShortcut(mac)] },
     { id: 'findNext', words: t('findNext'), keys: [findNextShortcut(mac)] },
     { id: 'findPrevious', words: t('findPrevious'), keys: [findPreviousShortcut(mac)] },
+    // A browser has its own.
+    ...(desktop ? historyShortcuts(mac).map((keys, at) => ({ id: at === 0 ? 'back' : 'forward', words: t(at === 0 ? 'keysBack' : 'keysForward'), keys: [keys] })) : []),
     { id: 'language', words: t('keysLanguage'), keys: [LANGUAGE_SHORTCUT] },
     { id: 'menuBar', words: t('keysMenuBar'), keys: ['F10'] },
     // A notice, and the message with Undo after a change, take no focus by themselves: DATUM's F6 reaches them.

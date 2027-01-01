@@ -410,7 +410,7 @@ test('an away solution and an away context are added, read-only, opened in their
   expect(await nodes(page)).toBe(before + 1);
 
   // Its texts are the cited solution's, read-only; its evidence is there.
-  await expect(page.getByTestId('element-type')).toHaveText('Solution');
+  await expect(page.getByTestId('element-type')).toHaveText('Away Solution');
   await expect(page.getByTestId('element-identifier')).toHaveText('BSn1');
   await expect(page.getByTestId('element-properties').getByRole('textbox')).toHaveCount(0);
   await expect(page.getByTestId('element-away-open')).toHaveText('Edit in Braking');

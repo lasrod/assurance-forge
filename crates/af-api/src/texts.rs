@@ -241,7 +241,9 @@ impl Core {
     /// in `language`, one of the case's two ([`Core::edit_languages`]; else
     /// `AF-EDIT-127`): a further description (W97, #1364), one SACM edit
     /// and one undo step. `AF-EDIT-137` where the node has no description,
-    /// whose first is its statement; `Unchanged` for an empty text.
+    /// whose first is its statement; `Unchanged` for an empty text. Neither
+    /// shell offers it, as a node has one description (#2017): only a
+    /// proposal kept from before makes one, and the tests of those.
     pub fn add_description(&mut self, id: &str, text: &str, language: &str) -> EditResult {
         if let Some(refused) = self.read_only_refusal() {
             return refused;

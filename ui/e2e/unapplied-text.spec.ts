@@ -5,6 +5,7 @@
 
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { openWithDescriptions } from './further';
 import { wait } from './waits';
 
 const hook = (page: Page) => page.evaluate(() => window.__assuranceForge!);
@@ -175,14 +176,11 @@ test('a second location not applied is found where it is the only one', async ({
 
 test('a further description not applied is found where its number has changed', async ({ page }) => {
   await opened(page, 'oasc-ja.sacm.xmi');
+  await openWithDescriptions(page, ['Third']);
   await chooseRow(page, 0);
-  await page.getByTestId('element-description-add').click();
-  await page.getByTestId('element-description-3').fill('Third');
-  await page.getByTestId('element-description-3').press('Tab');
-  await expect.poll(() => revision(page)).toBe(2);
   await page.locator('.af-text-property', { has: page.getByTestId('element-description-2') }).locator('.datum-field-label-action').click();
   await page.getByRole('menuitem', { name: 'Remove description 2', exact: true }).click();
-  await expect.poll(() => revision(page)).toBe(3);
+  await expect.poll(() => revision(page)).toBe(2);
   await expect(page.getByTestId('element-description-2')).toHaveValue('Third');
   await failing(page, 'setDescriptionText');
   await page.getByTestId('element-description-2').fill('Third, kept');
@@ -196,29 +194,6 @@ test('a further description not applied is found where its number has changed', 
   await expect(page.getByTestId('element-description-3')).toBeFocused();
   await expect(page.getByTestId('element-description-3')).toHaveValue('Third, kept');
   await expect(page.getByTestId('element-description-2')).not.toHaveValue('Third, kept');
-});
-
-test('a new description not applied is gone back to, its set shown again', async ({ page }) => {
-  await opened(page, 'oasc-ja.sacm.xmi');
-  await chooseRow(page, 0);
-  await failing(page, 'addDescription');
-  await page.getByTestId('element-description-add').click();
-  const added = page.getByTestId('element-description-new').getByRole('textbox');
-  await added.fill('A new one');
-  await added.press('Tab');
-  await expect(added).toHaveAttribute('aria-invalid', 'true');
-  await failing(page, null);
-  await chooseRow(page, 1);
-  await newCase(page);
-  await goBack(page);
-  await expect(added).toBeFocused();
-  await expect(added).toHaveValue('A new one');
-  await expect(added).toHaveAccessibleDescription(/Error: /);
-  await added.press('ControlOrMeta+Enter');
-  await expect.poll(() => revision(page)).toBe(2);
-  await expect(page.getByTestId('element-description-3')).toHaveValue('A new one');
-  await newCase(page);
-  await expect(question(page)).toHaveAccessibleName(/^Save the changes/);
 });
 
 test('a line’s description not applied is not asked about once the line is gone', async ({ page }) => {

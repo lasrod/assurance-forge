@@ -238,6 +238,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * filed. An Undo waiting its turn is of none made after it was pressed.
    */
   const doings = useRef(0);
+  /** What was said of each edit, by the revision it made: an Undo or a Redo says it of the one it takes back (#2023). */
+  const saidOf = useRef(new Map<number, DocumentState>());
   /** Counts the commands sent for what is shown: edits, undos, redos, and proposals opened and closed; not what an agent filed. */
   const commands = useRef(0);
   /** How many changes of the review are on their way, or not yet in the history read. */
@@ -449,6 +451,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
         if (isOpen) {
           fileShown();
           setOpened((count) => count + 1);
+          saidOf.current.clear();
         }
         setState(result.result === 'refused' && result.code === OPEN_CANCELLED ? { kind: 'openCancelled', name } : { kind: 'result', result });
         setDiagram(next);
@@ -1233,7 +1236,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       // recovery restored are not edits Undo takes back alone.
       const undoable = followable || said?.kind === 'proposalAccepted';
       const marksTaken = result.result === 'applied' ? result.unmarked : undefined;
-      const say = (next: DocumentState) => setState({ ...next, ...(undoable ? { made: result.revision } : {}), ...(marksTaken ? { marksTaken } : {}) });
+      const say = (next: DocumentState) => {
+        if (undoable) saidOf.current.set(result.revision, next);
+        setState({ ...next, ...(undoable ? { made: result.revision } : {}), ...(marksTaken ? { marksTaken } : {}) });
+      };
       // A challenge recorded names the counter goal it made, read with it.
       if (said?.kind === 'challengeRecorded') say({ ...said, identifier: details?.identifier ?? said.identifier });
       else if (said) say(said);
@@ -1246,7 +1252,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       } else if (what === 'acp') {
         if (details) say({ kind: 'acpAdded', identifier: details.identifier });
       } else if (what === 'undo' && result.result === 'applied' && result.reopened) say({ kind: 'proposalReopened', ids: result.reopened });
-      else if (history) say({ kind: what === 'undo' ? 'undone' : 'redone' });
+      else if (history) {
+        const edit = result.result === 'applied' ? result.edit : undefined;
+        const made = edit === undefined ? undefined : saidOf.current.get(edit);
+        say({ kind: what === 'undo' ? 'undone' : 'redone', ...(made ? { what: made } : {}) });
+      }
       else if (what === 'glossary') say({ kind: 'glossaryChanged' });
       else if (what === 'location') say({ kind: 'locationChanged' });
       else if (what !== 'remove' && what !== 'move' && what !== 'mark' && what !== 'restore' && what !== 'taken') say({ kind: 'textChanged', field: what });

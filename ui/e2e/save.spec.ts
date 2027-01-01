@@ -73,7 +73,7 @@ test('a case opened is saved; a change marks the title and the status bar, and F
   await page.keyboard.press('Control+z');
   await expect(modified(page)).toBeVisible();
   await page.keyboard.press('Control+y');
-  await expect(status(page)).toHaveText('Redone.');
+  await expect(status(page)).toHaveText('Redone: Goal G1 added.');
   await expect(modified(page)).toBeHidden();
 });
 
@@ -176,17 +176,6 @@ for (const query of ['', '&lang=ja']) {
     expect(await revision()).toBe(saved);
   });
 }
-
-test('Ctrl+S in a description asked for and left empty closes it, as leaving it does (#1958)', async ({ page }) => {
-  await opened(page);
-  await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem').first().click();
-  await page.getByTestId('element-description-add').click();
-  await expect(page.getByTestId('element-description-2')).toBeFocused();
-  await page.keyboard.press('Control+s');
-  await expect(page.getByTestId('element-description-new')).toHaveCount(0);
-  // The focus where Escape puts it, not lost to the page.
-  await expect(page.getByTestId('element-description-add')).toBeFocused();
-});
 
 test('Ctrl+S in a field the core refuses saves nothing, and the status keeps saying why', async ({ page }) => {
   await opened(page);

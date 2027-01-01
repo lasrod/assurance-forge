@@ -84,6 +84,8 @@ export interface TextPropertyProps {
    * a text in no language, or one shown in a single field.
    */
   language?: string | null;
+  /** The language of a text whose label says none, as a module's name (WCAG 3.1.2): `language`, when given, is its own. */
+  lang?: string | null;
   /** How the language is said, in the interface's language: given with `language`. */
   languageCopy?: LanguageCopy;
   /** Something true of the value, at the label row's end: "Shown" (LG5). Its description, not its name. */
@@ -222,6 +224,7 @@ export function TextProperty({
   waiting = false,
   describedBy,
   language,
+  lang,
   languageCopy,
   status,
   action,
@@ -568,7 +571,7 @@ export function TextProperty({
   const shared = {
     id,
     ref: field,
-    lang: langOf(language),
+    lang: langOf(language === undefined ? lang : language),
     className: 'datum-input af-text-input',
     value: asTyped?.text === draft ? asTyped.shown : draft,
     spellCheck: multiline,

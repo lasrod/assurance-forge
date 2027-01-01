@@ -36,6 +36,12 @@ pub enum EditResult {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         #[cfg_attr(feature = "typescript", ts(optional, as = "Option<Vec<String>>"))]
         reopened: Vec<String>,
+        /// Of an undo or a redo: the revision the edit taken back, or made
+        /// again, was first made at, so what it did can be said (#2023).
+        /// Absent for any other command.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "typescript", ts(optional))]
+        edit: Option<u32>,
     },
     /// Nothing changed. `code` is an `AF-EDIT-*` code: why the add cannot be
     /// made, nothing is open (`AF-EDIT-007`), there is nothing to undo or
@@ -80,6 +86,12 @@ pub struct History {
     /// Of what is shown: while a proposal is open, its own changes (PP3).
     pub can_undo: bool,
     pub can_redo: bool,
+    /// The edit Undo would take back, by the revision it was first made at:
+    /// what the shell puts its own steps, as a kind of problem hidden,
+    /// between (#2023). Absent with none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub undoes: Option<u32>,
     /// The finding whose last decision Undo takes back next, before any
     /// change of the case, with `take_back_finding` (#1929): of those
     /// confirmed together, which it takes back in one step, the first;
@@ -87,6 +99,11 @@ pub struct History {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,
+    /// Where that decision is among those Undo can take back, which tells
+    /// it from another on the same finding (#2023). Absent with none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub takes_back_at: Option<u32>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.

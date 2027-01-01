@@ -1835,9 +1835,13 @@ in, from the repair of AF-LANG-001 in Problems.
 ### A node's further descriptions
 
 The descriptions of a node after the first, which the diagram does not draw
-([T2 and T3](#t2-and-t3-which-text-a-node-shows)), added, edited and
+([T2 and T3](#t2-and-t3-which-text-a-node-shows)), edited and
 removed from Element Properties, and proposed by an agent as
-`addDescription`, `setDescriptionText` and `removeDescription`. `af-gsn`
+`setDescriptionText` and `removeDescription`. None is added any more, in the
+interface or by an agent (#2017, decided by the maintainer on 1 January 2027): one description
+says what a node claims, and a second is a file's own, kept until a person
+removes it. `addDescription` is refused in a proposal (AF-MCP-011); the core
+still reads it, for a proposal or a recovery copy made before. `af-gsn`
 (`commands::add_description`, `set_description_text`,
 `remove_description`) applies these rules; each change is one
 `sacm::edit::batch` and one undo step. A further description is named by
@@ -1850,7 +1854,7 @@ element (AF-EDIT-067), as for W17; a read-only file offers none
 
 | Rule | Changed | SACM operations | Status | Evidence |
 |---|---|---|---|---|
-| W97 | A description added after a node's others | `CreateDescription` of the element, with one value holding the text, tagged with the language chosen, English or the case's second language (LG2, LG4; another refused, AF-EDIT-127), added after its other descriptions. A node with no description is refused (AF-EDIT-137): its first would be its statement, written by W17. An empty text makes nothing | Decided by the maintainer on 17 December 2026 (#1364): a person can see, add, edit and remove a node's further descriptions; the language as W17's | SACM 2.3's model (ptc/22-03-13, `Base::ModelElement.description`, `0..*`); libSACM's `CreateDescription` appends the description as the element's last (D-DESC-MULT). Each added description raises SACM-MULT-001, a warning, as the T2/T3 note says. `crates/af-gsn/tests/further_descriptions.rs`, `crates/af-api/tests/further_descriptions.rs` |
+| W97 | A description added after a node's others; no longer offered (#2017) | `CreateDescription` of the element, with one value holding the text, tagged with the language chosen, English or the case's second language (LG2, LG4; another refused, AF-EDIT-127), added after its other descriptions. A node with no description is refused (AF-EDIT-137): its first would be its statement, written by W17. An empty text makes nothing | Decided by the maintainer on 17 December 2026 (#1364): a person can see, add, edit and remove a node's further descriptions; the language as W17's | SACM 2.3's model (ptc/22-03-13, `Base::ModelElement.description`, `0..*`); libSACM's `CreateDescription` appends the description as the element's last (D-DESC-MULT). Each added description raises SACM-MULT-001, a warning, as the T2/T3 note says. `crates/af-gsn/tests/further_descriptions.rs`, `crates/af-api/tests/further_descriptions.rs` |
 | W98 | One language's text of a further description | As W17 writes the first's, in the description at the place named: `SetContent` writing the value in the language chosen (AF-EDIT-127 for another), else a new value tagged with it, added after the others (LG1); every other value kept as it is. An empty text removes the value in the language, and the description where it was the last, with W94's rule for value ids and the refusal of what metadata or a part names (AF-EDIT-089, AF-EDIT-015). A term's text is refused (AF-EDIT-014). A place of 0 or past the last is refused (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | W17, LG1 to LG7. `crates/af-gsn/tests/further_descriptions.rs` (the languages kept, a value cleared and the description removed with its last) |
 | W99 | A further description removed | `DeleteElement` of the description at the place named, with every language it holds; the others keep their order. Refused where metadata or a part names it (AF-EDIT-089, AF-EDIT-015), or at a place of 0 or past the last (AF-EDIT-136) | Decided by the maintainer on 17 December 2026 (#1364) | The round trip in `crates/af-gsn/tests/further_descriptions.rs` reads the remaining descriptions back in order and language |
 
@@ -1864,11 +1868,8 @@ proposal on one that a change of the case has moved is held stale
 (AF-REVIEW-030, AU2).
 
 The rebuild (RB4 of [the rebuild plan](../roadmap/rebuild-testing.md))
-makes each further description of a node, in the file's order, with W97 in
-its first language and W98 for the others, English first, in English and the
-second language only (LG2). One held in neither, and every one of a node whose
-statement it does not make, is reported where no command makes it and takes
-no place among the node's.
+makes none of a node's further descriptions, as the interface adds none
+(#2017): each node that has any is reported once, where no command makes them.
 
 ### The description of a module, a contract module and the case
 
