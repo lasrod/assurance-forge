@@ -1,7 +1,7 @@
 # Milestone 3, step 3: the CSE register
 
 **Authority: plan.** This page says what the CSE register lists, what a row
-is about, where its assessment will be kept, and in what order it is built.
+is about, and in what order it is built.
 It is short-lived: when the last goal is done, what it decided is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and the mapping record, and this page is removed.
@@ -30,8 +30,8 @@ It is the third step of [milestone 3](milestone-3.md), on DATUM's table and
 on the evidence register of [step 2](milestone-3-evidence.md). The C++
 application's CSE register (AF-ENG-009 in the
 [capability matrix](../reference/cpp-capability-matrix.md)) is the reference
-for behaviour. As M3 decided, this step is read-only. It decides where an
-assessment will be kept, and builds no editing of one.
+for behaviour. As M3 decided, this step is read-only. No assessment
+is recorded here (CA-1).
 
 ### Done when
 
@@ -45,8 +45,7 @@ assessment will be kept, and builds no editing of one.
    shown does not draw it; selecting the line on the diagram chooses its row.
 4. It works in the desktop and the web application, in English and
    Japanese, with browser tests in Chromium, Firefox and WebKit.
-5. Where an assessment will be kept is in the mapping record, marked as
-   decided and not built, with what it leaves open.
+5. The mapping record says that no assessment is recorded (V9).
 6. The tab is off until a user turns it on from the View menu, and stays as
    each user left it; while it is off, no tab, menu label, problem or count
    names it, and opening and saving a file leave it as it was.
@@ -102,23 +101,10 @@ mapping record:
 | CS5 | The columns: claim (identifier, then its name or statement); evidence (identifier, then its name or statement); for or against, with the Strategy; the ACPs of its relationship, which the diagram draws on the relationship's first line; the pairings it shares its relationship with | What a reader needs to find and judge the support, each read from the view with no convention of the editor's |
 | CS6 | The core sends the rows in document order; the frontend sorts them | As EV11 |
 | CS7 | Choosing a row selects its line, the one ending at its evidence; selecting a line on the diagram chooses its row | Decided by the user on 30 November 2026. The line is the support being judged, and Element Properties shows its relationship and the canvas its ACPs |
-| CS8 | An assessment, once editable, is a confidence `Claim` in the `metaClaim` of the pairing's relationship: an ACP on its line, written as W34 writes one. This step shows each pairing's ACPs and builds no editing | Decided by the user on 30 November 2026. Standard SACM (§11.10) and GSN v3 §1:5, read by any SACM tool and already written by the editor. The C++ application's `assuranceForge.cse.*` tagged values were not chosen: other tools keep them without understanding them |
+| CS8 | A pairing's ACPs are shown. Withdrawn: that an assessment, once editable, is a confidence `Claim` at such an ACP | Decided by the user on 30 November 2026; withdrawn by them on 1 January 2027, as no assessment is recorded here (CA-1) |
 | CS9 | The tab is named "Claims and evidence" (主張と証拠), and its register the CSE register in the documents | A reader of the tab need not know the abbreviation |
 | CS10 | The pairings are read by `af-registers` (`cse`), beside the evidence, from the same view | EV13: the crate holds the registers. The two registers answer different questions of one line: the evidence register says what a line reaches (V2), a Strategy for a Solution under one; the CSE register says what is claimed, the Goal above that Strategy (V6) |
-| CS11 | The register is optional and off by default. View ▸ Claims and evidence turns it on and off for the user, remembered as the layout is, in the user's own settings and never in a file. While it is off there is no tab, and nothing else names it: no problem, count or prompt. It writes nothing to a file; an assessment is written only when a user writes one, as an ACP (CS8), which is plain GSN. Problems that only this register raises, if step 4 adds any, show only while it is on.<br>**Amended on 4 December 2026**: View ▸ Panels lists every panel, Claims and evidence among them, and the "Optional panels" section is gone. A panel checked is in its dock with its tab, whichever tab is chosen and whether or not its dock is open; unchecked, it is removed, tab and rail, and checked again it comes back in its dock, shown and chosen. Each panel's on or off is kept per user as the layout is, never in a file; Claims and evidence is off until the user turns it on, the others on, and a user who had turned it on keeps it on. Opening something in a panel that is off (a term, a finding, a problem) turns it on. The diagram is the centre, not a panel, and cannot be removed | Decided by the user on 30 November 2026: the CSE register comes from a standard that few cases follow, and must not feel enforced on those that do not. A setting of the case would be stored in the case, and so imposed on everyone who opens it. Amended by the user on 4 December 2026: "The view list is now based on which panels that are currently highlighted and viewed. Normally the view list in the menu would be used to fully remove panels. I think we should change that and allow hiding panels fully. Then the 'optional panels' are also becoming unnecessary and instead the 'Claims and Evidence' should just be off by default." |
-
-CS8 leaves four things to the step that builds it, recorded in the mapping
-record with it:
-
-- What an assessment's status is, and where it goes: the confidence Claim's
-  `assertionDeclaration` is the nearest standard carrier, but reading
-  `needsSupport` or `defeated` as an assessment status would be a mapping of
-  its own.
-- Where an owner goes: SACM 2.3 has a `Participant` (§12.13), joined to an
-  argument element by nothing standard.
-- How a counter pairing is assessed: GSN puts no ACP on a challenge (W33).
-- How pairings through one Strategy are told apart: they share the
-  inference, and so its ACPs (CS4).
+| CS11 | The register is optional and off by default. View ▸ Claims and evidence turns it on and off for the user, remembered as the layout is, in the user's own settings and never in a file. While it is off there is no tab, and nothing else names it: no problem, count or prompt. It writes nothing to a file. Problems that only this register raises, if step 4 adds any, show only while it is on.<br>**Amended on 4 December 2026**: View ▸ Panels lists every panel, Claims and evidence among them, and the "Optional panels" section is gone. A panel checked is in its dock with its tab, whichever tab is chosen and whether or not its dock is open; unchecked, it is removed, tab and rail, and checked again it comes back in its dock, shown and chosen. Each panel's on or off is kept per user as the layout is, never in a file; Claims and evidence is off until the user turns it on, the others on, and a user who had turned it on keeps it on. Opening something in a panel that is off (a term, a finding, a problem) turns it on. The diagram is the centre, not a panel, and cannot be removed | Decided by the user on 30 November 2026: the CSE register comes from a standard that few cases follow, and must not feel enforced on those that do not. A setting of the case would be stored in the case, and so imposed on everyone who opens it. Amended by the user on 4 December 2026: "The view list is now based on which panels that are currently highlighted and viewed. Normally the view list in the menu would be used to fully remove panels. I think we should change that and allow hiding panels fully. Then the 'optional panels' are also becoming unnecessary and instead the 'Claims and Evidence' should just be off by default." |
 
 ## The pieces
 
