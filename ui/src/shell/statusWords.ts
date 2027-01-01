@@ -607,6 +607,8 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       return { text: state.id === null ? t('notMadeStatus') : t('notTakenBackStatus', { id: state.id }), tone: 'error' };
     case 'notUndone':
       return { text: t(state.crossed ? 'notUndoneCrossedStatus' : 'notUndoneStatus'), tone: 'error' };
+    case 'notRedone':
+      return { text: t('notRedoneStatus'), tone: 'error' };
     case 'savedAsAccepted':
       return { text: t('savedAsAcceptedStatus', { id: state.id }), tone: 'error' };
     case 'patternNotOpened':

@@ -372,17 +372,8 @@ describe('what a command is asked of', () => {
     });
   }
 
-  it('an Undo can tell that a proposal was shown or closed since, but by an accept or by Undo itself (#1997)', async () => {
-    const at = doc.crossing();
-    await shows('P1');
-    await settle();
-    expect(doc.crossing()).toBe(at + 1);
-    await shows(null);
-    await settle();
-    expect(doc.crossing()).toBe(at + 2);
-    await shows('P1');
-    await settle();
-    const close = (said: Parameters<typeof doc.proposal>[1], undoes: boolean) =>
+  it('an Undo can tell that another is shown than was on screen at its press, but by an accept or by Undo itself (#1997)', async () => {
+    const closes = (said: Parameters<typeof doc.proposal>[1], undoes = false) =>
       act(async () =>
         void doc.proposal(
           async (on) => {
@@ -394,12 +385,49 @@ describe('what a command is asked of', () => {
           nothing,
         ),
       );
-    await close({ kind: 'proposalClosed', id: 'P1' }, true);
+    const onCase = doc.crossedSince();
+    expect(onCase()).toBeNull();
+    // Answered and not drawn: what is on screen is still the case.
+    let arrive: () => void = nothing;
+    faces = new Promise((resolve) => (arrive = resolve));
+    await shows('P1');
     await settle();
-    expect(doc.crossing()).toBe(at + 3);
-    await close({ kind: 'proposalAccepted', ids: ['P1'] } as never, false);
+    const stillOnCase = doc.crossedSince();
+    expect([onCase(), stillOnCase()]).toEqual(['user', 'user']);
+    await act(async () => arrive());
     await settle();
-    expect(doc.crossing()).toBe(at + 3);
+    const onProposal = doc.crossedSince();
+    expect(onProposal()).toBeNull();
+    // Gone back to, the case is what it was pressed on; a review opened on it shows no other.
+    await shows(null);
+    await settle();
+    await shows(null);
+    await settle();
+    expect([onCase(), stillOnCase(), onProposal()]).toEqual([null, null, 'user']);
+    // Closed by an accept or by Undo, it is followed.
+    for (const [said, undoes] of [[{ kind: 'proposalAccepted', ids: ['P1'] }, false], [{ kind: 'proposalClosed', id: 'P1' }, true]] as const) {
+      await shows('P1');
+      await settle();
+      const pressed = doc.crossedSince();
+      await closes(said as never, undoes);
+      await settle();
+      expect(pressed()).toBeNull();
+    }
+    // Another that Undo then opens is none it was pressed on, and is Undo's.
+    const again = doc.crossedSince();
+    await act(async () =>
+      void doc.proposal(
+        async (on) => {
+          const result = await on.openProposal('P1');
+          if (result.result === 'shown') doc.crossedByUndo(result.revision);
+          return result;
+        },
+        undefined,
+        nothing,
+      ),
+    );
+    await settle();
+    expect(again()).toBe('undo');
   });
 
   it('one asked while the proposal is being closed does not reach the case', async () => {

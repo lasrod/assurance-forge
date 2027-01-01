@@ -298,7 +298,8 @@ async function editedTwice(page: Page) {
   await typed(page, 'Two.');
   await applied(3);
 }
-const pressUndo = (page: Page) => page.evaluate(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })));
+const pressKey = (page: Page, key: string) => page.evaluate((key) => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key, ctrlKey: true, bubbles: true, cancelable: true })), key);
+const pressUndo = (page: Page) => pressKey(page, 'z');
 /** The statement of G1, once it is selected again. */
 async function statementOfG1(page: Page) {
   await page.locator('.af-canvas-host').focus();
@@ -326,7 +327,7 @@ test('Undo pressed for a decision that is refused before its turn does not take 
   await expect(panel(page).getByText(/has changed since/).first()).toBeVisible();
   await diagrams.release();
   await expect(page.getByTestId('status')).toHaveText('Nothing undone: the last decision on a finding was not made.');
-  expect(await page.evaluate(() => window.__assuranceForge?.revision)).toBe(4);
+  await expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(4);
   await expect(await statementOfG1(page)).toHaveValue('One.');
 });
 
@@ -350,4 +351,44 @@ test('Undo pressed on the case does not reach a proposal shown before its turn (
   await page.getByTestId('proposal-close').click();
   await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
   await expect(await statementOfG1(page)).toHaveValue('One.');
+});
+
+test('Undo and Redo pressed on the case before a proposal is shown leave both as they are (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding] = await filed(page);
+  await editedTwice(page);
+  const id = await proposed(page, [finding!]);
+  await openTab(page);
+  await expect(reviewRow(panel(page), id)).toBeVisible();
+  const diagrams = await holdWorkerCalls(page, 'diagram');
+  await pressUndo(page);
+  await expect.poll(diagrams.waiting).toBe(1);
+  await reviewRow(panel(page), id).click();
+  await expect.poll(diagrams.waiting).toBeGreaterThan(1);
+  // The core has the proposal open; the case is still on screen. One Redo for the Undo that does nothing, and one for the first.
+  for (const key of ['z', 'y', 'y']) await pressKey(page, key);
+  await diagrams.release();
+  await expect(page.getByTestId('status')).toHaveText('Nothing redone: a proposal was opened or closed since.');
+  await page.getByTestId('proposal-close').click();
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await expect(await statementOfG1(page)).toHaveValue('One.');
+});
+
+test('Undo pressed twice after Reject and open next opens the rejected one again, and says that (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [first, second] = await filed(page);
+  await editedTwice(page);
+  const id = await proposed(page, [first!]);
+  await proposed(page, [second!]);
+  await openTab(page);
+  await reviewRow(panel(page), id).click();
+  await page.getByTestId('review-proposal-reject-next').click();
+  await expect(page.getByTestId('proposal-banner')).toBeVisible();
+  await pressUndo(page);
+  await pressUndo(page);
+  await expect(page.getByTestId('status')).toContainText(`Proposal ${id} is open again.`);
+  await page.waitForTimeout(500);
+  await expect(page.getByTestId('status')).toContainText(`Proposal ${id} is open again.`);
+  await page.getByTestId('proposal-close').click();
+  await expect(await statementOfG1(page)).toHaveValue('Two.');
 });

@@ -512,7 +512,7 @@ export function useProposals({
   // What the Review tab asks to show (RT9): the proposal chosen, the one
   // shown closed first, as the core opens none while one is open; or the
   // case. Asked again before it is shown, only what was asked last is.
-  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; here: () => Promise<boolean> } | null>(null);
+  const previewWanted = useRef<{ id: string | null; node: string | null; decided?: ProposalDecided | ProposalReopened; undoes: boolean; here: () => Promise<boolean> } | null>(null);
   const previewRun = useRef<Promise<void> | null>(null);
   /** Counts the previews' runs: one of the file before leaves what is asked in the next to that file's. */
   const previewRuns = useRef(0);
@@ -610,9 +610,9 @@ export function useProposals({
       if (undoingDecision.current === mine) undoingDecision.current = null;
     }
   };
-  const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened): Promise<void> => {
+  const preview = (id: string | null, node: string | null, decided?: ProposalDecided | ProposalReopened, undoes = false): Promise<void> => {
     previewsAsked.current += 1;
-    previewWanted.current = { id, node, decided, here: sameFile() };
+    previewWanted.current = { id, node, decided, undoes, here: sameFile() };
     if (previewRun.current) return previewRun.current;
     const mine = (previewRuns.current += 1);
     const running = (async () => {
@@ -685,6 +685,7 @@ export function useProposals({
           const opened = await proposal(
             heldTo(here, async (each) => {
               const result = await each.openProposal(id);
+              if (next.undoes && result.result === 'shown') doc.crossedByUndo(result.revision);
               if (decided && decided.kind !== 'proposalReopened' && result.result === 'shown') openedAfter.current = { id, revision: result.revision, decided, here };
               return result;
             }),
@@ -723,7 +724,7 @@ export function useProposals({
     const again = (await core?.review().catch(() => null))?.proposals.find((each) => each.id === id);
     const now = await core?.history().catch(() => null);
     const goneOn = !(await here()) || asked !== previewsAsked.current || !before || !now || now.proposal !== null || now.revision !== before.revision;
-    if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said);
+    if (!goneOn && again?.state === 'current' && !again.checking && again.pattern === null) await preview(id, null, said, undoes);
     return null;
   };
   // A proposal from the Review tab (PP6, PP7, PP9, RT9).

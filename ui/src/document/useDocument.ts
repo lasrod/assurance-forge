@@ -209,12 +209,13 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   /** Of those, the newest that showed a proposal or the case in its place: nothing asked of the one reaches the other. */
   const crossed = useRef(0);
   /**
-   * Counts the times a proposal was shown or closed, but by an accept, which
-   * {@link doings} counts, or by Undo itself: an Undo waiting its turn is of
-   * what was shown when it was pressed (#1997).
+   * What the core showed from each revision on, the case (null) or a
+   * proposal: an Undo waiting its turn is of what was on screen when it was
+   * pressed (#1997). `by` an accept or Undo itself, where it was not the
+   * user's going from one to the other.
    */
-  const crossings = useRef(0);
-  /** The revision Undo itself went back to the case at, which is no crossing. */
+  const crossings = useRef<{ revision: number; proposal: string | null; by: 'accept' | 'undo' | null }[]>([]);
+  /** The revision Undo itself closed or opened a proposal at. */
   const undoCrossed = useRef<number | null>(null);
   /** The edits not yet shown, or refused. */
   const inflight = useRef(new Set<Promise<TextOutcome>>());
@@ -266,6 +267,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     taken.current = 0;
     crossed.current = 0;
     undoCrossed.current = null;
+    crossings.current = [];
     // The edits of the file before, whose diagrams may never come: nothing of the next one waits for them.
     inflight.current = new Set();
     applying.current = new Set();
@@ -1164,7 +1166,11 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
           if (!followable) taken.current = Math.max(taken.current, result.revision);
           if (what === 'proposal') {
             crossed.current = Math.max(crossed.current, result.revision);
-            if (said?.kind !== 'proposalAccepted' && undoCrossed.current !== result.revision) crossings.current += 1;
+            crossings.current.push({
+              revision: result.revision,
+              proposal: result.result === 'shown' ? (result.proposal ?? null) : null,
+              by: said?.kind === 'proposalAccepted' ? 'accept' : undoCrossed.current === result.revision ? 'undo' : null,
+            });
           }
         }
         answered('applied');
@@ -1376,9 +1382,23 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const editsDrawn = useCallback(async () => void (await Promise.allSettled([...inflight.current])), []);
   /** Tells whether the user did anything Undo takes back since, as {@link doings} counts. */
   const done = useCallback(() => doings.current, []);
-  /** Tells whether a proposal was shown or closed since, as {@link crossings} counts. */
-  const crossing = useCallback(() => crossings.current, []);
-  /** Told by Undo, as it closes a proposal, the revision that made. */
+  /**
+   * Told at a press of Undo or Redo: answers, at its turn, whether the core
+   * shows another than was on screen then, the case or a proposal (#1997),
+   * and whether Undo itself opened it. Going back to the case by an accept,
+   * which was asked before the press where nothing was done since, or by an
+   * Undo before this one, is followed.
+   */
+  const crossedSince = useCallback((): (() => 'user' | 'undo' | null) => {
+    const pressed = shown.current ?? 0;
+    return () => {
+      const now = crossings.current.at(-1);
+      const seen = crossings.current.filter((each) => each.revision <= pressed || (each.by !== null && each.proposal === null)).at(-1);
+      if ((now?.proposal ?? null) === (seen?.proposal ?? null)) return null;
+      return now?.by === 'undo' ? 'undo' : 'user';
+    };
+  }, []);
+  /** Told by Undo, as it closes or opens a proposal, the revision that made. */
   const crossedByUndo = useCallback((revision: number) => void (undoCrossed.current = revision), []);
   /**
    * Whether an edit or a change of the review is on its way, or made and not
@@ -2164,7 +2184,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     editsPending,
     settledHistory,
     settledRevision,
-    crossing,
+    crossedSince,
     crossedByUndo,
     editsTaken,
     moment,

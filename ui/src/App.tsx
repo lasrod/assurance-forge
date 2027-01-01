@@ -931,26 +931,39 @@ export function App({
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
   const decisionOnItsWay = findings.onItsWay;
-  const { say, editsDrawn, underWay, done, crossing, settledRevision } = doc;
+  const { say, editsDrawn, underWay, done, crossedSince, settledRevision } = doc;
   const { settledHistory: settledForUndo } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
   // What was done after the press is never what it takes back: where it is
   // the last, nothing is undone, and that is said. What it is pressed for is
   // known at the press: the decision on its way then, and the case or the
   // proposal shown then, never the other (#1997).
+  // How many Undos waiting took nothing back: a Redo pressed after each is of
+  // it, and makes nothing again either (#1997).
+  const undosSkipped = useRef(0);
   const undoAsAsked = useCallback(() => {
+    if (!undoesInTurn()) undosSkipped.current = 0;
     const pressed = done();
     const going = decisionOnItsWay();
-    const shown = crossing();
+    const crossed = crossedSince();
     inTurn(async () => {
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
-      if ((await takeBackLatest.current(undefined, () => done() === pressed, going)) || (await undoDecisionLatest.current())) return;
+      if ((await takeBackLatest.current(undefined, () => done() === pressed, going)) || (await undoDecisionLatest.current())) {
+        if (going !== null && (await going.catch(() => null))?.result !== 'done') undosSkipped.current += 1;
+        return;
+      }
+      const now = crossed();
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
-      else if (crossing() !== shown) await editsDrawn().then(() => say({ kind: 'notUndone', crossed: true }));
+      else if (now !== null) {
+        undosSkipped.current += 1;
+        await editsDrawn();
+        // Opened by the Undo before, which has said so.
+        if (now === 'user') say({ kind: 'notUndone', crossed: true });
+      }
       else await undo(at);
     });
-  }, [inTurn, undo, done, crossing, decisionOnItsWay, say, editsDrawn, settledRevision]);
+  }, [inTurn, undoesInTurn, undo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the
@@ -971,9 +984,20 @@ export function App({
     [settledForUndo, undo],
   );
   const redo = useCallback(() => {
-    if (undoesInTurn()) inTurn(() => redoWith(followEdit));
-    else redoWith(followEdit);
-  }, [inTurn, undoesInTurn, redoWith, followEdit]);
+    if (!undoesInTurn()) return redoWith(followEdit);
+    const crossed = crossedSince();
+    inTurn(async () => {
+      if (undosSkipped.current > 0) {
+        undosSkipped.current -= 1;
+        return;
+      }
+      // Once what is on its way is answered, a proposal opened among it.
+      await settledRevision();
+      if (crossed() === null) return redoWith(followEdit);
+      await editsDrawn();
+      say({ kind: 'notRedone' });
+    });
+  }, [inTurn, undoesInTurn, crossedSince, settledRevision, editsDrawn, say, redoWith, followEdit]);
 
   // The add menu while it is open: for a node or the empty canvas, at a point
   // in client coordinates, with the revision its choices are of. Another file

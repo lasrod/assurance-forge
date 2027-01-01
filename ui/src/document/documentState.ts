@@ -360,6 +360,8 @@ export type Said =
   | { kind: 'notTakenBack'; id: string | null }
   /** Undo took back nothing: something was changed since it was pressed, or, `crossed`, a proposal was opened or closed (#1997). */
   | { kind: 'notUndone'; crossed?: true }
+  /** Redo made nothing again: a proposal was opened or closed since it was pressed (#1997). */
+  | { kind: 'notRedone' }
   /** The new pattern `id` is accepted, and was not opened. */
   | { kind: 'patternNotOpened'; id: string }
   /** The review was saved with the new pattern `id` accepted, and it was then taken back: the file says otherwise (#1997). */
