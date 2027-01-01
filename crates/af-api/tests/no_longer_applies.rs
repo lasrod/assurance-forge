@@ -1252,3 +1252,19 @@ fn issue_1929_an_agent_may_still_name_one_finding_as_a_text_or_none() {
         .unwrap_or_else(|refused| panic!("{refused:?}"));
     assert!(told_answers(&mut core, &none).is_empty());
 }
+
+/// Two decisions on one finding are told apart, for what the shell puts
+/// between them (#2023), and the first is named again once the second is
+/// taken back.
+#[test]
+fn issue_2023_two_decisions_on_one_finding_are_at_two_places() {
+    let (mut core, id) = to_confirm();
+    let at = |core: &Core| (core.history().takes_back, core.history().takes_back_at);
+    assert_eq!(at(&core), (None, None));
+    done(core.confirm_no_longer(&id, &shown(&core, &id), Some("Bo"), AT + 1.0));
+    assert_eq!(at(&core), (Some(id.clone()), Some(0)));
+    done(core.reopen_finding(&id));
+    assert_eq!(at(&core), (Some(id.clone()), Some(1)));
+    done(core.take_back_finding(&id));
+    assert_eq!(at(&core), (Some(id.clone()), Some(0)));
+}

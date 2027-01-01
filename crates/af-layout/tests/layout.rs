@@ -4380,6 +4380,13 @@ fn e11_no_room_is_made_for_labels_too_wide_to_fit_between_the_lines() {
             acp.label
         );
     }
+    // The fan's first and last lines have room for any label on their outer
+    // side: theirs are left out.
+    let goals: Vec<String> = wide.acps.iter().map(|acp| acp.to.clone()).collect();
+    let outer = [goals.first().cloned(), goals.last().cloned()];
+    wide.acps
+        .retain(|acp| !outer.contains(&Some(acp.to.clone())));
+    assert!(wide.acps.len() >= 8, "setup: {goals:?}");
     let mut plain = marked.clone();
     plain.acps.clear();
     let mut engine = engine();

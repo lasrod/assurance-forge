@@ -1765,12 +1765,10 @@ const en = {
   propertyStatement: 'Description',
   // A node's further descriptions (#1364): after the statement, numbered from 2.
   propertyDescriptionN: 'Description {n}',
-  furtherDescriptionsAbout: 'About further descriptions',
-  furtherDescriptionsTip: 'Kept in the file and shown here; not drawn on the diagram.',
-  descriptionAdd: 'Add a description',
+  furtherDescriptionAbout: 'About {field}',
+  furtherDescriptionTip: 'Kept in the file and shown here; not drawn on the diagram.',
   descriptionMenu: 'Actions for {field}, all its languages',
   descriptionRemove: 'Remove description {n}',
-  furtherDescriptionAdded: 'Description {n} added.',
   furtherDescriptionChanged: 'Description {n} changed.',
   furtherDescriptionRemoved: 'Description {n} removed.',
   languageSpoken: ', {name}',
@@ -2435,7 +2433,7 @@ const en = {
   pkgAssuranceCase: 'Assurance case',
   pkgArgument: 'Argument',
   pkgConfidence: 'Confidence argument',
-  pkgArtifact: 'Artifact',
+  pkgArtifact: 'Evidence documents',
   pkgTerminology: 'Glossary',
   pkgInterface: '{kind} interface',
   pkgInterfaceShort: 'Interface',
@@ -2730,6 +2728,14 @@ const en = {
   narrowedReferences: 'Module references whose goals changed: {names}.',
   undone: 'Undone.',
   redone: 'Redone.',
+  diagramAnnounced: 'Diagram shown: {name}',
+  keysBack: 'Back to the diagram before',
+  keysForward: 'Forward to the next diagram',
+  undoneWhat: 'Undone: {what}',
+  redoneWhat: 'Redone: {what}',
+  problemKindWasHidden: '“{kind}” hidden ({code}).',
+  problemKindWasShown: '“{kind}” shown again ({code}).',
+  problemKindsWereShown: 'All kinds shown again.',
   textChanged: '{field} changed.',
   fieldHint: 'Enter applies, Escape cancels.',
   textNotAnswered: 'The text could not be applied: the application did not answer. Try again.',
@@ -4985,12 +4991,10 @@ const ja: Record<MessageKey | PatternKey, string> = {
   propertyName: '名前',
   propertyStatement: '説明',
   propertyDescriptionN: '説明 {n}',
-  furtherDescriptionsAbout: 'その他の説明について',
-  furtherDescriptionsTip: 'ファイルに保持され、ここに表示されます。図には描かれません。',
-  descriptionAdd: '説明を追加',
+  furtherDescriptionAbout: '{field}について',
+  furtherDescriptionTip: 'ファイルに保持され、ここに表示されます。図には描かれません。',
   descriptionMenu: '{field}（すべての言語）の操作',
   descriptionRemove: '説明 {n} を削除',
-  furtherDescriptionAdded: '説明 {n} を追加しました。',
   furtherDescriptionChanged: '説明 {n} を変更しました。',
   furtherDescriptionRemoved: '説明 {n} を削除しました。',
   languageSpoken: '（{name}）',
@@ -5626,7 +5630,7 @@ const ja: Record<MessageKey | PatternKey, string> = {
   pkgAssuranceCase: 'アシュアランスケース',
   pkgArgument: '論証',
   pkgConfidence: '確信論証',
-  pkgArtifact: '成果物',
+  pkgArtifact: '証拠文書',
   pkgTerminology: '用語集',
   pkgInterface: '{kind}インターフェース',
   pkgInterfaceShort: 'インターフェース',
@@ -5910,6 +5914,14 @@ const ja: Record<MessageKey | PatternKey, string> = {
   narrowedReferences: '表すゴールが変わったモジュール参照: {names}。',
   undone: '元に戻しました。',
   redone: 'やり直しました。',
+  diagramAnnounced: '表示中の図：{name}',
+  keysBack: '前の図に戻る',
+  keysForward: '次の図に進む',
+  undoneWhat: '元に戻しました：{what}',
+  redoneWhat: 'やり直しました：{what}',
+  problemKindWasHidden: '「{kind}」（{code}）を非表示にしました。',
+  problemKindWasShown: '「{kind}」（{code}）を再表示しました。',
+  problemKindsWereShown: 'すべての種類を再表示しました。',
   textChanged: '{field}を変更しました。',
   fieldHint: 'Enter で確定、Escape で取り消し。',
   textNotAnswered: 'アプリケーションが応答しなかったため、テキストを適用できませんでした。もう一度お試しください。',
@@ -6541,15 +6553,16 @@ export function nameList(language: Language, names: readonly string[]): string {
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-/** `?theme=light` or `?theme=dark` chooses; otherwise the system's. */
-export function initialTheme(search: string): ThemeChoice {
+/** `?theme=light` or `?theme=dark` chooses; then the choice `kept` (#2032); otherwise the system's. public/splash.js chooses alike. */
+export function initialTheme(search: string, kept: ThemeChoice | null = null): ThemeChoice {
   const asked = new URLSearchParams(search).get('theme');
-  return asked === 'light' || asked === 'dark' ? asked : 'system';
+  return asked === 'light' || asked === 'dark' ? asked : (kept ?? 'system');
 }
 
-/** `?lang=ja` or `?lang=en` chooses; otherwise the browser's first language, if Japanese. */
-export function initialLanguage(search: string, preferred: readonly string[]): Language {
+/** `?lang=ja` or `?lang=en` chooses; then the choice `kept` (#2032); otherwise the browser's first language, if Japanese. public/splash.js chooses alike. */
+export function initialLanguage(search: string, preferred: readonly string[], kept: Language | null = null): Language {
   const asked = new URLSearchParams(search).get('lang');
   if (asked === 'en' || asked === 'ja') return asked;
+  if (kept) return kept;
   return preferred[0]?.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }

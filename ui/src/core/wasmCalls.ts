@@ -500,7 +500,6 @@ export function createWasmCalls(
     },
     setStatementLanguage: async (id, from, to, whenHeld) => answered<EditResult>(core.setStatementLanguage(id, from, to, whenHeld)),
     removeStatementText: async (id, language) => answered<EditResult>(core.removeStatementText(id, language)),
-    addDescription: async (id, text, language) => answered<EditResult>(core.addDescription(id, text, language)),
     setDescriptionText: async (id, key, text, language) => answered<EditResult>(core.setDescriptionText(id, key, text, language)),
     removeDescription: async (id, key) => answered<EditResult>(core.removeDescription(id, key)),
     setPatternText: async (topic, text, language) => answered<EditResult>(core.setPatternText(topic, text, language)),

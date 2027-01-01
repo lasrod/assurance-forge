@@ -47,18 +47,6 @@ pub(crate) fn remove_statement_text(
     Ok(lock(&state)?.core.remove_statement_text(&id, &language))
 }
 
-/// Adds a description to a node after its others, holding `text` in
-/// `language`, one of `edit_languages` (W97, #1364).
-#[tauri::command]
-pub(crate) fn add_description(
-    id: String,
-    text: String,
-    language: String,
-    state: Shared<'_>,
-) -> Result<af_api::contract::EditResult, String> {
-    Ok(lock(&state)?.core.add_description(&id, &text, &language))
-}
-
 /// Sets the text in `language` of a node's further description `key`, its
 /// SACM id (W98, #1364).
 #[tauri::command]

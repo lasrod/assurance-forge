@@ -695,6 +695,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             revision: 1,
             can_undo: false,
             can_redo: false,
+            undoes: None,
             modified: false,
             proposal: None,
             review_modified: false,
@@ -703,6 +704,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             rebasing: 0,
             read_only: None,
             takes_back: None,
+            takes_back_at: None,
         }
     );
 
@@ -770,6 +772,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             revision: 2,
             can_undo: true,
             can_redo: false,
+            undoes: Some(2),
             modified: true,
             proposal: None,
             review_modified: false,
@@ -778,6 +781,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             rebasing: 0,
             read_only: None,
             takes_back: None,
+            takes_back_at: None,
         }
     );
 

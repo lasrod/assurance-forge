@@ -51,7 +51,7 @@ in progress, or one of which a part waits.
 | L1 to L10 | [The glossary](../roadmap/milestone-3-terminology.md) | each in its row | built |
 | EV1 to EV13 | [The evidence register](../roadmap/milestone-3-evidence.md) | 30 November 2026 | built |
 | CS1 to CS11 | [Claims supported by evidence](../roadmap/milestone-3-cse.md); CS7 amended by CA-1 to CA-9 | each in its row | built |
-| CA-1 to CA-9 | [The same register, for an assessment](../roadmap/cse-assessment.md) | 15 December 2026 | the page |
+| CA-1 to CA-9 | [The same register, for an assessment](../roadmap/cse-assessment.md); CA-7 to CA-9 withdrawn on 1 January 2027, not built | 15 December 2026 | CA-1 to CA-6 built |
 | PL1 to PL13 | [The registers' problems](../roadmap/milestone-3-problems.md) | 30 November 2026 | built |
 | SG1 to SG9 | [The guidelines' catalogue](../roadmap/milestone-3-sccg.md) | each in its row | built |
 | D1 to D8 | [The catalogue's contract 4.0.0](../roadmap/sccg-0.12.md) | 18 December 2026 | the page |
@@ -63,12 +63,12 @@ in progress, or one of which a part waits.
 | RP1 to RP14 | [A review in progress](../roadmap/review-progress.md) | 7 December 2026 | the page |
 | RW1 to RW8 | [What needs a fresh look](../roadmap/recommended-review.md) | the page | after 1.0 |
 | WC1 to WC11 | [What a change affects](../roadmap/change-impact.md) | 22 December 2026 | the page |
-| CS1 to CS12 | [Web addresses in a case](../roadmap/clickable-solutions.md) | 11 December 2026 | built |
+| CS1 to CS13 | [Web addresses in a case](../roadmap/clickable-solutions.md) | 11 December 2026; CS13 1 January 2027 | built |
 | DX1 to DX24 | [Diagram export](../roadmap/diagram-export.md) | 5 December 2026 | built |
 | LG1 to LG8 | [A case in two languages](../roadmap/languages.md) | 13 December 2026 | the page |
 | LA1 to LA9 | [Later: more of languages](../roadmap/languages.md) | proposed | after 1.0 |
 | MB1 to MB9 | [The menu bar](../architecture/menu-bar.md) | 21 December 2026 | built |
-| PF1 to PF7 | [The problem list's filters](../roadmap/problem-filters.md) | 15 December 2026 | built |
+| PF1 to PF8 | [The problem list's filters](../roadmap/problem-filters.md) | 15 December 2026; PF8 1 January 2027 | built |
 | RB1 to RB8 | [The samples rebuilt](../roadmap/rebuild-testing.md) | 15 December 2026 | the page |
 | UT1 to UT11 | [The interface's words](../roadmap/ui-text.md) | 6 December 2026 | the page |
 | RS1 to RS13 | [Large cases](../roadmap/responsiveness.md) | 4 December 2026 | the page |

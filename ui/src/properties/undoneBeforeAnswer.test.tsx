@@ -51,7 +51,7 @@ const panels: Record<string, (revision: number, send: Send) => ReactNode> = {
   ),
   'package-description': (revision, send) => (
     <PackageProperties
-      shown={{ package: { id: 'M1', name: 'Module', kind: 'ArgumentPackage', description: texts } as unknown as Package, revision, readOnly: false, onDescription: (text, _language, onMade) => send(text, onMade), onRename: null }}
+      shown={{ package: { id: 'M1', name: 'Module', kind: 'ArgumentPackage', description: texts } as unknown as Package, revision, readOnly: false, onDescription: (text, _language, onMade) => send(text, onMade), onName: async () => 'unchanged', onUndo: () => {} }}
       languages={languages}
       t={t}
     />

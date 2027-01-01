@@ -92,6 +92,24 @@ each heading, have more for most of them.
   under Review, each accepted proposal that changed the element, with who
   accepted it and when (#1947).
 
+- **A solution's ID on the diagram opens its evidence.** Where the solution's
+  location is a web address, its ID is underlined and a click opens the
+  address, which is shown when you point at it. Ctrl+click, or ⌘-click on a
+  Mac, selects the solution instead. A solution with several addresses has
+  them in its menu, as before (#2019).
+
+- **Back and Forward go between diagrams.** After you open a module, a
+  confidence argument or an away element's module, your browser's Back button
+  returns to the diagram you came from, with what you had selected. In the
+  desktop application, press Alt+← and Alt+→, or ⌘[ and ⌘] on a Mac (#2020).
+
+- **An assurance claim point that opens another diagram looks like a link.**
+  Its label is underlined when a click opens its confidence argument's own
+  diagram (#2022).
+
+- **The web application says what it is to search engines**, with a
+  description of its page (#2030).
+
 ### Changed
 
 - **A review needs a reviewer's name.** The Review tab says at its top who is
@@ -168,6 +186,25 @@ each heading, have more for most of them.
   modules challenge. A confidence argument that only challenges something keeps
   the context of what it is about (#2011).
 
+- **The name of a module, a contract module or the case is a text field.** With
+  nothing selected, Element Properties shows the name of what is open in a
+  field you type in, as every other name, instead of a **Rename…** button. The
+  Case Explorer's menu still has **Rename Module…** and **Rename Case…**
+  (#2000, #2016).
+
+- **The type of an away element and of a counter goal is named as GSN names
+  it.** Element Properties says **Away Goal**, **Away Solution**, **Counter
+  Goal** or **Counter Evidence**, where it said Goal or Solution (#2018).
+
+- **The square of an assurance claim point is larger**, on the diagram and in
+  exported images (#2021).
+
+- **The web application starts sooner on a first visit.** Its core, the
+  largest file it downloads, is about a sixth smaller and is fetched as the
+  page opens rather than after the application's script, and the loading
+  screen is drawn without waiting for the application's style sheet
+  (#2026, #2027, #2028).
+
 ### Removed
 
 - **The setting When an agent may challenge is gone.** An agent may always
@@ -177,6 +214,11 @@ each heading, have more for most of them.
   refused a challenge you had asked your agent for, unless you asked for it in
   Assurance Forge. af-mcp's option `--challenges` is gone too: take it out of
   your agent's setup if you added it, or af-mcp does not start (#1919).
+
+- **Add a description is gone.** A node has one description, the one the
+  diagram shows. Further descriptions in a file you open are kept, and you can
+  still edit and remove them; each now says behind its (?) that the diagram
+  does not show it. An agent cannot propose one either (#2017).
 
 ### Fixed
 
@@ -284,10 +326,6 @@ each heading, have more for most of them.
 - **Column headings start where their names do** in the tables that choose one
   row: Add what it covers, and the others when scrolled sideways (#1999).
 
-- **The rename button in Element Properties is no longer cut off.** Rename
-  Contract Module…, and in Japanese Rename Module… too, ran over the panel's
-  edge; the button now has a row of its own (#2000).
-
 - **The Overview's table of modules can always be reached.** With the bottom
   panel dragged high, the table was squeezed into a short area or was gone;
   the Overview now scrolls to its end (#2001).
@@ -296,6 +334,20 @@ each heading, have more for most of them.
   over.** `review_packets` left that number out, where `record_reviews` gave
   it. A list that names a node twice is now refused: an agent that went on
   with the rest of such a list could be given the same node again (#2005).
+
+- **Undo takes back hiding problems.** Undo after **Hide problems like this**
+  or **Show again** took back your last edit of the case and left the problems
+  hidden. It now takes back the hiding first, and the status line says what was
+  undone or redone (#2023).
+
+- **The evidence documents in the Case Explorer open the Evidence tab.** A
+  click on that row did nothing. Its kind is now called **Evidence documents**,
+  where it said Artifact (#2024).
+
+- **The theme and the language you choose are kept.** Those chosen under
+  **View ▸ Appearance** were lost when the page was loaded again or the
+  application started anew. They are now kept in the browser, or by the
+  desktop application, and the loading screen starts in them too (#2032).
 
 ### Security
 

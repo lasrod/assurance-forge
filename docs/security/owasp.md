@@ -340,7 +340,7 @@ date before it is merged. Read on 1 January 2027.
 | Alert | Tool and rule | Severity | What is done |
 |---|---|---|---|
 | 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
-| 5 | Scorecard, Vulnerabilities | high | `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), used only when the interface is linted and in nothing that ships: the exception in `osv-scanner.toml` ends on 2 January 2027, when 11.0.25 is taken (#1910). Closed once before, for other packages |
+| 5 | Scorecard, Vulnerabilities | high | `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), used only when the interface is linted and in nothing that ships: repaired on 2 January 2027 by 11.0.25 (#1910), so the alert closes on Scorecard's next run on `main`. Closed once before, for other packages |
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
 | 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md); the alert clears on Scorecard's first run after the passing badge is held |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |

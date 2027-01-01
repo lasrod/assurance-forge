@@ -133,7 +133,7 @@ export type Said =
    */
   | { kind: 'statementLanguage'; action: 'move' | 'swap' | 'replace' | 'remove'; from: string | null; to: string | null; shownNow?: string }
   /** A further description added, changed or removed (#1364): the number its label shows, 2 for the second description. */
-  | { kind: 'furtherDescription'; action: 'added' | 'changed' | 'removed'; place: number }
+  | { kind: 'furtherDescription'; action: 'changed' | 'removed'; place: number }
   /** A topic of the pattern's description set in Pattern Properties (W77). */
   | { kind: 'patternTextChanged'; topic: PatternTopic }
   /** The description of the module, contract module or case shown set in Element Properties (W102). */
@@ -253,8 +253,11 @@ export type Said =
   | { kind: 'caseRenamed'; name: string; language: string | null; retagged: boolean }
   /** A pattern's copy removed from the case (W82): the pattern's name. */
   | { kind: 'patternRemoved'; name: string; language?: string | null }
-  | { kind: 'undone' }
-  | { kind: 'redone' }
+  /** `what`: what was said of the edit taken back, or made again, as it was made; absent where it is not known (#2023). */
+  | { kind: 'undone'; what?: DocumentState }
+  | { kind: 'redone'; what?: DocumentState }
+  /** A kind of problem hidden, or shown again, taken back (`redone`, made again) by Undo (#2023). */
+  | { kind: 'problemFilter'; hid: string[]; shown: string[]; redone: boolean }
   /**
    * A refusal; `citedBy`, the away elements that refuse a removal
    * (AF-EDIT-068); `held`, the line a change is refused for and what it

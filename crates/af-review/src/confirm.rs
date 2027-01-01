@@ -333,6 +333,12 @@ impl Review {
             .then_some(decided.after.id.as_str())
     }
 
+    /// Where the decision [`Review::takes_back`] names is among those kept:
+    /// two on one finding are at two places (#2023).
+    pub fn takes_back_at(&self, step: Option<u32>) -> Option<usize> {
+        self.takes_back(step).and_then(|_| self.last_decided())
+    }
+
     /// How many findings [`Review::take_back`] takes back next: more than
     /// one only for those confirmed together (#1929).
     pub fn takes_back_count(&self) -> usize {

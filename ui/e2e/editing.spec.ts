@@ -103,13 +103,13 @@ test('a right-click on a goal lists the four core kinds, Add and Challenge, Move
 
   await (await editMenu(page, 'Undo')).click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
-  await expect(status(page)).toHaveText('Undone.');
+  await expect(status(page)).toHaveText('Undone: Goal G1 added.');
   expect((await hook(page)).selected).toBeNull();
   const redo = await editMenu(page, 'Redo');
   await expect(redo).not.toHaveAttribute('aria-disabled', 'true');
   await redo.click();
   await expect.poll(() => counts(page)).toEqual({ nodes: 9, edges: 8 });
-  await expect(status(page)).toHaveText('Redone.');
+  await expect(status(page)).toHaveText('Redone: Goal G1 added.');
   // Nothing more to redo.
   await expect(await editMenu(page, 'Redo')).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
@@ -330,7 +330,7 @@ test('Ctrl+Z held down undoes every add and ends on Undone, not on a refusal', a
   await expect.poll(() => counts(page)).toEqual({ nodes: 8, edges: 7 });
   await expect(await editMenu(page, 'Undo')).toHaveAttribute('aria-disabled', 'true');
   await page.keyboard.press('Escape');
-  await expect(status(page)).toHaveText('Undone.');
+  await expect(status(page)).toHaveText('Undone: Goal G1 added.');
 });
 
 test('the empty canvas leads to a pattern or a module, not a second top goal, and a line’s menu is its own', async ({ page }) => {
@@ -394,7 +394,7 @@ test('the menu and the edits are worded in Japanese', async ({ page }) => {
   await (await subItem((await menuOf(page, 'cl_top')), '追加', '仮定')).click();
   await expect(status(page)).toHaveText('仮定 A1 を追加しました。');
   await page.keyboard.press('Control+z');
-  await expect(status(page)).toHaveText('元に戻しました。');
+  await expect(status(page)).toHaveText('元に戻しました：仮定 A1 を追加しました。');
 });
 
 test('Element Properties changes an element’s ID, name and description; each is one undo step, and a refused ID changes nothing', async ({ page }) => {

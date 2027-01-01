@@ -277,6 +277,32 @@ describe('the browser core on the page', () => {
     ]);
   });
 
+  it('takes the worker splash.js started, once, and hears what it said before (#2028)', async () => {
+    const worker = fakePort();
+    const told = { loaded: 5, total: 50, done: false, failed: false };
+    const early = () => Object.assign(globalThis, { afEarlyCore: { worker: worker.port, heard: [{ type: 'message', data: { loading: told } }] } });
+    early();
+    const heard: unknown[] = [];
+    expect(loadingWorker((loading) => heard.push(loading))).toBe(worker.port);
+    expect(heard).toEqual([told]);
+    expect('afEarlyCore' in globalThis).toBe(false);
+    // An application with a worker of its own starts that one, and ends this.
+    early();
+    const own = fakePort();
+    expect(loadingWorker(() => undefined, () => own.port)).toBe(own.port);
+    expect(worker.terminated()).toBe(true);
+    expect('afEarlyCore' in globalThis).toBe(false);
+  });
+
+  it('fails the start of splash.js’s worker that failed before it was taken (#2028)', async () => {
+    const worker = fakePort();
+    Object.assign(globalThis, { afEarlyCore: { worker: worker.port, heard: [{ type: 'error', preventDefault: () => undefined }] } });
+    const first = loadingWorker(() => undefined);
+    const { error } = (await settled(createWasmCore(fonts, 'en', first))) as { error: StartError };
+    expect(error.cause?.code).toBe('AF-START-005');
+    expect(worker.terminated()).toBe(true);
+  });
+
   it('fails the start of a first worker that failed before the link took it, and says so at once (#1110)', async () => {
     const worker = fakePort();
     const heard: unknown[] = [];

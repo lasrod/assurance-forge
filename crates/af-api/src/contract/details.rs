@@ -149,6 +149,10 @@ pub struct ElementDetails {
     /// undeveloped mark are that element's, changed there (W62,
     /// `AF-EDIT-067`). Null for any other node.
     pub away: Option<ElementAway>,
+    /// It challenges something: a challenge line leaves it (E5; GSN v3
+    /// §1:6.2), which makes a Goal a counter goal and a Solution counter
+    /// evidence (#2018).
+    pub counter: bool,
     /// A module or contract reference (R27, R28): what it names. Its
     /// identifier is that module's or contract's (MX5), changed there
     /// (`AF-EDIT-075`); its name and statement are its own. Null for any

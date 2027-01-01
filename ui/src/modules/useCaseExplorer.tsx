@@ -42,6 +42,7 @@ export function useCaseExplorer({
   contractReason,
   followEdit,
   onGlossaryMade,
+  onDocuments,
   t,
   doc,
 }: Pick<CaseDocument, 'opened' | 'packages' | 'fileName' | 'diagram'> & {
@@ -56,6 +57,8 @@ export function useCaseExplorer({
   followEdit: ReturnType<typeof useViewport>['followEdit'];
   /** A glossary was added (W110): it is shown in the Glossary tab. */
   onGlossaryMade: (id: string) => void;
+  /** The row of the documents the Solutions cite was chosen: they are listed in the Evidence tab (#2024). */
+  onDocuments: () => void;
   t: T;
   doc: CaseDocument;
 }) {
@@ -119,10 +122,8 @@ export function useCaseExplorer({
   const caseRow = packages.find((item) => item.id === chosenCase.current && item.kind === 'AssuranceCasePackage')?.id ?? null;
   // An interface's row chosen keeps the selection while its module is on
   // its way, as when it is shown.
-  useEffect(
-    () => setExplorerSelected(chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW)),
-    [shownPackage, shownArchitecture, caseRow, chosenInterface],
-  );
+  const shownRow = chosenInterface ?? shownPackage ?? (shownArchitecture ? (caseRow ?? FILE_ROW) : FILE_ROW);
+  useEffect(() => setExplorerSelected(shownRow), [shownRow, shownPackage, shownArchitecture]);
   /**
    * The file's row shows the modules, the whole case's architecture view, in
    * a case of more than one module, and else the whole case (#1304); an
@@ -133,8 +134,13 @@ export function useCaseExplorer({
    * selected.
    */
   const chooseExplorerRow = (row: string | null) => {
-    setExplorerSelected(row);
     const item = packages.find((each) => each.id === row);
+    // A way to the Evidence tab: the row of the diagram shown is the one selected.
+    if (item?.kind === 'ArtifactPackage') {
+      setExplorerSelected(shownRow);
+      return onDocuments();
+    }
+    setExplorerSelected(row);
     // Another row than an interface's ends that one's marks, even where it shows the module shown.
     if (!item?.implements) setChosenInterface(null);
     if (row === FILE_ROW) {

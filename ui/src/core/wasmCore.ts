@@ -197,7 +197,6 @@ const FORWARDED: Record<Forwarded, true> = {
   setText: true,
   setStatementLanguage: true,
   removeStatementText: true,
-  addDescription: true,
   setDescriptionText: true,
   removeDescription: true,
   editLanguages: true,
@@ -255,6 +254,20 @@ const CANCELLED: OpenResult = { result: 'refused', code: OPEN_CANCELLED, templat
 /** The core's worker: a new one each time Cancel stops one. */
 const newWorker = (): Port => new Worker(new URL('./wasm.worker.ts', import.meta.url), { type: 'module', name: 'assurance-forge-core' });
 
+/** The worker public/splash.js made before this script was there (#2028), and what it said until now. */
+interface EarlyCore {
+  worker: Port;
+  heard: Event[];
+}
+
+/** That worker, for the one start that takes it; null where there is none (the development server, a later start). */
+function takeEarlyCore(): EarlyCore | null {
+  const page = globalThis as { afEarlyCore?: EarlyCore };
+  const early = page.afEarlyCore ?? null;
+  delete page.afEarlyCore;
+  return early;
+}
+
 /** The first workers `loadingWorker` made, and why those of them failed that failed before a link took them. */
 const firstWorkers = new WeakSet<Port>();
 const failedEarly = new WeakMap<Port, StartCause>();
@@ -277,10 +290,15 @@ function silentCause(event?: Event): StartCause {
  * The first worker, made as the page starts and asked at once to download
  * the core (#1110), so the core downloads while the fonts do, before
  * `createWasmCore` links it. `heard` hears the download until then. `make`
- * stands in for the worker in the tests.
+ * makes another worker, a test's or an application's own; else the one
+ * public/splash.js started (#2028) is taken, and what it has said is heard.
  */
 export function loadingWorker(heard: (download: CoreDownload) => void, make: () => Port = newWorker): Port {
-  const port = make();
+  const early = takeEarlyCore();
+  // Another core's worker is wanted: that one is no one's.
+  if (make !== newWorker) early?.worker.terminate();
+  const taken = make === newWorker ? early : null;
+  const port = taken?.worker ?? make();
   firstWorkers.add(port);
   // A worker that failed before the link took it (its script not loaded, a
   // deploy having swapped the files under the page) fails now, as a
@@ -304,6 +322,12 @@ export function loadingWorker(heard: (download: CoreDownload) => void, make: () 
     fail(event);
   };
   port.onmessageerror = () => fail();
+  for (const event of taken?.heard ?? []) {
+    if (event.type === 'message') port.onmessage(event as Parameters<NonNullable<Port['onmessage']>>[0]);
+    else if (event.type === 'error') port.onerror(event as Parameters<NonNullable<Port['onerror']>>[0]);
+    else port.onmessageerror(event as Parameters<NonNullable<Port['onmessageerror']>>[0]);
+  }
+  // Asked again of a worker asked before, it downloads nothing more.
   // Its own id, 0, which no call of the link's takes: the answer is no one's.
   port.postMessage({ id: 0, method: 'load', args: [] });
   return port;
