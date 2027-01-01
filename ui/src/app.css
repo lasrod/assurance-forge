@@ -3042,6 +3042,11 @@
     white-space: pre-wrap;
   }
 
+  /* A value longer than its field says so, until it is typed in. */
+  input.af-text-input {
+    text-overflow: ellipsis;
+  }
+
   .af-text-input[data-mono] {
     font-family: var(--datum-font-family-mono);
   }

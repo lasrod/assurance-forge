@@ -809,6 +809,8 @@ impl Core {
             modified: open.case().is_modified(),
             proposal: open.proposed.as_ref().map(|proposed| proposed.id.clone()),
             takes_back: (open.review.takes_back(open.session.can_undo())).map(str::to_owned),
+            takes_back_at: (open.review.takes_back_at(open.session.can_undo()))
+                .and_then(|at| u32::try_from(at).ok()),
             review_modified: open.review_modified(),
             review_revision: open.review.revision(),
             pattern: af_gsn::pattern::pattern(open.session.document(), &open.reads).map(|file| {

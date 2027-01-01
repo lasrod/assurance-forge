@@ -3590,6 +3590,11 @@ undoes?: number,
  */
 takesBack?: string, 
 /**
+ * Where that decision is among those Undo can take back, which tells
+ * it from another on the same finding (#2023). Absent with none.
+ */
+takesBackAt?: number, 
+/**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again
  * (plan decision S3). A proposal's changes are not the case's.

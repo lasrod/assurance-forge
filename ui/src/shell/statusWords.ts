@@ -11,6 +11,7 @@ import { promotionText, sharingText, withReferences } from '../modules/moduleSha
 import { languageName } from '../design';
 import { isExportRefusal, isMessageKey, nameList, type Language, type MessageKey } from '../i18n/messages';
 import { quoting, slot, type Quoted } from '../shared/caseText';
+import { problemKind } from '../i18n/problemKinds';
 import { wordRefusal } from '../i18n/refusals';
 import { PATTERN_TOPICS } from '../patterns/patternEditor';
 import type { DocumentState } from '../document/documentState';
@@ -411,8 +412,14 @@ export function statusWords(state: DocumentState, t: T, language: Language): Sta
       const { text, quoted } = statusWords(state.what, t, language);
       return { text: t(state.kind === 'undone' ? 'undoneWhat' : 'redoneWhat', { what: text }), quoted };
     }
-    case 'problemFilter':
-      return { text: t(state.redone ? 'redoneWhat' : 'undoneWhat', { what: t(state.hidden ? 'problemKindWasHidden' : 'problemKindWasShown') }) };
+    case 'problemFilter': {
+      const [code, ...more] = [...state.hid, ...state.shown];
+      const what =
+        code === undefined || more.length > 0
+          ? t('problemKindsWereShown')
+          : t(state.hid.length > 0 ? 'problemKindWasHidden' : 'problemKindWasShown', { kind: problemKind(code, language), code });
+      return { text: t(state.redone ? 'redoneWhat' : 'undoneWhat', { what }) };
+    }
     case 'editRefused': {
       // A proposal's refusal is the review's (AF-REVIEW-012 to 018).
       // #940: refused for what a line holds, the line and its declaration by name.

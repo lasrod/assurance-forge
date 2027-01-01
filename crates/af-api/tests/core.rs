@@ -704,6 +704,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             rebasing: 0,
             read_only: None,
             takes_back: None,
+            takes_back_at: None,
         }
     );
 
@@ -780,6 +781,7 @@ fn an_add_from_the_menu_is_drawn_at_a_new_revision_and_undo_takes_it_back() {
             rebasing: 0,
             read_only: None,
             takes_back: None,
+            takes_back_at: None,
         }
     );
 

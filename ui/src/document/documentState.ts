@@ -257,7 +257,7 @@ export type Said =
   | { kind: 'undone'; what?: DocumentState }
   | { kind: 'redone'; what?: DocumentState }
   /** A kind of problem hidden, or shown again, taken back (`redone`, made again) by Undo (#2023). */
-  | { kind: 'problemFilter'; hidden: boolean; redone: boolean }
+  | { kind: 'problemFilter'; hid: string[]; shown: string[]; redone: boolean }
   /**
    * A refusal; `citedBy`, the away elements that refuse a removal
    * (AF-EDIT-068); `held`, the line a change is refused for and what it

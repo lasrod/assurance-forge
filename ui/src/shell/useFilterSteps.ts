@@ -21,9 +21,20 @@ interface Step {
 }
 
 /** What Undo takes back next, the case's or the review's: the same again once what came after is undone. */
-const nextOf = (history: History | null): string => (history ? [history.proposal, history.undoes, history.takesBack].join(' ') : '');
+const nextOf = (history: History | null): string => (history ? [history.proposal, history.undoes, history.takesBack, history.takesBackAt].join(' ') : '');
 
 const sameKinds = (a: ProblemFilters, b: ProblemFilters) => a.kinds.length === b.kinds.length && a.kinds.every((kind) => b.kinds.includes(kind));
+
+/** The kinds a step hid and those it showed again. */
+export interface KindsStep {
+  hid: string[];
+  shown: string[];
+}
+
+const madeBy = ({ before, after }: Step): KindsStep => ({
+  hid: after.kinds.filter((kind) => !before.kinds.includes(kind)),
+  shown: before.kinds.filter((kind) => !after.kinds.includes(kind)),
+});
 
 /** `now` with what the step from `from` to `to` changed: the severities only where it changed them. */
 const stepped = (now: ProblemFilters, from: ProblemFilters, to: ProblemFilters): ProblemFilters => ({
@@ -35,9 +46,9 @@ const stepped = (now: ProblemFilters, from: ProblemFilters, to: ProblemFilters):
 export interface FilterSteps {
   /** The filters as the user sets them. */
   change: (next: ProblemFilters) => void;
-  /** Takes back the last change of the kinds if it was done after all that `history` has to undo: whether that had hidden one; null for none. */
-  undo: (history: History | null) => { hid: boolean } | null;
-  redo: (history: History | null) => { hid: boolean } | null;
+  /** Takes back the last change of the kinds if it was done after all that `history` has to undo: what that had hidden and shown again; null for none. */
+  undo: (history: History | null) => KindsStep | null;
+  redo: (history: History | null) => KindsStep | null;
   canUndo: boolean;
   canRedo: boolean;
 }
@@ -71,13 +82,15 @@ export function useFilterSteps({ filters, apply, history, done, opened }: {
     if (sameKinds(before, next)) return keep({ ...now.current, filters: next });
     keep({ filters: next, past: [...now.current.past, { before, after: next, on: nextOf(now.current.history), done: done() }], future: [] });
   };
+  /** Nothing was done since it was taken back: an edit made then ends its Redo, though that edit is undone too. */
+  const isNextAgain = (step: Step | undefined, history: History | null): step is Step => step !== undefined && step.done === done() && step.on === nextOf(history);
   const undo = useCallback(
     (history: History | null) => {
       const { filters, past, future } = now.current;
       const step = past.at(-1);
       if (!isNext(step, history)) return null;
       keep({ filters: stepped(filters, step.after, step.before), past: past.slice(0, -1), future: [...future, { ...step, on: nextOf(history), done: done() }] });
-      return { hid: step.after.kinds.length > step.before.kinds.length };
+      return madeBy(step);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [keep, done],
@@ -86,11 +99,12 @@ export function useFilterSteps({ filters, apply, history, done, opened }: {
     (history: History | null) => {
       const { filters, past, future } = now.current;
       const step = future.at(-1);
-      if (step === undefined || step.on !== nextOf(history)) return null;
+      if (!isNextAgain(step, history)) return null;
       keep({ filters: stepped(filters, step.before, step.after), past: [...past, { ...step, on: nextOf(history), done: done() }], future: future.slice(0, -1) });
-      return { hid: step.after.kinds.length > step.before.kinds.length };
+      return madeBy(step);
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [keep, done],
   );
-  return { change, undo, redo, canUndo: isNext(past.at(-1), history), canRedo: future.length > 0 && future.at(-1)?.on === nextOf(history) };
+  return { change, undo, redo, canUndo: isNext(past.at(-1), history), canRedo: isNextAgain(future.at(-1), history) };
 }

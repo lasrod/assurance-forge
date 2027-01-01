@@ -616,6 +616,7 @@ export function DiagramCanvas({
   useEffect(() => {
     const had = linkHovered.current;
     linkHovered.current = undefined;
+    setAcpHover(false);
     if (!had) return;
     setLinkHover(null);
     onLinkHover?.(null);

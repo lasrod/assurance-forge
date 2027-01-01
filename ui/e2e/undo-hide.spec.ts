@@ -34,19 +34,19 @@ test('two edits, a kind hidden, shown and hidden again, and Undo twice: the case
   await page.getByRole('menuitem', { name: 'Edit', exact: true }).click();
   await page.getByRole('menu', { name: 'Edit' }).getByRole('menuitem', { name: 'Undo' }).click();
   await expect(page.getByTestId('problems-hidden-kinds')).toHaveCount(0);
-  await expect(status(page)).toHaveText('Undone: Kind of problem hidden.');
+  await expect(status(page)).toHaveText('Undone: “Texts with no language” hidden (AF-LANG-001).');
   await page.locator('.af-canvas-host').focus();
   await page.keyboard.press('ControlOrMeta+z');
   await expect(page.getByTestId('problems-hidden-kinds')).toBeVisible();
-  await expect(status(page)).toHaveText('Undone: Kind of problem shown again.');
+  await expect(status(page)).toHaveText('Undone: “Texts with no language” shown again (AF-LANG-001).');
   expect((await hook(page)).revision).toBe(3);
   await expect(statement).toHaveValue('Second edit');
 
   // Redo goes the other way; then the hides taken back, the edit goes, and is said.
   await page.keyboard.press('ControlOrMeta+Shift+z');
-  await expect(status(page)).toHaveText('Redone: Kind of problem shown again.');
+  await expect(status(page)).toHaveText('Redone: “Texts with no language” shown again (AF-LANG-001).');
   for (let step = 0; step < 2; step += 1) await page.keyboard.press('ControlOrMeta+z');
-  await expect(status(page)).toHaveText('Undone: Kind of problem hidden.');
+  await expect(status(page)).toHaveText('Undone: “Texts with no language” hidden (AF-LANG-001).');
   await page.keyboard.press('ControlOrMeta+z');
   await expect(statement).toHaveValue('First edit');
   await expect(status(page)).toHaveText('Undone: Description changed.');

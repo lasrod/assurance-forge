@@ -964,7 +964,7 @@ export function App({
         made();
         // After what a command before it says, drawn late.
         await editsDrawn();
-        return say({ kind: 'problemFilter', hidden: filter.hid, redone: false });
+        return say({ kind: 'problemFilter', ...filter, redone: false });
       }
       const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed && crossed() === null, going));
       const undone = taken || (await undoDecisionLatest.current(() => done() === pressed));
@@ -1005,7 +1005,7 @@ export function App({
       const filter = redoFilter(await settledForUndo());
       if (filter === null) return redoWith(followEdit);
       await editsDrawn();
-      say({ kind: 'problemFilter', hidden: filter.hid, redone: true });
+      say({ kind: 'problemFilter', ...filter, redone: true });
     };
     if (!undoesInTurn()) return filterSteps.canRedo ? again() : redoWith(followEdit);
     const crossed = crossedSince();
@@ -2400,6 +2400,8 @@ export function App({
     t,
   });
   // Back and Forward, between the diagrams shown (#2020).
+  // Where Back or Forward came to, said: nothing else tells a screen reader that the diagram is another.
+  const [wentTo, setWentTo] = useState<{ name: string; at: number } | null>(null);
   useDiagramHistory({
     opened,
     shown: diagram && { package: shownPackage, architecture: shownArchitecture },
@@ -2411,8 +2413,13 @@ export function App({
       return place.architecture ? showArchitecture(place.package) : showPackage(place.package);
     },
     restore: ({ selected, view }) => {
-      setSelected(selected);
+      // What was selected may be gone since, by an Undo or a removal.
+      setSelected(selected !== null && diagram && (diagram.diagram.nodes.some((node) => node.id === selected) || diagram.diagram.edges.some((edge) => edge.relationship === selected)) ? selected : null);
       if (view.viewport) moveView(inRoom(view.viewport, view.room, centreSize));
+      const item = packages.find((each) => each.id === shownPackage);
+      setWentTo((before) => ({ name: item ? packageNamed(item).name : (fileName ?? ''), at: (before?.at ?? 0) + 1 }));
+      // A field of what was shown before is gone, and the focus with it.
+      if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
     },
     // The desktop's window, as with Ctrl+N: a browser has its own.
     keys: core?.newCaseShortcut === true,
@@ -4929,6 +4936,10 @@ export function App({
         {/* The language F8 chose (#1690): said again for each press, though the words may be the same. */}
         <span className="af-visually-hidden" aria-live="polite" data-testid="language-announced">
           {languageAnnounced && <span key={languageAnnounced.at}>{languageAnnounced.text}</span>}
+        </span>
+        {/* The diagram Back or Forward came to (#2020), said again for each. */}
+        <span className="af-visually-hidden" aria-live="polite" data-testid="diagram-announced">
+          {wentTo && <span key={wentTo.at}>{t('diagramAnnounced', { name: wentTo.name })}</span>}
         </span>
         <span className="af-visually-hidden" aria-live="polite" data-testid="review-announced">
           {reviewRequest.announced}

@@ -10,7 +10,7 @@
 // behind, and one gone to all the same shows nothing. An entry whose
 // diagram is no longer in the case, its module removed, is passed over.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { composing } from '../shared/composing';
 import { isMac } from './shortcuts';
 
@@ -26,9 +26,24 @@ export interface DiagramLeft<V> extends DiagramOf {
   view: V;
 }
 
-/** What an entry of the window's history holds: whose it is, and its number. */
+/**
+ * What an entry of the window's history holds: whose it is, its number, and
+ * its place among every entry made here, which goes on counting over files
+ * and a page loaded again, so how far one is from another is always known.
+ */
 interface Entry {
-  afDiagram: { of: string; at: number };
+  afDiagram: { of: string; at: number; place: number };
+}
+
+/** An entry gone to, whose diagram is asked for. */
+interface Going {
+  to: number;
+  /** The diagram shown as it was asked. */
+  from: DiagramOf | null;
+  /** The ask is answered: what is drawn now is what there is. */
+  answered: boolean;
+  /** No other was on its way: the first draw of it is its own. */
+  alone: boolean;
 }
 
 const entryOf = (state: unknown): Entry['afDiagram'] | null => (state as Partial<Entry> | null)?.afDiagram ?? null;
@@ -40,9 +55,13 @@ const MODAL = '[role="dialog"], [role="alertdialog"], dialog[open]';
 /** Which way a key goes: -1 back, 1 forward; null for another key. Not while an input method composes. */
 export function historyKey(event: KeyboardEvent, mac = isMac()): -1 | 1 | null {
   if (composing(event) || event.shiftKey) return null;
-  if (mac) return event.metaKey && !event.ctrlKey && !event.altKey ? (event.key === '[' ? -1 : event.key === ']' ? 1 : null) : null;
+  // The brackets need ⌥ on many layouts, the Swedish and the German among them.
+  if (mac) return event.metaKey && !event.ctrlKey ? (event.key === '[' ? -1 : event.key === ']' ? 1 : null) : null;
   return event.altKey && !event.ctrlKey && !event.metaKey ? (event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : null) : null;
 }
+
+/** The keys as they are shown, back's first. */
+export const historyShortcuts = (mac = isMac()): [string, string] => (mac ? ['⌘[', '⌘]'] : ['Alt+←', 'Alt+→']);
 
 export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, show, restore, keys }: {
   /** Goes up with each file opened. */
@@ -61,95 +80,128 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
 }) {
   const entries = useRef<DiagramLeft<V>[]>([]);
   const at = useRef(0);
+  /** The place of the first entry. */
+  const base = useRef(0);
   /** Whose the entries are: this page, this file. */
   const whose = useRef('');
-  /** The entry gone to, until its diagram is drawn. */
-  const going = useRef<number | null>(null);
-  /** Moves of the history made here, whose `popstate` says nothing. */
+  const going = useRef<Going | null>(null);
+  /** Moves of the history made here, not arrived yet: their `popstate` says nothing. */
   const own = useRef(0);
+  /** The first entry is to be written once those moves have arrived: a file was opened. */
+  const anew = useRef(false);
+  /** Entries to be made once they have: a diagram was opened meanwhile. */
+  const owed = useRef(0);
   const last = useRef<{ opened: number; left: DiagramLeft<V> } | null>(null);
   const latest = useRef({ isThere, show, restore });
   latest.current = { isThere, show, restore };
+  const [, answered] = useState(0);
+  const write = useRef({
+    state: (at: number): Entry => ({ afDiagram: { of: whose.current, at, place: base.current + at } }),
+    /** A move of the history by `steps`, whose arrival is not the user's. */
+    move: (steps: number) => {
+      if (steps === 0) return;
+      own.current += 1;
+      window.history.go(steps);
+    },
+    /** What waited for the moves made here. */
+    settle: () => {
+      if (own.current > 0) return;
+      if (anew.current) window.history.replaceState(write.state(0), '');
+      anew.current = false;
+      for (; owed.current > 0; owed.current -= 1) window.history.pushState(write.state(at.current - owed.current + 1), '');
+    },
+  }).current;
 
   useEffect(() => {
     if (shown === null) return;
     const now: DiagramLeft<V> = { package: shown.package, architecture: shown.architecture, selected, view };
     const before = last.current;
     last.current = { opened, left: now };
-    const stateOf = (at: number): Entry => ({ afDiagram: { of: whose.current, at } });
+    /** `now` shown after what is at the entry come to. */
+    const push = () => {
+      entries.current = [...entries.current.slice(0, at.current + 1), now];
+      at.current += 1;
+      owed.current += 1;
+      write.settle();
+    };
     if (before === null || before.opened !== opened) {
       // Another file: its first diagram takes the first entry's place.
-      const back = at.current;
+      if (before === null) base.current = entryOf(window.history.state)?.place ?? 0;
+      const back = at.current - owed.current;
       whose.current = `${performance.timeOrigin} ${opened}`;
       entries.current = [now];
       at.current = 0;
+      owed.current = 0;
       going.current = null;
-      if (back === 0) window.history.replaceState(stateOf(0), '');
-      else {
-        own.current += 1;
-        window.history.go(-back);
+      anew.current = true;
+      write.move(-back);
+      write.settle();
+      return;
+    }
+    const gone = going.current;
+    if (gone !== null) {
+      const to = entries.current[gone.to]!;
+      if (same(to, now) && (gone.alone || gone.answered)) {
+        going.current = null;
+        latest.current.restore(to);
+      } else if (gone.answered) {
+        // Not shown: what was drawn stays, and is what this entry is of now.
+        // Or another was opened meanwhile, which comes after it.
+        going.current = null;
+        if (gone.from && same(gone.from, now)) entries.current[gone.to] = now;
+        else push();
       }
       return;
     }
-    if (going.current !== null) {
-      const to = entries.current[going.current]!;
-      if (!same(to, now)) return;
-      going.current = null;
-      latest.current.restore(to);
-      return;
-    }
     if (same(before.left, now)) return;
-    entries.current = [...entries.current.slice(0, at.current), before.left, now];
-    at.current += 1;
-    window.history.pushState(stateOf(at.current), '');
+    entries.current[at.current] = before.left;
+    push();
   });
 
   useEffect(() => {
     /** Back to where the diagram shown is, without a word. */
-    const stay = (from: number) => {
-      if (from === at.current) return;
-      own.current += 1;
-      window.history.go(at.current - from);
-    };
+    const stay = (place: number) => write.move(base.current + at.current - place);
     const onPop = (event: PopStateEvent) => {
       const entry = entryOf(event.state);
       if (own.current > 0) {
         own.current -= 1;
-        // The first entry, come back to for the file opened since: now its own.
-        if (at.current === 0 && entry?.at === 0) window.history.replaceState({ afDiagram: { of: whose.current, at: 0 } } satisfies Entry, '');
+        write.settle();
         return;
       }
       if (entry === null) return;
-      // One of a file opened before this one.
-      if (entry.of !== whose.current || entry.at >= entries.current.length) return stay(entry.at);
-      if (document.querySelector(MODAL)) return stay(entry.at);
+      // One of a file opened before this one, or of this page before it was loaded again.
+      if (entry.of !== whose.current || entry.place !== base.current + entry.at || entry.at >= entries.current.length) {
+        // At the first diagram there is nothing to come back to: the entry is the first's from now on, so the next Back goes on.
+        if (at.current > 0) return stay(entry.place);
+        base.current = entry.place;
+        window.history.replaceState(write.state(0), '');
+        return;
+      }
+      if (document.querySelector(MODAL)) return stay(entry.place);
       const way = entry.at < at.current ? -1 : 1;
       let to = entry.at;
       while (entries.current[to] && !latest.current.isThere(entries.current[to])) to += way;
       const place = entries.current[to];
-      if (!place) return stay(entry.at);
-      const from = at.current;
-      const left = last.current?.left;
+      if (!place) return stay(entry.place);
+      const left = last.current?.left ?? null;
+      const before = going.current;
       // Where it is left now is where Forward, or Back, comes to.
-      if (left && going.current === null) entries.current[from] = left;
+      if (left && before === null) entries.current[at.current] = left;
       at.current = to;
-      stay(entry.at);
-      if (left && same(left, place)) {
-        going.current = null;
-        latest.current.restore(place);
-        return;
-      }
-      going.current = to;
-      void latest.current.show(place).then((done) => {
-        // Not shown: what is drawn stays, and is what this entry is of now.
-        if (done || going.current !== to) return;
-        going.current = null;
-        if (last.current) entries.current[to] = last.current.left;
+      stay(entry.place);
+      if (left && before === null && same(left, place)) return latest.current.restore(place);
+      const mine: Going = { to, from: left, answered: false, alone: before === null };
+      going.current = mine;
+      void latest.current.show(place).then(() => {
+        if (going.current !== mine) return;
+        mine.answered = true;
+        // Looked at with what it drew.
+        answered((count) => count + 1);
       });
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [write]);
 
   useEffect(() => {
     if (!keys) return;

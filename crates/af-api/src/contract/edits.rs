@@ -99,6 +99,11 @@ pub struct History {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[cfg_attr(feature = "typescript", ts(optional))]
     pub takes_back: Option<String>,
+    /// Where that decision is among those Undo can take back, which tells
+    /// it from another on the same finding (#2023). Absent with none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    pub takes_back_at: Option<u32>,
     /// The case has changes that are not saved: it is not in the state it
     /// was opened or last saved in. Undo back to that state is saved again
     /// (plan decision S3). A proposal's changes are not the case's.

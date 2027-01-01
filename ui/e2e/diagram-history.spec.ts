@@ -118,6 +118,65 @@ test('two Backs at once arrive at the first diagram, and another opened then end
   await expect.poll(() => drawn(page)).toBe(first);
 });
 
+test('two Backs at once over one diagram shown twice arrive at the first, with Forward kept', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi');
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await row(page, /^BrakingContract/).click();
+  await expect.poll(() => drawn(page)).toBe('contract_braking');
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await page.evaluate(() => {
+    window.history.back();
+    window.history.back();
+  });
+  await expect.poll(() => page.evaluate(() => (window.history.state as { afDiagram: { at: number } }).afDiagram.at)).toBe(1);
+  await page.waitForTimeout(300);
+  expect(await drawn(page)).toBe('pkg_vehicle');
+  await page.goForward();
+  await expect.poll(() => drawn(page)).toBe('contract_braking');
+});
+
+test('a diagram opened as Back is on its way comes after what Back went to, and Back goes on working', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi');
+  const first = await drawn(page);
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  const contract = (await row(page, /^BrakingContract/).elementHandle())!;
+  await page.evaluate((contract) => {
+    window.addEventListener('popstate', () => (contract as HTMLElement).click(), { once: true });
+    window.history.back();
+  }, contract);
+  await expect.poll(() => drawn(page)).toBe('contract_braking');
+  await page.waitForTimeout(300);
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe('contract_braking');
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe(first);
+});
+
+test('the page loaded again: Back still goes between the diagrams shown since', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi');
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await page.reload();
+  await expect.poll(async () => (await hook(page))?.revision ?? null).toBe(1);
+  await expect.poll(() => drawn(page)).not.toBeNull();
+  const first = await drawn(page);
+  // Back from the first diagram comes to the page's own older entry: nothing is shown for it.
+  await page.evaluate(() => window.history.back());
+  await page.waitForTimeout(300);
+  expect(await drawn(page)).toBe(first);
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe(first);
+  await page.goForward();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+});
+
 test('a diagram whose module is gone is passed over', async ({ page }) => {
   await opened(page, 'architecture.sacm.xmi');
   const first = await drawn(page);
@@ -190,4 +249,30 @@ test('Element Properties names an away goal and a counter goal as such (#2018)',
   const point = await at(page, { x: line.x + line.width / 2, y: line.baseline - line.size / 3 });
   await page.mouse.click(point.x, point.y);
   await expect(type).toHaveText(/^Away Goal/);
+});
+
+test('Back pressed from a field puts the focus on the diagram, and says which is shown', async ({ page }) => {
+  await opened(page, 'architecture.sacm.xmi');
+  await row(page, 'Vehicle Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await row(page, /^BrakingContract/).click();
+  await expect.poll(() => drawn(page)).toBe('contract_braking');
+  await page.getByTestId('package-name').focus();
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
+  await expect(page.getByTestId('diagram-announced')).toHaveText('Diagram shown: Vehicle');
+  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.af-canvas-host') !== null)).toBe(true);
+});
+
+test('the evidence documents’ row opens the Evidence tab by Enter again after another tab', async ({ page }) => {
+  await opened(page);
+  const documents = row(page, /^Documents/);
+  await documents.click();
+  const evidence = page.getByRole('grid', { name: 'Evidence' });
+  await expect(evidence).toBeVisible();
+  await page.getByTestId('problem-counts').click();
+  await expect(evidence).toBeHidden();
+  await documents.focus();
+  await page.keyboard.press('Enter');
+  await expect(evidence).toBeVisible();
 });

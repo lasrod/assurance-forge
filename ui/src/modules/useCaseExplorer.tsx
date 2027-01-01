@@ -136,8 +136,10 @@ export function useCaseExplorer({
    * selected.
    */
   const chooseExplorerRow = (row: string | null) => {
-    setExplorerSelected(row);
     const item = packages.find((each) => each.id === row);
+    // A way to the Evidence tab: the row of the diagram shown stays the one selected.
+    if (item?.kind === 'ArtifactPackage') return onDocuments();
+    setExplorerSelected(row);
     // Another row than an interface's ends that one's marks, even where it shows the module shown.
     if (!item?.implements) setChosenInterface(null);
     if (row === FILE_ROW) {
@@ -147,8 +149,7 @@ export function useCaseExplorer({
       setSelected(null);
       setChosenInterface(item.id);
       void showPackage(item.implements);
-    } else if (item?.kind === 'ArtifactPackage') onDocuments();
-    else if (item?.opens) void showPackage(item.id);
+    } else if (item?.opens) void showPackage(item.id);
     else if (item?.architecture) {
       if (item.kind === 'AssuranceCasePackage') chosenCase.current = item.id;
       void showArchitecture(item.id);

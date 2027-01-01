@@ -21,6 +21,8 @@ describe('historyKey', () => {
   it('is ⌘ with a bracket on macOS, where ⌥ and an arrow move by a word', () => {
     expect(historyKey(key('[', { metaKey: true }), true)).toBe(-1);
     expect(historyKey(key(']', { metaKey: true }), true)).toBe(1);
+    // As typed on a Swedish or a German keyboard.
+    expect(historyKey(key('[', { metaKey: true, altKey: true }), true)).toBe(-1);
     expect(historyKey(key('ArrowLeft', { altKey: true }), true)).toBeNull();
   });
 });
