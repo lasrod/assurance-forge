@@ -39,7 +39,7 @@ import { promotionOf, promotionSaid } from './modules/moduleSharing';
 import { MoveToModuleDialog } from './modules/MoveToModuleDialog';
 import { ReferenceDialog, referenceOffered, type ReferenceAsk } from './panels/ReferenceDialog';
 import { canvasRows, rowLine } from './canvas/rows';
-import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, inRoom, type ProblemMarkSeverity } from './canvas/draw';
+import { boundsOf, copyToShow, describedAcps, edgeKey, findEdge, inRoom, isDrawn, type ProblemMarkSeverity } from './canvas/draw';
 import { behindSelection, citedName, ElementProperties, type EvidenceShown, type MarkOutcome, type MarksShown, type PublicInto } from './properties/ElementProperties';
 import type { FurtherDescriptionEdits } from './properties/FurtherDescriptions';
 import { PatternProperties, type ParameterActions } from './patterns/PatternProperties';
@@ -723,8 +723,8 @@ export function App({
     setProblemFilters(filters);
   }, []);
   // A kind hidden, or shown again, is taken back by Undo where it was the last thing done (#2023).
-  const filterSteps = useFilterSteps({ filters: problemFilters, apply: keepProblemFilters, history, done: doc.done, opened });
-  const { change: filterProblems, undo: undoFilter, redo: redoFilter } = filterSteps;
+  const filterSteps = useFilterSteps({ filters: problemFilters, apply: keepProblemFilters, history, settled: doc.settledHistory, done: doc.done, opened });
+  const { change: filterProblems, undo: undoFilter, redo: redoFilter, made: filtersMade } = filterSteps;
   // Where the statements use its terms: Element Properties lists the
   // selected element's (L6), and the canvas underlines them (L5).
   const { value: termUses } = useTermUses(core, diagram);
@@ -948,6 +948,7 @@ export function App({
   const undoAsAsked = useCallback(() => {
     if (!undoesInTurn()) undosMade.current = [];
     const pressed = done();
+    const filtered = filtersMade();
     const going = decisionOnItsWay();
     const crossed = crossedSince();
     inTurn(async () => {
@@ -959,7 +960,8 @@ export function App({
       // Shown another since, a decision made on that is not what it was
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
-      const filter = now === null ? undoFilter(await settledForUndo()) : null;
+      const filter = now === null ? undoFilter(await settledForUndo(), filtered) : null;
+      if (filter === 'later') return editsDrawn().then(() => say({ kind: 'notUndone' }));
       if (filter !== null) {
         made();
         // After what a command before it says, drawn late.
@@ -978,7 +980,7 @@ export function App({
       }
       else if (await undo(at)) made();
     });
-  }, [inTurn, undoesInTurn, undo, undoFilter, settledForUndo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
+  }, [inTurn, undoesInTurn, undo, undoFilter, filtersMade, settledForUndo, done, crossedSince, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = filterSteps.canUndo || findings.takesBack !== null || history?.canUndo === true;
   const canRedo = filterSteps.canRedo || history?.canRedo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
@@ -2414,10 +2416,10 @@ export function App({
     },
     restore: ({ selected, view }) => {
       // What was selected may be gone since, by an Undo or a removal.
-      setSelected(selected !== null && diagram && (diagram.diagram.nodes.some((node) => node.id === selected) || diagram.diagram.edges.some((edge) => edge.relationship === selected)) ? selected : null);
+      setSelected(selected !== null && diagram && isDrawn(diagram.diagram, selected) ? selected : null);
       if (view.viewport) moveView(inRoom(view.viewport, view.room, centreSize));
       const item = packages.find((each) => each.id === shownPackage);
-      setWentTo((before) => ({ name: item ? packageNamed(item).name : (fileName ?? ''), at: (before?.at ?? 0) + 1 }));
+      setWentTo((before) => ({ name: [item ? packageNamed(item).name : (fileName ?? ''), ...(shownArchitecture ? [t('pkgModules')] : [])].join(t('listSeparator')), at: (before?.at ?? 0) + 1 }));
       // A field of what was shown before is gone, and the focus with it.
       if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
     },

@@ -45,6 +45,7 @@ test('two edits, a kind hidden, shown and hidden again, and Undo twice: the case
   // Redo goes the other way; then the hides taken back, the edit goes, and is said.
   await page.keyboard.press('ControlOrMeta+Shift+z');
   await expect(status(page)).toHaveText('Redone: “Texts with no language” shown again (AF-LANG-001).');
+  await expect(page.getByTestId('problems-hidden-kinds')).toHaveCount(0);
   for (let step = 0; step < 2; step += 1) await page.keyboard.press('ControlOrMeta+z');
   await expect(status(page)).toHaveText('Undone: “Texts with no language” hidden (AF-LANG-001).');
   await page.keyboard.press('ControlOrMeta+z');

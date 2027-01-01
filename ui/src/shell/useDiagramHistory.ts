@@ -46,7 +46,13 @@ interface Going {
   alone: boolean;
 }
 
-const entryOf = (state: unknown): Entry['afDiagram'] | null => (state as Partial<Entry> | null)?.afDiagram ?? null;
+const entryOf = (state: unknown): Entry['afDiagram'] | null => {
+  const entry = (state as Partial<Entry> | null)?.afDiagram;
+  return entry && Number.isInteger(entry.at) && Number.isInteger(entry.place) ? entry : null;
+};
+
+/** How long a move made here is waited for: a browser keeps some fifty entries, and says nothing of a move past them. */
+const ARRIVES_MS = 1000;
 const same = (a: DiagramOf, b: DiagramOf) => a.package === b.package && a.architecture === b.architecture;
 
 /** Over everything: what is behind it does not change. */
@@ -94,6 +100,7 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
   const last = useRef<{ opened: number; left: DiagramLeft<V> } | null>(null);
   const latest = useRef({ isThere, show, restore });
   latest.current = { isThere, show, restore };
+  const waits = useRef<number | undefined>(undefined);
   const [, answered] = useState(0);
   const write = useRef({
     state: (at: number): Entry => ({ afDiagram: { of: whose.current, at, place: base.current + at } }),
@@ -102,10 +109,18 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
       if (steps === 0) return;
       own.current += 1;
       window.history.go(steps);
+      window.clearTimeout(waits.current);
+      waits.current = window.setTimeout(() => {
+        // It went nowhere: the entry it is at is the first's, or stays as it is.
+        own.current = 0;
+        if (anew.current) base.current = entryOf(window.history.state)?.place ?? base.current;
+        write.settle();
+      }, ARRIVES_MS);
     },
     /** What waited for the moves made here. */
     settle: () => {
       if (own.current > 0) return;
+      window.clearTimeout(waits.current);
       if (anew.current) window.history.replaceState(write.state(0), '');
       anew.current = false;
       for (; owed.current > 0; owed.current -= 1) window.history.pushState(write.state(at.current - owed.current + 1), '');
@@ -192,12 +207,13 @@ export function useDiagramHistory<V>({ opened, shown, selected, view, isThere, s
       if (left && before === null && same(left, place)) return latest.current.restore(place);
       const mine: Going = { to, from: left, answered: false, alone: before === null };
       going.current = mine;
-      void latest.current.show(place).then(() => {
+      const settled = () => {
         if (going.current !== mine) return;
         mine.answered = true;
         // Looked at with what it drew.
         answered((count) => count + 1);
-      });
+      };
+      void latest.current.show(place).then(settled, settled);
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);

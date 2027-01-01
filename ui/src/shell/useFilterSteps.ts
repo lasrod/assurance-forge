@@ -14,8 +14,10 @@ import type { ProblemFilters } from './layout';
 interface Step {
   before: ProblemFilters;
   after: ProblemFilters;
-  /** What Undo would have taken back as it was made (`nextOf`). */
-  on: string;
+  /** Tells it from every other, the later the higher. */
+  at: number;
+  /** What Undo would have taken back as it was made (`nextOf`): null until the edits on their way then are answered. */
+  on: string | null;
   /** How many things Undo takes back had been done by then (`done` of the document). */
   done: number;
 }
@@ -23,7 +25,8 @@ interface Step {
 /** What Undo takes back next, the case's or the review's: the same again once what came after is undone. */
 const nextOf = (history: History | null): string => (history ? [history.proposal, history.undoes, history.takesBack, history.takesBackAt].join(' ') : '');
 
-const sameKinds = (a: ProblemFilters, b: ProblemFilters) => a.kinds.length === b.kinds.length && a.kinds.every((kind) => b.kinds.includes(kind));
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((each) => b.includes(each));
+const sameKinds = (a: ProblemFilters, b: ProblemFilters) => sameSet(a.kinds, b.kinds);
 
 /** The kinds a step hid and those it showed again. */
 export interface KindsStep {
@@ -40,24 +43,28 @@ const madeBy = ({ before, after }: Step): KindsStep => ({
 const stepped = (now: ProblemFilters, from: ProblemFilters, to: ProblemFilters): ProblemFilters => ({
   ...now,
   kinds: to.kinds,
-  ...(from.severities === to.severities ? {} : { severities: to.severities }),
+  ...(sameSet(from.severities, to.severities) ? {} : { severities: to.severities }),
 });
 
 export interface FilterSteps {
   /** The filters as the user sets them. */
   change: (next: ProblemFilters) => void;
   /** Takes back the last change of the kinds if it was done after all that `history` has to undo: what that had hidden and shown again; null for none. */
-  undo: (history: History | null) => KindsStep | null;
+  undo: (history: History | null, asked?: number) => KindsStep | 'later' | null;
+  /** Tells one moment from another, for an Undo that waits its turn: a change made after `asked` is not what it was pressed for (`later`). */
+  made: () => number;
   redo: (history: History | null) => KindsStep | null;
   canUndo: boolean;
   canRedo: boolean;
 }
 
-export function useFilterSteps({ filters, apply, history, done, opened }: {
+export function useFilterSteps({ filters, apply, history, settled, done, opened }: {
   filters: ProblemFilters;
   apply: (filters: ProblemFilters) => void;
   /** As drawn: what the menus offer is of it. */
   history: History | null;
+  /** As it is once the edits on their way are answered; null where that is not known. */
+  settled: () => Promise<History | null>;
   done: () => number;
   /** Goes up with each file opened: its steps are its own. */
   opened: number;
@@ -67,6 +74,8 @@ export function useFilterSteps({ filters, apply, history, done, opened }: {
   // The latest, for an Undo that waited its turn: a second one is of what the first left.
   const now = useRef({ filters, past, future, history });
   now.current = { filters, past, future, history };
+  const count = useRef(0);
+  const made = useCallback(() => count.current, []);
   const applied = useRef(apply);
   applied.current = apply;
   const keep = useCallback((next: { filters?: ProblemFilters; past: readonly Step[]; future: readonly Step[] }) => {
@@ -76,19 +85,27 @@ export function useFilterSteps({ filters, apply, history, done, opened }: {
     if (next.filters) applied.current(next.filters);
   }, []);
   useEffect(() => keep({ past: [], future: [] }), [opened, keep]);
-  const isNext = (step: Step | undefined, history: History | null): step is Step => step !== undefined && (step.done === done() || step.on === nextOf(history));
+  const isNext = (step: Step | undefined, history: History | null): step is Step => step !== undefined && (step.on === null ? step.done === done() : step.on === nextOf(history));
   const change = (next: ProblemFilters) => {
     const before = now.current.filters;
     if (sameKinds(before, next)) return keep({ ...now.current, filters: next });
-    keep({ filters: next, past: [...now.current.past, { before, after: next, on: nextOf(now.current.history), done: done() }], future: [] });
+    const at = (count.current += 1);
+    keep({ filters: next, past: [...now.current.past, { at, before, after: next, on: null, done: done() }], future: [] });
+    // After the edits sent before it, which may not be drawn yet.
+    void settled().catch(() => null).then((history) => {
+      const on = nextOf(history ?? now.current.history);
+      const placed = (steps: readonly Step[]) => steps.map((step) => (step.at === at && step.on === null ? { ...step, on } : step));
+      keep({ past: placed(now.current.past), future: placed(now.current.future) });
+    });
   };
   /** Nothing was done since it was taken back: an edit made then ends its Redo, though that edit is undone too. */
   const isNextAgain = (step: Step | undefined, history: History | null): step is Step => step !== undefined && step.done === done() && step.on === nextOf(history);
   const undo = useCallback(
-    (history: History | null) => {
+    (history: History | null, asked = Infinity) => {
       const { filters, past, future } = now.current;
       const step = past.at(-1);
       if (!isNext(step, history)) return null;
+      if (step.at > asked) return 'later' as const;
       keep({ filters: stepped(filters, step.after, step.before), past: past.slice(0, -1), future: [...future, { ...step, on: nextOf(history), done: done() }] });
       return madeBy(step);
     },
@@ -106,5 +123,5 @@ export function useFilterSteps({ filters, apply, history, done, opened }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [keep, done],
   );
-  return { change, undo, redo, canUndo: isNext(past.at(-1), history), canRedo: isNextAgain(future.at(-1), history) };
+  return { change, undo, made, redo, canUndo: isNext(past.at(-1), history), canRedo: isNextAgain(future.at(-1), history) };
 }

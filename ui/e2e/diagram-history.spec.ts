@@ -166,8 +166,10 @@ test('the page loaded again: Back still goes between the diagrams shown since', 
   await expect.poll(() => drawn(page)).not.toBeNull();
   const first = await drawn(page);
   // Back from the first diagram comes to the page's own older entry: nothing is shown for it.
-  await page.evaluate(() => window.history.back());
-  await page.waitForTimeout(300);
+  await page.evaluate(() => new Promise((arrived) => {
+    window.addEventListener('popstate', () => setTimeout(arrived, 100), { once: true });
+    window.history.back();
+  }));
   expect(await drawn(page)).toBe(first);
   await row(page, 'Vehicle Argument').click();
   await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
@@ -261,7 +263,7 @@ test('Back pressed from a field puts the focus on the diagram, and says which is
   await page.goBack();
   await expect.poll(() => drawn(page)).toBe('pkg_vehicle');
   await expect(page.getByTestId('diagram-announced')).toHaveText('Diagram shown: Vehicle');
-  await expect.poll(() => page.evaluate(() => document.activeElement?.closest('.af-canvas-host') !== null)).toBe(true);
+  await expect.poll(() => page.evaluate(() => Boolean(document.activeElement?.closest('.af-canvas-host')))).toBe(true);
 });
 
 test('the evidence documents’ row opens the Evidence tab by Enter again after another tab', async ({ page }) => {
@@ -275,4 +277,40 @@ test('the evidence documents’ row opens the Evidence tab by Enter again after 
   await documents.focus();
   await page.keyboard.press('Enter');
   await expect(evidence).toBeVisible();
+  // The row selected is still the one of the diagram shown.
+  await expect(documents).toHaveAttribute('aria-selected', 'false');
+  await expect(page.locator('.af-explorer').getByRole('treeitem', { selected: true })).toHaveCount(1);
+});
+
+test('a line selected is selected again on Back', async ({ page }) => {
+  await opened(page, 'acps.sacm.xmi');
+  await showWith(page, 'acp');
+  const acp = (await hook(page)).diagram!.diagram.edges.flatMap((edge) => edge.acps).find((each) => each.package === null)!;
+  const point = await at(page, { x: acp.square.x + acp.square.width / 2, y: acp.square.y + acp.square.height / 2 });
+  await page.mouse.click(point.x, point.y);
+  await expect.poll(() => selected(page)).toBe(acp.claim);
+  const here = await drawn(page);
+  await row(page, /^Confidence/).click();
+  await expect.poll(() => drawn(page)).not.toBe(here);
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe(here);
+  await expect.poll(() => selected(page)).toBe(acp.claim);
+});
+
+test('a file opened after more diagrams than the browser keeps entries for: Back still works', async ({ page }) => {
+  test.slow();
+  await opened(page, 'acps.sacm.xmi');
+  const rows = [row(page, /^MainArgument/), row(page, /^Confidence/)];
+  for (let step = 0; step < 54; step += 1) {
+    await rows[step % 2]!.click();
+    await expect.poll(() => drawn(page)).toBe(step % 2 === 0 ? 'argpkg_main' : 'argpkg_confidence');
+  }
+  await page.getByTestId('open-file').setInputFiles({ name: 'modular.sacm.xmi', mimeType: 'application/xml', buffer: readFileSync('../testdata/sacm/modular.sacm.xmi') });
+  await expect(row(page, /^Braking Argument/)).toHaveCount(1);
+  const first = await drawn(page);
+  await page.waitForTimeout(1200);
+  await row(page, 'Braking Argument').click();
+  await expect.poll(() => drawn(page)).toBe('pkg_braking');
+  await page.goBack();
+  await expect.poll(() => drawn(page)).toBe(first);
 });

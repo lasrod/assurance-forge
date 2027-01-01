@@ -714,6 +714,11 @@ export function findEdge(diagram: Diagram, key: string): DiagramEdge | null {
   return diagram.edges.find((edge) => edgeKey(edge) === key) ?? null;
 }
 
+/** Whether what is selected by `id`, a node, a line or an ACP by its Claim, is drawn. */
+export function isDrawn(diagram: Diagram, id: string): boolean {
+  return diagram.nodes.some((node) => node.id === id) || findEdge(diagram, id) !== null || diagram.edges.some((edge) => edge.relationship === id || edge.acps.some((acp) => acp.claim === id));
+}
+
 /** How near a line the pointer selects it, in CSS px on either side. */
 export const EDGE_REACH = 5;
 
@@ -2698,10 +2703,12 @@ function drawTerms(context: CanvasRenderingContext2D, node: DiagramNode, palette
 function drawLinks(context: CanvasRenderingContext2D, node: DiagramNode, palette: Palette, marks: Marks, pixels: Pixels) {
   const key = drawnKey(node);
   const links = marks.links?.open.get(key);
-  if (!links || links.length === 0 || links[0].mark.size * pixels.scale < SMALLEST_TEXT_PX) return;
+  if (!links) return;
   const hovered = marks.links?.hovered?.node === key ? marks.links.hovered.occurrence : null;
   const identifiers = new Set(node.text.filter((line) => line.role === 'identifier').map((line) => line.baseline));
   for (const { mark } of links) {
+    // Each by its own size: an ID's is smaller than a statement's.
+    if (mark.size * pixels.scale < SMALLEST_TEXT_PX) continue;
     context.fillStyle = identifiers.has(mark.baseline) ? palette.secondary : palette.text;
     underlineAt(context, mark.x, mark.baseline, mark.width, mark.occurrence === hovered ? 2 : 1, pixels);
   }
@@ -2716,10 +2723,10 @@ export function hitLink(diagram: Diagram, viewport: Viewport, open: OpenLinks, x
   const node = hitTest(diagram, viewport, x, y);
   const links = node ? open.get(drawnKey(node)) : undefined;
   if (!node || !links || links.length === 0) return null;
-  if (links[0].mark.size * viewport.scale < SMALLEST_TEXT_PX) return null;
   const point = toDiagram(viewport, x, y);
   const link = links.find(
     ({ mark }) =>
+      mark.size * viewport.scale >= SMALLEST_TEXT_PX &&
       point.x >= mark.x && point.x <= mark.x + mark.width && point.y >= mark.baseline - mark.size && point.y <= mark.baseline + mark.size * 0.4,
   );
   return link ? { node: drawnKey(node), link } : null;
