@@ -238,6 +238,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * filed. An Undo waiting its turn is of none made after it was pressed.
    */
   const doings = useRef(0);
+  /** Counts the commands sent for what is shown: edits, undos, redos, and proposals opened and closed; not what an agent filed. */
+  const commands = useRef(0);
   /** How many changes of the review are on their way, or not yet in the history read. */
   const reviewing = useRef(0);
   /** The moment the last open began at: what is changed while its file is read was not asked about. */
@@ -1302,7 +1304,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       void given.then(() => holding.delete(given));
       void application.then(give);
       if (what === 'proposal' || (ahead.length > 0 && what !== 'taken')) holding.add(given);
-      if (what !== 'taken') moments.current += 1;
+      if (what !== 'taken') {
+        moments.current += 1;
+        commands.current += 1;
+      }
       const said = rest[3];
       if (what === 'proposal' ? said?.kind === 'proposalAccepted' : what !== 'taken' && what !== 'undo' && what !== 'redo') doings.current += 1;
       const from = shown.current ?? 0;
@@ -1382,6 +1387,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
   const moment = useCallback(() => moments.current, []);
   /** Once every edit sent is drawn and said, for what is to be said after it. */
   const editsDrawn = useCallback(async () => void (await Promise.allSettled([...inflight.current])), []);
+  /** Tells whether a command was sent since, as {@link commands} counts. */
+  const commanded = useCallback(() => commands.current, []);
   /** Tells whether the user did anything Undo takes back since, as {@link doings} counts. */
   const done = useCallback(() => doings.current, []);
   /**
@@ -2201,6 +2208,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     crossedByUndo,
     editsTaken,
     moment,
+    commanded,
     done,
     editsDrawn,
     underWay,

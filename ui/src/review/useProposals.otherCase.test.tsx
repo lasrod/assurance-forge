@@ -706,6 +706,23 @@ it.each([
   expect(doc.state).toEqual(crossed ? { kind: 'notUndone', crossed } : { kind: 'notUndone' });
 });
 
+it('an undo of a decision is made though an agent filed while it waited (#1997)', async () => {
+  await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+  await settle();
+  let answer: () => void = () => undefined;
+  waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
+  let undone: boolean | 'notMade' | null = null;
+  await act(async () => void hook.undoDecision().then((said) => (undone = said)));
+  await settle();
+  await act(async () => doc.reviewChanged());
+  await settle();
+  told = [];
+  await act(async () => answer());
+  await settle();
+  expect(undone).toBe(true);
+  expect(told.slice(0, 2)).toEqual(['first.sacm: close', 'first.sacm: reopen P1']);
+});
+
 it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalAccepted', ids: ['P1'] }));
   await settle();

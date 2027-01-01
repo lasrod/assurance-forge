@@ -577,9 +577,9 @@ export function useProposals({
     if (after === null) return false;
     const here = sameFile();
     // What was asked since, an edit or another proposal, is not what Undo is
-    // to close: nothing but the closing itself.
-    const [asked, from] = [previewsAsked.current, doc.moment()];
-    const overtaken = (own: number) => asked !== previewsAsked.current || doc.moment() !== from + own || !pressedLast();
+    // to close: nothing but the closing itself. What an agent files is neither.
+    const [asked, from] = [previewsAsked.current, doc.commanded()];
+    const overtaken = (own: number) => asked !== previewsAsked.current || doc.commanded() !== from + own || !pressedLast();
     let late = false;
     const shownStill = async () => (await after.here()) && !(late = overtaken(1));
     const mine = {};
