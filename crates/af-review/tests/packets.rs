@@ -3997,6 +3997,8 @@ fn issue_2011_a_joint_challenge_stands_or_falls_whole() {
         let text = defeat_with(&(pair + &line));
         let rows = challenges_of(&text, "S1");
         let held = Held::new(parse(&text), "en");
+        let of = |row: &&Value| row["element_id"] == "Q3" || row["element_id"] == "Q4";
+        assert_eq!(rows.iter().filter(of).count(), 2, "{rows:?}");
         for id in ["Q3", "Q4"] {
             let row = rows.iter().find(|row| row["element_id"] == id);
             let said = row.map(|row| row["resolution"].clone());
@@ -4067,21 +4069,35 @@ fn issue_2011_evidence_is_under_what_its_away_copies_support() {
 }
 
 /// What evidence supports that the view does not place is a parent not
-/// known, its own or by an away element; a premise beside it is none.
+/// known, its own or by an away element; a premise beside it is none, nor
+/// is what the away element qualifies.
 #[test]
 fn issue_2011_a_parent_not_placed_is_not_left_out_in_silence() {
-    let states = |line: &str| {
-        let here = node_of("Goal", "G1", None) + &node_of("Solution", "A1", Some("Sn1")) + line;
+    let states = |line: &str, of: &str| {
+        let here = node_of("Goal", "G1", None)
+            + &node_of("Goal", "G2", None)
+            + &node_of("Strategy", "S1", None)
+            + &node_of("Solution", "A1", Some("Sn1"))
+            + line;
         let text = two_modules(&here, &node_of("Solution", "Sn1", None));
-        let sn1 = Held::new(parse(&text), "en").built("Sn1");
-        ["PARENT", "INHERITED_CONTEXT"].map(|id| package(&sn1, id).state)
+        let built = Held::new(parse(&text), "en").built(of);
+        ["PARENT", "INHERITED_CONTEXT"].map(|id| package(&built, id).state)
     };
+    let unknown = [Availability::NotImplemented; 2];
+    // A parent, which has no context.
+    let known = [Availability::Available, Availability::Empty];
     for from in ["A1", "Sn1"] {
         let lost = evidence_line("E1", from, "X9", "");
-        assert_eq!(states(&lost), [Availability::NotImplemented; 2], "{from}");
+        assert_eq!(states(&lost, "Sn1"), unknown, "{from}");
         let beside = evidence_line("E1", &format!("{from} X9"), "G1", "");
-        assert_eq!(states(&beside)[0], Availability::Available, "{from}");
+        assert_eq!(states(&beside, "Sn1"), known, "{from}");
     }
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="C1" source="A1" target="X9"><name content="C1"/></argumentElement>"#;
+    let both = evidence_line("E1", "Sn1", "G1", "") + context;
+    assert_eq!(states(&both, "Sn1"), known);
+    // Through a strategy, that is what is under the conclusion.
+    let through = inference("I1", "G2", "X9", r#" reasoning="S1""#);
+    assert_eq!(states(&through, "S1"), unknown);
 }
 
 /// A justification has the strategy it qualifies, and not one it only

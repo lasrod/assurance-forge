@@ -22,7 +22,7 @@ use af_sccg::catalogue::{CHOICE, CONTRACT_REFERENCE, MODULE_REFERENCE, OTHER, UN
 use af_sccg::prechecks::{Candidate, cited, prechecks};
 use af_sccg::{Catalogue, Role, role};
 use af_terms::{Glossary, Matcher};
-use sacm::model::{AssertionDeclaration, SacmElement};
+use sacm::model::{AssertionDeclaration, ElementKind as SacmKind, SacmElement};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
@@ -1130,21 +1130,33 @@ impl<'a> Builder<'a> {
                 .map(|(original, _)| original.to_owned())
                 .collect();
             astray.extend(of);
-            // Nor are the parents of what supports or qualifies something
-            // the view does not place, itself or, for evidence, by an away
-            // element of it. A premise beside it that is missing is no
-            // parent.
+            // Nor is the parent of what a relationship puts under something
+            // the view does not place: of each of its ends, and of its
+            // strategy, that no line of it is drawn to. By an away element,
+            // that of evidence for its support alone ([`Self::attaches`]).
+            let mut under: HashSet<(&str, &str)> = HashSet::new();
+            for edge in view
+                .edges
+                .iter()
+                .filter(|edge| partial.contains(edge.relationship.as_str()))
+            {
+                under.extend(hangs(edge).map(|(node, ..)| (edge.relationship.as_str(), node)));
+            }
             for id in &partial {
                 let held = (self.case.document.get(id)).filter(|each| !each.is_counter());
                 let Some(each) = held else { continue };
-                let missing = |id: &str| !place.contains_key(id);
-                if each.target().is_some_and(|of| missing(of.as_str())) {
-                    for from in each.sources() {
-                        let original = self.original(from.as_str());
-                        let evidence = original.filter(|(_, evidence)| *evidence);
-                        astray.extend(evidence.map(|(original, _)| original.to_owned()));
-                        astray.insert(from.as_str().to_owned());
+                let (sources, reasoning) = (each.sources(), each.reasoning());
+                let ends = sources.iter().chain(reasoning.iter().copied());
+                for end in ends.map(|end| end.as_str()) {
+                    if !place.contains_key(end) || under.contains(&(*id, end)) {
+                        continue;
                     }
+                    if each.kind() != SacmKind::AssertedContext
+                        && let Some((original, true)) = self.original(end)
+                    {
+                        astray.insert(original.to_owned());
+                    }
+                    astray.insert(end.to_owned());
                 }
             }
         }
