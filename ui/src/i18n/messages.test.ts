@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { initialLanguage, isExportRefusal, nameList, translate, type Language, type MessageKey } from './messages';
+import { initialLanguage, initialTheme, isExportRefusal, nameList, translate, type Language, type MessageKey } from './messages';
 
 describe('messages', () => {
   it('fills the values in either language', () => {
@@ -14,6 +14,16 @@ describe('messages', () => {
     expect(initialLanguage('', ['ja-JP', 'en'])).toBe('ja');
     expect(initialLanguage('', ['sv'])).toBe('en');
     expect(initialLanguage('?lang=fr', [])).toBe('en');
+  });
+
+  it('starts in the choices kept, unless the address asks for others (#2032)', () => {
+    expect(initialLanguage('', ['en-GB'], 'ja')).toBe('ja');
+    expect(initialLanguage('', ['ja-JP'], 'en')).toBe('en');
+    expect(initialLanguage('?lang=en', ['ja-JP'], 'ja')).toBe('en');
+    expect(initialTheme('')).toBe('system');
+    expect(initialTheme('', 'dark')).toBe('dark');
+    expect(initialTheme('?theme=light', 'dark')).toBe('light');
+    expect(initialTheme('?theme=blue', 'dark')).toBe('dark');
   });
 });
 

@@ -14,6 +14,7 @@ import { answerCause, errorOf, fileOf, startCause, type StartCause } from './cor
 import { contentTotal, createStartProgress, readAll, type StartProgress } from './core/startProgress';
 import type { CoreDownload, Port } from './core/workerLink';
 import type { FurtherPatterns } from './patterns/shipped';
+import { loadLanguage } from './shell/layout';
 import type { CentreView } from './shared/centreView';
 import './app.css';
 
@@ -27,7 +28,7 @@ const FACE_URLS: Record<FaceName, string> = { ...measuredFontUrls, ...japaneseFo
 // The browser downloads the core as well as the faces; the desktop
 // application's core is in its shell.
 const desktop = inDesktop();
-const language = initialLanguage(location.search, navigator.languages);
+const language = initialLanguage(location.search, navigator.languages, loadLanguage());
 // The Japanese faces are fetched at the start in the desktop, which reads
 // every face from its own files, and in the browser when the interface
 // starts in Japanese; else in the browser only once a text needs them
@@ -175,7 +176,11 @@ export function startApplication({ views, patterns, worker }: ApplicationOptions
   const wasm = desktop ? null : loadWasm(worker);
   const root = document.getElementById('root');
   if (!root) return;
-  createRoot(root).render(
+  // A build's stylesheet, added by public/splash.js (#2027): nothing is drawn
+  // without it, and until it is there index.html's splash stays. The
+  // development server's comes with this script.
+  const { afStyle } = window as { afStyle?: Promise<unknown> };
+  const draw = () => createRoot(root).render(
     <StrictMode>
       <IconLine>
         <App
@@ -190,4 +195,6 @@ export function startApplication({ views, patterns, worker }: ApplicationOptions
       </IconLine>
     </StrictMode>,
   );
+  if (afStyle) void afStyle.then(draw);
+  else draw();
 }

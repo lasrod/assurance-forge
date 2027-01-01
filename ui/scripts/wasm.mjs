@@ -10,10 +10,11 @@
 // thread, and takes minutes on the core.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { coreSize } from './wasm-size.mjs';
 import { wasmTools } from './wasm-tools.mjs';
 
 const ui = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -45,7 +46,11 @@ env.WASM_PACK_CACHE = none;
 const build = (name, folder, ...more) =>
   run('wasm-pack', ['build', '--mode', 'no-install', `../crates/${name}`, '--release', '--target', 'web', '--out-dir', `../../ui/src/${folder}`, '--out-name', name.replaceAll('-', '_'), ...more], env);
 
-build('af-wasm', 'wasm');
+// The core is compiled for its size (crates/af-wasm/size.toml, #2026), and may not outgrow its limit unseen.
+build('af-wasm', 'wasm', '--', '--config', join(ui, '..', 'crates', 'af-wasm', 'size.toml'));
+const { within, text } = coreSize(statSync(join('src', 'wasm', 'af_wasm_bg.wasm')).size);
+console[within ? 'log' : 'error'](`wasm: ${text}`);
+if (!within && process.env.CI) process.exit(1);
 build('af-export-wasm', 'wasm-export', '--no-opt');
 const module = join('src', 'wasm-export', 'af_export_wasm_bg.wasm');
 // -O, as wasm-pack does.

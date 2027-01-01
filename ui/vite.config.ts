@@ -357,8 +357,83 @@ function viewer(): Plugin {
   };
 }
 
+/** The splash's stylesheet, as index.html links it. */
+const SPLASH_LINK = /[ \t]*<link rel="stylesheet" href="\/src\/design\/splash\.css" \/>\r?\n/;
+/** And its script. */
+const SPLASH_SCRIPT = '<script src="/splash.js"></script>';
+
+/**
+ * What a build's page fetches first (#2027, #2028). The splash's stylesheet
+ * stays a file of its own, in the head, and the application's is the splash's
+ * script's to fetch and then add (`data-style`): one written in the page holds
+ * up its paint, in WebKit wherever it stands.
+ * The application waits for it (src/application.tsx). And that script is told
+ * the core's worker (`data-core`), to start it; not where the build has
+ * another beside it, an application's own (`ApplicationOptions.worker`): which
+ * of them is its core's is that application's script's to say, which starts it.
+ * The development server serves index.html as it is written.
+ */
+function startFiles(): Plugin {
+  return {
+    name: 'assurance-forge-start-files',
+    apply: 'build',
+    config: () => ({ build: { rolldownOptions: { input: { index: resolve(__dirname, 'index.html'), splash: resolve(__dirname, 'src/design/splash.css') } } } }),
+    transformIndexHtml: {
+      order: 'pre',
+      handler(html) {
+        if (!SPLASH_LINK.test(html)) throw new Error('vite.config.ts: index.html does not link src/design/splash.css');
+        return html.replace(SPLASH_LINK, '');
+      },
+    },
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const page = bundle['index.html'];
+        if (page?.type !== 'asset') throw new Error('vite.config.ts: no index.html in the build');
+        const one = (pattern: RegExp) => {
+          const names = Object.keys(bundle).filter((name) => pattern.test(name));
+          if (names.length !== 1) throw new Error(`vite.config.ts: ${names.length} files in the build for ${pattern}, not one`);
+          return `/${names[0]}`;
+        };
+        let html = String(page.source);
+        const links = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\r?\n?/g) ?? [];
+        const style = /href="\/assets\/([\w.-]+)"/.exec(links[0] ?? '')?.[1];
+        if (links.length !== 1 || !style) throw new Error(`vite.config.ts: index.html links ${links.length} stylesheets of the application's, not one`);
+        if (!html.includes(SPLASH_SCRIPT)) throw new Error('vite.config.ts: index.html does not run splash.js');
+        const workers = Object.keys(bundle).filter((name) => /^assets\/[\w.-]*worker-[\w-]+\.js$/.test(name));
+        if (workers.length === 0) throw new Error('vite.config.ts: no worker in the build');
+        const core = workers.length === 1 ? ` data-core="/${workers[0]}"` : '';
+        html = html
+          .replace(links[0], '')
+          .replace('</title>', `</title>\n    <link rel="stylesheet" href="${one(/^assets\/splash-[\w-]+\.css$/)}">`)
+          .replace(SPLASH_SCRIPT, `<script src="/splash.js"${core} data-style="${style}"></script>`);
+        page.source = html;
+      },
+    },
+  };
+}
+
+/**
+ * The preview with the web application's headers answers for a file under
+ * `/assets` whole each time. The hosting has such a file asked for once and
+ * for good, and its "not modified" has every header; Vite's has none of them,
+ * and WebKit refuses a worker whose answer has no Cross-Origin-Embedder-Policy.
+ */
+function previewAssetsWhole(): Plugin {
+  return {
+    name: 'assurance-forge-preview-assets-whole',
+    configurePreviewServer(server) {
+      if (process.env.AF_PREVIEW_HEADERS !== '1') return;
+      server.middlewares.use((request, _response, next) => {
+        if (request.url?.startsWith('/assets/')) delete request.headers['if-none-match'];
+        next();
+      });
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), changelogRead(), startSizesKnown()],
+  plugins: [react(), startFiles(), previewAssetsWhole(), samples(), viewer(), japaneseFaces(), version(), licencesListed(), changelogRead(), startSizesKnown()],
   define: { __AF_BUILD__: JSON.stringify(BUILD), __AF_START_SIZES__: JSON.stringify(START_SIZES) },
   // Its own port, and only that one: the desktop application's debug build
   // loads this address (crates/af-desktop/tauri.conf.json), and must never be

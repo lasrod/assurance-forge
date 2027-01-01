@@ -134,13 +134,16 @@ import {
   panelsSizable,
   loadPanels,
   loadProblemFilters,
+  loadTheme,
   panelOn,
   saveDevelopment,
   saveHideRecent,
+  saveLanguage,
   saveSharedOnce,
   saveLayout,
   savePanels,
   saveProblemFilters,
+  saveTheme,
   shownLayout,
   viewShown,
   type PanelChoices,
@@ -279,7 +282,7 @@ export function App({
 }) {
   const [language, setLanguage] = useState<Language>(initialLanguage);
   const [layout, setLayout] = useState<WorkspaceLayout>(loadLayout);
-  const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search));
+  const [theme, setTheme] = useState<ThemeChoice>(() => initialTheme(location.search, loadTheme()));
   const input = useRef<HTMLInputElement>(null);
 
   // View ▸ Hide recent files (#1899). Where the choice could not be kept, it
@@ -3379,9 +3382,15 @@ export function App({
         secondLanguage={hasFile && editLanguages ? { has: editLanguages.second !== null, reason: editReadOnly ?? null, onAction: startSecond } : null}
         panels={hasFile ? { all: panelNames, on: panelsOn, onChange: setPanels, sizesReason: panelSizesReason, onSizes: () => setPanelSizesShown(true) } : null}
         theme={theme}
-        onThemeChange={setTheme}
+        onThemeChange={(next) => {
+          setTheme(next);
+          saveTheme(next);
+        }}
         language={language}
-        onLanguageChange={setLanguage}
+        onLanguageChange={(next) => {
+          setLanguage(next);
+          saveLanguage(next);
+        }}
         onAgents={core?.agents ? agentLink.show : null}
         // The web application is in beta: stamped so, with where to report a problem.
         beta={inDesktop() ? null : { report: productOpener.link(REPORT_PROBLEM) }}

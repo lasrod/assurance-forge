@@ -6,6 +6,7 @@
 // cannot be downloaded it says so, with Reload focused.
 
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { wait } from './waits';
 
 const splash = (page: Page) => page.getByTestId('startup-splash');
 
@@ -57,6 +58,118 @@ test('says it in Japanese where the browser asks for it, and offers a reload if 
   await expect(splash(page).locator('.datum-progress-detail')).toHaveText('進んでいません。');
   await expect(splash(page).getByRole('status')).toHaveText('進んでいません。');
   await expect(splash(page).getByRole('button', { name: 'ページを再読み込み' })).toBeVisible();
+});
+
+test('keeps the theme and the language chosen, the splash in them too, unless the address asks for others (#2032)', async ({ page, context }) => {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(splash(page)).toHaveCount(0);
+  const choose = async (view: string, appearance: string, which: string, choice: string) => {
+    await page.getByRole('menuitem', { name: view, exact: true }).click();
+    await page.getByRole('menuitem', { name: appearance }).click();
+    await page.getByRole('menuitem', { name: which }).click();
+    await page.getByRole('menuitemradio', { name: choice }).click();
+  };
+  await choose('View', 'Appearance', 'Theme', 'Dark');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await choose('View', 'Appearance', 'Language', '日本語');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  // Loaded again: the application is in both.
+  await page.reload();
+  await expect(splash(page)).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  await expect(page.locator('#root [data-datum-theme="dark"]').first()).toBeAttached();
+  // And so is the splash, before any script of the application's.
+  await noScript(context);
+  await page.goto('/', PAINTED);
+  await expect(splash(page).getByRole('progressbar', { name: '読み込み中', exact: true })).toBeVisible();
+  await expect(splash(page)).toHaveCSS('background-color', 'rgb(14, 17, 18)');
+  await page.goto('/?lang=en&theme=light', PAINTED);
+  await expect(splash(page).getByRole('progressbar', { name: 'Loading', exact: true })).toBeVisible();
+  await expect(splash(page)).toHaveCSS('background-color', 'rgb(228, 230, 221)');
+});
+
+test('is painted without the application’s stylesheet, which the application waits for (#2027)', async ({ page, context }) => {
+  let release = () => undefined as void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let held = 0;
+  await context.route('**/assets/index-*.css', async (route) => {
+    held += 1;
+    await released;
+    await route.continue();
+  });
+  await page.goto('/?lang=en', PAINTED);
+  // Painted, as the browser itself says, and not only in the document.
+  await expect.poll(() => page.evaluate(() => performance.getEntriesByName('first-contentful-paint').length)).toBe(1);
+  await expect(splash(page)).toHaveCSS('background-color', 'rgb(228, 230, 221)');
+  await expect.poll(() => held).toBe(1);
+  // index.html's own: the application, its script here and run, has drawn nothing unstyled.
+  await page.waitForFunction(() => !('afEarlyCore' in window));
+  await expect(page.locator('#af-splash')).toBeVisible();
+  release();
+  await expect(page.getByTestId('welcome')).toBeVisible();
+});
+
+test('says nothing moves only while nothing does, the application’s script here and its stylesheet not (#2027, #2028)', async ({ page, context }) => {
+  await context.route('**/assets/index-*.css', () => undefined);
+  const release = await heldCore(context);
+  await page.clock.install();
+  await page.goto('/?lang=en', PAINTED);
+  // The script has run, and taken the core's worker over from the splash's.
+  await page.waitForFunction(() => document.querySelector('script[data-core]') && !('afEarlyCore' in window));
+  await page.clock.runFor(15_000);
+  const detail = page.locator('#af-splash .datum-progress-detail');
+  await expect(detail).toHaveText('No progress.');
+  await expect(detail).toBeVisible();
+  release();
+  await expect(detail).toBeHidden();
+  await expect(page.locator('#af-splash')).not.toHaveAttribute('data-stalled');
+  await expect(splash(page).getByTestId('startup-reload')).toBeHidden();
+});
+
+test('starts where the browser preloads nothing, whether it says so or not (#2027)', async ({ browser, baseURL }) => {
+  for (const says of [false, true]) {
+    const context = await browser.newContext({ baseURL });
+    await context.addInitScript((supported) => {
+      DOMTokenList.prototype.supports = () => supported;
+      // Ignored: neither loaded nor failed.
+      const append = Node.prototype.appendChild;
+      Node.prototype.appendChild = function <T extends Node>(node: T): T {
+        return node instanceof HTMLLinkElement && node.rel === 'preload' ? node : (append.call(this, node) as T);
+      };
+    }, says);
+    const page = await context.newPage();
+    await page.goto('/?lang=en');
+    await expect(page.getByTestId('welcome')).toBeVisible({ timeout: wait(15_000) });
+    await context.close();
+  }
+});
+
+test('the application’s stylesheet, not loaded, is said as a part that is missing (#2027)', async ({ page, context }) => {
+  await context.route('**/assets/index-*.css', (route) => route.abort());
+  await page.goto('/?lang=en');
+  await expect(page.locator('#af-splash')).toHaveAttribute('data-phase', 'failed');
+  await expect(failure(page).last()).toHaveText('AF-START-005');
+});
+
+test('the core is asked for before the application’s script has come, and once (#2028)', async ({ page, context }) => {
+  let release = () => undefined as void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  await context.route('**/assets/index-*.js', async (route) => {
+    await released;
+    await route.continue();
+  });
+  const asked: string[] = [];
+  context.on('request', (request) => {
+    if (/\/(wasm\.worker|af_wasm_bg)-[\w-]+\.(js|wasm)$/.test(request.url())) asked.push(request.url().replace(/^.*\/|-[\w-]+(?=\.\w+$)/g, ''));
+  });
+  await page.goto('/?lang=en', PAINTED);
+  await expect.poll(() => asked).toEqual(['wasm.worker.js', 'af_wasm_bg.wasm']);
+  await expect(page.locator('#af-splash')).toBeVisible();
+  release();
+  await expect(page.getByTestId('welcome')).toBeVisible();
+  expect(asked).toEqual(['wasm.worker.js', 'af_wasm_bg.wasm']);
 });
 
 /** The label's text size and the reload button's height, as drawn. */
