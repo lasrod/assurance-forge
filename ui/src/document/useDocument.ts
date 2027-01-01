@@ -212,9 +212,10 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * What the core showed from each revision on, the case (null) or a
    * proposal: an Undo waiting its turn is of what was on screen when it was
    * pressed (#1997). `by` an accept or Undo itself, where it was not the
-   * user's going from one to the other.
+   * user's going from one to the other. `review` the count of the reviews
+   * opened: a proposal's id says nothing of its review.
    */
-  const crossings = useRef<{ revision: number; proposal: string | null; by: 'accept' | 'undo' | null }[]>([]);
+  const crossings = useRef<{ revision: number; proposal: string | null; review: number; by: 'accept' | 'undo' | null }[]>([]);
   /** The revision Undo itself closed or opened a proposal at. */
   const undoCrossed = useRef<number | null>(null);
   /** The edits not yet shown, or refused. */
@@ -1169,6 +1170,7 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
             crossings.current.push({
               revision: result.revision,
               proposal: result.result === 'shown' ? (result.proposal ?? null) : null,
+              review: reviewsOpened.current,
               by: said?.kind === 'proposalAccepted' ? 'accept' : undoCrossed.current === result.revision ? 'undo' : null,
             });
           }
@@ -1394,7 +1396,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
     return () => {
       const now = crossings.current.at(-1);
       const seen = crossings.current.filter((each) => each.revision <= pressed || (each.by !== null && each.proposal === null)).at(-1);
-      if ((now?.proposal ?? null) === (seen?.proposal ?? null)) return null;
+      const same = (now?.proposal ?? null) === (seen?.proposal ?? null);
+      if (same && (!now?.proposal || now.review === seen?.review)) return null;
       return now?.by === 'undo' ? 'undo' : 'user';
     };
   }, []);

@@ -372,6 +372,24 @@ describe('what a command is asked of', () => {
     });
   }
 
+  it('an Undo of a proposal is not of the one with its id in a review opened since (#1997)', async () => {
+    await shows('P1');
+    await settle();
+    const pressed = doc.crossedSince();
+    await shows(null);
+    await shows('P1');
+    await settle();
+    expect(pressed()).toBeNull();
+    const opened = { result: 'opened', revision: revision + 1, findings: 0, marks: 0, proposals: 1, stale: 0, orphaned: 0 } as const;
+    revision += 1;
+    await act(async () => void doc.openReview(async () => opened as never, nothing));
+    await settle();
+    await shows('P1');
+    await settle();
+    expect(pressed()).toBe('user');
+    expect(doc.crossedSince()()).toBeNull();
+  });
+
   it('an Undo can tell that another is shown than was on screen at its press, but by an accept or by Undo itself (#1997)', async () => {
     const closes = (said: Parameters<typeof doc.proposal>[1], undoes = false) =>
       act(async () =>
