@@ -147,11 +147,7 @@ async function edits(core: Core): Promise<void> {
   await did(core.renumber([first], revision));
   await did(core.setStatementLanguage(top, 'ja', 'de', 'refuse'));
   await did(core.removeStatementText(top, 'de'));
-  await did(core.addDescription(top, 'Another description.', 'en'));
-  const description = (await core.element(top))?.furtherDescriptionKeys[0] ?? '';
-  await did(core.setDescriptionText(top, description, 'Reworded.', 'en'));
   await did(core.removeDescription(top, 'nothing'));
-  await did(core.removeDescription(top, description));
   await did(core.setUndeveloped(second, true, revision));
   await did(core.setUninstantiated(second, true, revision));
   await did(core.setPublic(first, true, revision));
@@ -384,6 +380,10 @@ async function patterns(core: Core, runtime: Runtime): Promise<void> {
   await core.declareParameter('{system}', 'The system argued over.', 'Glossary');
   await readAll(core);
   await core.open(await runtime.sample('sample.sacm.xmi'), 'sample.sacm.xmi');
+  // Its G1 holds a description after its statement (#1364).
+  const description = (await core.element('G1'))?.furtherDescriptionKeys[0] ?? 'nothing';
+  await core.setDescriptionText('G1', description, 'Reworded.', 'en');
+  await core.removeDescription('G1', description);
   const ask = {
     goal: 'G2',
     values: [{ token: '{software}', value: 'The control software' }],

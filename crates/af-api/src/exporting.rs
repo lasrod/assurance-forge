@@ -209,6 +209,66 @@ pub(crate) fn mark_links(engine: &mut Engine, view: &View, laid: &mut af_layout:
     }
 }
 
+/// Marks the identifier of each Solution of `laid` whose locations hold one
+/// web address, in `language`, as that address (#2019): a click there opens
+/// it. With several nothing says which would open, so none is marked: its
+/// menu lists them. An away solution's evidence is the cited one's (V1).
+/// After [`mark_links`], whose addresses are counted first.
+pub(crate) fn mark_evidence(
+    document: &sacm::model::Document,
+    view: &View,
+    language: &str,
+    laid: &mut af_layout::Diagram,
+) {
+    let mut opens: std::collections::HashMap<&str, String> = std::collections::HashMap::new();
+    for node in &view.nodes {
+        if node.kind != af_gsn::view::NodeKind::Solution || node.away.is_some() {
+            continue;
+        }
+        let locations = af_registers::evidence::locations(document, &node.id, language);
+        // The candidates, as the page's parser says which of them opens.
+        let addresses: std::collections::BTreeSet<&str> = locations
+            .iter()
+            .flat_map(|text| {
+                af_weblink::candidates(text)
+                    .into_iter()
+                    .map(move |range| &text[range])
+            })
+            .collect();
+        if let (Some(address), 1) = (addresses.first(), addresses.len()) {
+            opens.insert(node.id.as_str(), (*address).to_owned());
+        }
+    }
+    if opens.is_empty() {
+        return;
+    }
+    for node in &mut laid.nodes {
+        let Some(address) = opens.get(node.id.as_str()) else {
+            continue;
+        };
+        let occurrence = node
+            .links
+            .iter()
+            .map(|mark| mark.occurrence.saturating_add(1))
+            .max()
+            .unwrap_or(0);
+        let marks: Vec<af_layout::LinkMark> = node
+            .text
+            .iter()
+            .filter(|line| line.role == af_layout::TextRole::Identifier)
+            .map(|line| af_layout::LinkMark {
+                address: address.clone(),
+                occurrence,
+                x: line.x,
+                baseline: line.baseline,
+                width: line.width,
+                size: line.size,
+            })
+            .collect();
+        node.links.extend(marks);
+    }
+}
+
 /// The problems an interactive export carries (X7, DX16): the list's errors
 /// and warnings, as codes and arguments. Information is not a defect, and
 /// the review's open findings are their own choice (`export_findings`),

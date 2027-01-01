@@ -295,6 +295,10 @@ impl Core {
                         .and_then(|catalogue| af_sccg::profile_of(catalogue, role))
                         .map(|profile| profile.id.clone()),
                 }),
+            counter: view
+                .edges
+                .iter()
+                .any(|edge| edge.kind == view::EdgeKind::Challenge && edge.from == id),
             away: node.away.as_ref().map(|away| contract::ElementAway {
                 cites: away.cites.clone(),
                 module: away.module_name.clone(),

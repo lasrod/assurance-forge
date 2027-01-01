@@ -75,19 +75,6 @@ impl WasmCore {
         json(&self.core.remove_statement_text(id, language))
     }
 
-    /// Adds a description to the node `id` after its others, holding `text`
-    /// in `language`, one of `editLanguages` (W97, #1364). `EditResult` as
-    /// JSON.
-    #[wasm_bindgen(js_name = addDescription)]
-    pub fn add_description(
-        &mut self,
-        id: &str,
-        text: &str,
-        language: &str,
-    ) -> Result<String, JsError> {
-        json(&self.core.add_description(id, text, language))
-    }
-
     /// Sets the text in `language` of the node `id`'s further description
     /// `key`, its SACM id as the details give it, to `text` (W98, #1364).
     /// `EditResult` as JSON.

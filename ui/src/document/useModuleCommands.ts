@@ -11,13 +11,16 @@ export function useModuleCommands({ coreRef, shown, edit }: Pick<Edits, 'coreRef
    * selection stays if it is still drawn.
    */
   const moduleEdit = useCallback(
-    async (run: Parameters<Edits['edit']>[0], onShown: EditShown, said: DocumentState): Promise<GlossaryAnswer> => {
+    async (run: Parameters<Edits['edit']>[0], onShown: EditShown, said: DocumentState, onMade?: (revision: number) => void): Promise<GlossaryAnswer> => {
       let element: string | null = null;
       let code: string | null = null;
       const outcome = await edit(
         async (on, following) => {
           const result = await run(on, following);
-          if (result.result === 'applied') element = result.element;
+          if (result.result === 'applied') {
+            element = result.element;
+            onMade?.(result.revision);
+          }
           if (result.result === 'refused') code = result.code;
           return result;
         },
@@ -73,21 +76,21 @@ export function useModuleCommands({ coreRef, shown, edit }: Pick<Edits, 'coreRef
     if (!on) return null;
     return on.contractTable(id);
   }, [coreRef]);
-  /** Renames the argument package or, when `contract`, the contract module `id` (W58, W73). */
+  /** Renames the argument package or, when `contract`, the contract module `id` (W58, W73). `onMade` hears the revision it made. */
   const renameModule = useCallback(
-    (id: string, name: string, onShown: EditShown, contract = false) =>
-      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim(), contract }),
+    (id: string, name: string, onShown: EditShown, contract = false, onMade?: (revision: number) => void) =>
+      moduleEdit((on) => on.renameModule(id, name), onShown, { kind: 'moduleRenamed', name: name.trim(), contract }, onMade),
     [moduleEdit],
   );
   /**
    * Sets the case's own name, that of its package `id` (W93), in `language`
    * (LG6), which leaves it in `written`, and is all that changes when it is
-   * `retagged`, as the Case Explorer on screen offered it: at another revision the core refuses it as out of date.
+   * `retagged`, as the Case Explorer on screen offered it: at another revision the core refuses it as out of date. `onMade` hears the revision it made.
    */
   const setCaseName = useCallback(
-    (id: string, name: string, language: string, { written, retagged }: { written: string | null; retagged: boolean }, onShown: EditShown) => {
+    (id: string, name: string, language: string, { written, retagged }: { written: string | null; retagged: boolean }, onShown: EditShown, onMade?: (revision: number) => void) => {
       const revision = shown.current ?? 0;
-      return moduleEdit(async (on, following) => on.setCaseName(id, name, language, await following(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written, retagged });
+      return moduleEdit(async (on, following) => on.setCaseName(id, name, language, await following(revision)), onShown, { kind: 'caseRenamed', name: name.trim(), language: written, retagged }, onMade);
     },
     [shown, moduleEdit],
   );

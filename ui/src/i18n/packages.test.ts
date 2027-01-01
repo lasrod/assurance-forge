@@ -11,7 +11,7 @@ describe('packageKind', () => {
     expect(packageKind('ArgumentPackage', en)).toBe('Argument');
     expect(packageKind('ArgumentPackageInterface', en)).toBe('Argument interface');
     expect(packageKind('TerminologyPackageBinding', en)).toBe('Glossary binding');
-    expect(packageKind('ArtifactPackage', ja)).toBe('成果物');
+    expect(packageKind('ArtifactPackage', ja)).toBe('証拠文書');
     expect(packageKind('ArgumentPackageInterface', ja)).toBe('論証インターフェース');
   });
 

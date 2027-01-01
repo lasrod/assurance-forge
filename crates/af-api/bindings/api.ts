@@ -710,6 +710,12 @@ sccg: ElementSccg | null,
  */
 away: ElementAway | null, 
 /**
+ * It challenges something: a challenge line leaves it (E5; GSN v3
+ * §1:6.2), which makes a Goal a counter goal and a Solution counter
+ * evidence (#2018).
+ */
+counter: boolean, 
+/**
  * A module or contract reference (R27, R28): what it names. Its
  * identifier is that module's or contract's (MX5), changed there
  * (`AF-EDIT-075`); its name and statement are its own. Null for any
@@ -3557,7 +3563,13 @@ unmarked?: Array<Unmarked>,
  * edits to make again, which opening them would lose: they were
  * made after the accept, on what it left.
  */
-reopened?: Array<string>, } | { "result": "refused", code: string, } | { "result": "refused", code: string, finding: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
+reopened?: Array<string>, 
+/**
+ * Of an undo or a redo: the revision the edit taken back, or made
+ * again, was first made at, so what it did can be said (#2023).
+ * Absent for any other command.
+ */
+edit?: number, } | { "result": "refused", code: string, } | { "result": "refused", code: string, finding: string, } | { "result": "unchanged" } | { "result": "reviewed", reviewRevision: number, } | { "result": "shown", revision: number, proposal: string | null, };
 
 export type History = { revision: number, 
 /**
@@ -3565,12 +3577,23 @@ export type History = { revision: number,
  */
 canUndo: boolean, canRedo: boolean, 
 /**
+ * The edit Undo would take back, by the revision it was first made at:
+ * what the shell puts its own steps, as a kind of problem hidden,
+ * between (#2023). Absent with none.
+ */
+undoes?: number, 
+/**
  * The finding whose last decision Undo takes back next, before any
  * change of the case, with `take_back_finding` (#1929): of those
  * confirmed together, which it takes back in one step, the first;
  * absent for none, and while a proposal is open.
  */
 takesBack?: string, 
+/**
+ * Where that decision is among those Undo can take back, which tells
+ * it from another on the same finding (#2023). Absent with none.
+ */
+takesBackAt?: number, 
 /**
  * The case has changes that are not saved: it is not in the state it
  * was opened or last saved in. Undo back to that state is saved again

@@ -681,9 +681,6 @@ impl Planner<'_> {
                 Made::Nothing,
             );
         }
-        // Its further descriptions are made after it, only where it is: in
-        // English or the second language, as an edit writes it (LG2).
-        let stated = statement.keys().any(|language| self.writes(language));
         // The first value of each language: a second is what the
         // comparison then reports, as no edit writes two.
         for (language, mut values) in statement {
@@ -699,94 +696,28 @@ impl Planner<'_> {
                 Made::Nothing,
             );
         }
-        self.further(&id, stated);
+        self.further(&id);
         self.participant(&id);
     }
 
-    /// Whether an edit writes a text in `language`: English or the case's
-    /// second language (LG2); any other is refused (AF-EDIT-127).
-    fn writes(&self, language: &str) -> bool {
-        let key = texts::language_key(language);
-        key == ENGLISH || Some(key) == self.plan.second.as_deref().map(texts::language_key)
-    }
-
-    /// A node's descriptions after the first (#1364), as a user makes them
-    /// in Element Properties: each added in its first language
-    /// (`addDescription`, W97), then its other languages set
-    /// (`setDescriptionText`, W98), in the file's order. The first value
-    /// of each language, as for the statement; only those in English or
-    /// the second language, as an edit writes them (LG2). With no
-    /// statement `stated`, none is made: the first would be the statement
-    /// (AF-EDIT-137). A description that cannot be made, so, is reported,
-    /// and takes no place among the rebuilt node's.
-    fn further(&mut self, id: &str, stated: bool) {
+    /// A node's descriptions after the first (#1364): a file's are shown,
+    /// edited and removed, and no command the interface issues makes one
+    /// (#2017), so a node with any is reported, once. One with no text says
+    /// nothing, and is not.
+    fn further(&mut self, id: &str) {
         let Some(element) = self.document.get(id) else {
             return;
         };
-        let further: Vec<texts::Texts> = texts::every_description(element)
+        if texts::every_description(element)
             .into_iter()
             .skip(1)
-            .collect();
-        // Its place among the rebuilt node's descriptions: one with no
-        // text is not made, as no edit makes an empty one, which the
-        // comparison then reports.
-        let mut index = 0;
-        for described in further {
-            if described.is_empty() {
-                continue;
-            }
-            if !stated {
-                self.unplanned(
-                    format!("descriptions {id}"),
-                    Why::NoCommand,
-                    "a further description of a node whose statement is not made: the first description added would be its statement (AF-EDIT-137)",
-                );
-                continue;
-            }
-            // Only the languages an edit writes; the others are reported
-            // with the case's languages (`language <tag>`).
-            let mut described: Vec<(String, Vec<String>)> = described
-                .into_iter()
-                .filter(|(language, _)| self.writes(language))
-                .collect();
-            if described.is_empty() {
-                self.unplanned(
-                    format!("descriptions {id}"),
-                    Why::NoCommand,
-                    "a further description in no language an edit writes, English or the second (LG2)",
-                );
-                continue;
-            }
-            index += 1;
-            // English first, then the second language: it is added in the
-            // first.
-            let second = self.plan.second.clone();
-            described.sort_by_key(|(language, _)| {
-                let key = texts::language_key(language);
-                (
-                    key != ENGLISH,
-                    Some(key) != second.as_deref().map(texts::language_key),
-                )
-            });
-            for (at, (language, mut values)) in described.into_iter().enumerate() {
-                let text = values.remove(0);
-                let construct = format!("descriptions {id}");
-                let command = if at == 0 {
-                    Command::AddDescription {
-                        element: id.to_owned(),
-                        text,
-                        language,
-                    }
-                } else {
-                    Command::SetDescriptionText {
-                        element: id.to_owned(),
-                        index,
-                        text,
-                        language,
-                    }
-                };
-                self.step(construct, command, Made::Nothing);
-            }
+            .any(|described| !described.is_empty())
+        {
+            self.unplanned(
+                format!("descriptions {id}"),
+                Why::NoCommand,
+                "a description after the first: shown, edited and removed where a file holds it, never added (#2017)",
+            );
         }
     }
 

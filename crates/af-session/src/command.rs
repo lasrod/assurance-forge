@@ -156,6 +156,10 @@ pub enum Command {
     /// not draw. Its other language is then set with `setDescriptionText`.
     /// Refused where the node has no description (AF-EDIT-137): its first
     /// is its statement, set with `setText`. An empty text adds nothing.
+    /// Only a proposal or a recovery copy kept from before #2017 holds one:
+    /// SACM 2.3's text allows one description (SACM-MULT-001), so nothing
+    /// offers it, and it is not in what `propose` takes.
+    #[schemars(skip)]
     AddDescription {
         element: String,
         text: String,

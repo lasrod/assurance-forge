@@ -1106,13 +1106,6 @@ export interface Core {
   /** Removes the text of the node `id`'s statement in `language` (empty for none), the others kept (#1307). */
   removeStatementText(id: string, language: string): Promise<EditResult>;
   /**
-   * Adds a description to the node `id` after its others, holding `text` in
-   * `language`, one of `editLanguages` (W97, #1364): one edit, one undo
-   * step. AF-EDIT-137 where the node has no statement; `unchanged` for an
-   * empty text.
-   */
-  addDescription(id: string, text: string, language: string): Promise<EditResult>;
-  /**
    * Sets the text in `language` of the node `id`'s further description
    * `key`, its SACM id as the details give it (`furtherDescriptionKeys`),
    * to `text`, as a statement is written (W98, #1364); an empty text

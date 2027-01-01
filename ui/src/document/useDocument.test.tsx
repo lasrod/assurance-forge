@@ -132,7 +132,7 @@ const core = {
   setUndeveloped: undeveloped,
   moveTargets: async () => ({ revision, refusal: null }),
   setText,
-  addDescription: async () => made(),
+  setDescriptionText: async () => made(),
   setCovers: async () => made(),
   setEvidenceLocation: async () => made(),
   setPackageDescription: async () => made(),
@@ -1330,7 +1330,7 @@ describe('what follows an edit, a save or a change of the review (#1767, #1775)'
   it('a further description, a covered version and a location hear the revision they made, before their answer (#1812)', async () => {
     const heard: string[] = [];
     await act(async () => {
-      await doc.furtherDescription('G1', { kind: 'add', text: 'Scope', language: 'en', place: 1 }, 'goal', nothing, (at) => heard.push(`made ${at}`));
+      await doc.furtherDescription('G1', { kind: 'set', key: 'D2', place: 2, text: 'Scope', language: 'en' }, 'goal', nothing, (at) => heard.push(`made ${at}`));
       heard.push('answered');
       await doc.setCovers('Sn1', 'A1', { key: 'K', name: null, language: null, version: '2' }, nothing, {} as never, (at) => heard.push(`made ${at}`));
       heard.push('answered');
