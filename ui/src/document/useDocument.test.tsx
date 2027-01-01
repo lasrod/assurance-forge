@@ -455,6 +455,15 @@ describe('what a command is asked of', () => {
     expect(pressed()).toBe('user');
   });
 
+  it('an Undo is of what is drawn, not of a proposal opened and not drawn (#1997)', async () => {
+    const drawn = doc.diagram!.revision;
+    faces = Promise.reject(new Error('not read'));
+    await shows('P1');
+    await settle();
+    expect(doc.diagram!.revision).toBe(drawn);
+    expect(doc.crossedSince()()).toBe('user');
+  });
+
   it('one asked while the proposal is being closed does not reach the case', async () => {
     await shows('P1');
     await settle();

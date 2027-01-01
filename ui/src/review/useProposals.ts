@@ -568,16 +568,20 @@ export function useProposals({
    * the one rejected before it (#1655). Answers false when there is
    * neither, for Undo to do as it does; `notMade` once another file is open,
    * or where it took nothing back and Undo is to do nothing else (#1997).
+   * `pressedLast` says whether nothing Undo takes back was done since the press.
    */
-  const undoDecision = async (): Promise<boolean | 'notMade'> => {
+  const undoDecision = async (pressedLast: () => boolean = () => true): Promise<boolean | 'notMade'> => {
     // Undo pressed again before the first is answered takes back no more.
     if (undoingDecision.current) return 'notMade';
     const after = openedAfter.current;
     if (after === null) return false;
     const here = sameFile();
-    // Another proposal asked for since is not the one Undo is to close.
-    const asked = previewsAsked.current;
-    const shownStill = async () => (await after.here()) && asked === previewsAsked.current;
+    // What was asked since, an edit or another proposal, is not what Undo is
+    // to close: nothing but the closing itself.
+    const [asked, from] = [previewsAsked.current, doc.moment()];
+    const overtaken = (own: number) => asked !== previewsAsked.current || doc.moment() !== from + own || !pressedLast();
+    let late = false;
+    const shownStill = async () => (await after.here()) && !(late = overtaken(1));
     const mine = {};
     undoingDecision.current = mine;
     try {
@@ -606,9 +610,9 @@ export function useProposals({
         return result;
       };
       const closed = await proposal(heldTo(shownStill, close), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (at === null && (await after.here()) && asked !== previewsAsked.current) {
+      if (late) {
         await doc.editsDrawn();
-        doc.say({ kind: 'notUndone', crossed: true });
+        doc.say(pressedLast() ? { kind: 'notUndone', crossed: true } : { kind: 'notUndone' });
         return 'notMade';
       }
       const takenBack = async (): Promise<boolean> => {

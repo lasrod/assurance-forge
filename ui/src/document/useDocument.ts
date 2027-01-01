@@ -1392,7 +1392,8 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
    * Undo before this one, is followed.
    */
   const crossedSince = useCallback((): (() => 'user' | 'undo' | null) => {
-    const pressed = shown.current ?? 0;
+    // Of what is drawn: one the core made and the page could not draw is not on screen.
+    const pressed = diagramRef.current?.revision ?? shown.current ?? 0;
     return () => {
       const now = crossings.current.at(-1);
       const seen = crossings.current.filter((each) => each.revision <= pressed || (each.by !== null && each.proposal === null)).at(-1);

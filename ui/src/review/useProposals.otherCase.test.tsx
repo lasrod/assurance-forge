@@ -132,6 +132,11 @@ const core = {
     say(`open pattern ${id}`);
     return { result: 'opened', revision };
   },
+  setText: async () => {
+    say('text');
+    revision += 1;
+    return { result: 'applied', revision, element: null, created: [], changed: ['G1'], deleted: [] };
+  },
   removeProposal: async (id: string) => {
     say(`remove ${id}`);
     return showing(proposal);
@@ -666,26 +671,39 @@ it('an undo of a decision refused, or overtaken by another review, is none made 
   }
 });
 
-it('an undo of a decision closes no proposal opened while it waited (#1997)', async () => {
+it.each([
+  ['another is previewed', 'P3', true, (): void => void hook.proposalActions.preview('P3', null)],
+  [
+    'it is closed and a new one started',
+    'P9',
+    true,
+    (): void => {
+      hook.closeProposal('P2');
+      void doc.proposal((on) => on.startProposal(null, 'Ana', 0), undefined, () => undefined);
+    },
+  ],
+  ['it is edited', 'P2', false, (): void => void doc.setText('G1', 'statement', 'new', 'goal', () => undefined)],
+] as const)('an undo of a decision closes no proposal where, while it waited, %s (#1997)', async (_what, open, crossed, meanwhile) => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
   await settle();
   let answer: () => void = () => undefined;
   // Answered of P2, and told once P3 is shown.
   waits = { call: 'history', until: new Promise((resolve) => (answer = resolve)) };
   let undone: boolean | 'notMade' | null = null;
-  await act(async () => void hook.undoDecision().then((said) => (undone = said)));
+  const pressed = doc.done();
+  await act(async () => void hook.undoDecision(() => doc.done() === pressed).then((said) => (undone = said)));
   await settle();
   expect(undone).toBeNull();
-  await act(async () => void hook.proposalActions.preview('P3', null));
+  await act(async () => meanwhile());
   await settle();
-  expect(proposal).toBe('P3');
+  expect(proposal).toBe(open);
   told = [];
   await act(async () => answer());
   await settle();
   expect(undone).toBe('notMade');
   expect(told).toEqual([]);
-  expect(proposal).toBe('P3');
-  expect(doc.state).toMatchObject({ kind: 'notUndone', crossed: true });
+  expect(proposal).toBe(open);
+  expect(doc.state).toEqual(crossed ? { kind: 'notUndone', crossed } : { kind: 'notUndone' });
 });
 
 it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {

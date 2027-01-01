@@ -956,7 +956,7 @@ export function App({
       // pressed for; the one the proposal was opened after still is.
       const now = crossed();
       const taken = now === null && (await takeBackLatest.current(undefined, () => done() === pressed && crossed() === null, going));
-      const undone = taken || (await undoDecisionLatest.current());
+      const undone = taken || (await undoDecisionLatest.current(() => done() === pressed));
       if (undone === true) made();
       if (undone) return;
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
