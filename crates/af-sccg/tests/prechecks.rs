@@ -558,14 +558,16 @@ fn issue_2006_a_japanese_term_in_a_location_is_read_as_an_english_one() {
         ("reports/最新/spec-v.pdf", true),
         ("https://example.org/spec?state=最新", true),
         ("https://example.org/spec?最新=1", false),
+        ("reports/list?最新=1", false),
+        ("reports/list?state=最新", true),
         ("reports/最新版一覧.pdf", false),
         ("最新の仕様書", true),
     ];
     for (check, cases) in [
-        ("check-evidence-citation-precision", ev4),
-        ("check-evidence-state-fixed", ev8),
+        ("check-evidence-citation-precision", &ev4[..]),
+        ("check-evidence-state-fixed", &ev8[..]),
     ] {
-        for (location, fires) in cases {
+        for &(location, fires) in cases {
             assert_eq!(
                 !on(check, &[location]).is_empty(),
                 fires,

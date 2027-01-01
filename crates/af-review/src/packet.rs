@@ -2112,15 +2112,22 @@ impl<'a> Builder<'a> {
         ])
     }
 
-    /// Each term of the glossary the packet's texts use, in the glossary's
-    /// order (L1 to L4).
+    /// Each term of the glossary the packet's texts use, its elements' names
+    /// among them, in the glossary's order (L1 to L4).
     fn glossary(&self, named: &[String]) -> Built {
         let matcher = Matcher::new(self.sources.glossary);
         let used: BTreeSet<String> = named
             .iter()
             .filter_map(|id| self.node(id))
-            .flat_map(|node| matcher.find(&text(node)))
-            .map(|occurrence| occurrence.term.to_string())
+            .flat_map(|node| {
+                let name = own_name(node).unwrap_or_default();
+                [text(node), name.to_owned()]
+            })
+            .flat_map(|said| {
+                let found = matcher.find(&said).into_iter();
+                let found = found.map(|occurrence| occurrence.term.to_string());
+                found.collect::<Vec<_>>()
+            })
             .collect();
         let terms: Vec<Value> = self
             .sources

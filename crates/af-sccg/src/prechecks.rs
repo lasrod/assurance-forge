@@ -1043,7 +1043,7 @@ fn is_address(part: &str) -> bool {
             !key.is_empty()
                 && key
                     .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+                    .all(|c| c.is_alphanumeric() || matches!(c, '-' | '_' | '.'))
         })
     });
     starts_as_address(part)

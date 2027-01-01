@@ -3990,6 +3990,14 @@ fn issue_2006_a_challengers_terms_are_in_the_glossary() {
     };
     assert_eq!(defined(&text), None, "no other text of the packet uses it");
     assert_eq!(defined(&challenged), Some(json!("Defined.")));
+    // Its name is sent too, so a term in that alone is as well.
+    let named = challenged
+        .replace("It fails on black ice.", "It fails.")
+        .replace(
+            r#"<name content="Q1"/>"#,
+            r#"<name content="On black ice"/>"#,
+        );
+    assert_eq!(defined(&named), Some(json!("Defined.")));
 }
 
 #[test]

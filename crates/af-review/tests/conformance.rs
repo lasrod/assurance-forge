@@ -523,15 +523,10 @@ impl<'a> Writer<'a> {
             other => panic!("setup: a link of type {other} is not written here"),
         };
         // The first written of a link is the one it is drawn by.
-        let drawn = format!(
-            "_{}{}",
-            ["I", "X", "K", "E"]
-                .iter()
-                .find(|kind| { written.contains(&format!(r#"xmi:id="_{kind}"#)) })
-                .copied()
-                .unwrap_or_default(),
-            self.next
-        );
+        let drawn = (written.split_once(r#"xmi:id="_"#))
+            .and_then(|(_, rest)| rest.split_once('"'))
+            .map(|(id, _)| format!("_{id}"))
+            .unwrap_or_else(|| panic!("setup: no relationship in {written}"));
         self.relationships
             .insert((from.to_owned(), to.to_owned()), drawn);
         self.push(&module, &written);
