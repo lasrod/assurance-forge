@@ -1,0 +1,10 @@
+finding F1 on G3 in Some("wording") ["CL.1"] "Not one claim. 一つの主張ではない。" Some("Split it.") Some("Ana") None Open Current at 1764000000000 None
+proposal P1 Some("An agent") Some("It says more.") after None accepted by Some("Ana") at 1764000000000 Stale at 1764000000000
+  setText Some(Statement) of ["G4"]: ["Stated by an agent."] in [Some("en")]
+proposal P2 Some("An agent") Some("It says more.") after None Open Current at 1764000000000
+  setText Some(Statement) of ["G5"]: ["Stated by an agent."] in [Some("en")]
+proposal P3 Some("An agent") Some("It says more.") after Some("P2") Open Current at 1764000000000
+  setText Some(Statement) of ["G3"]: ["Stated by an agent."] in [Some("en")]
+request R1 Element ["G3"] Some("Ana") Active at 1764000000000
+nothing found on G5 in Some("reasoning") Some("Ana") None Current at 1764000000000
+next request R2
