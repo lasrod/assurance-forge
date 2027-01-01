@@ -1284,7 +1284,7 @@ fn with_no_request_the_nodes_are_named() {
     let answer = side.answered(
         "s1",
         "review_packets",
-        &json!({ "nodes": ["G1", "no such node", "G1"] }),
+        &json!({ "nodes": ["G1", "no such node"] }),
     );
     assert_eq!(list(&answer["nodes"]).len(), 1);
     assert_eq!(answer["skipped"][0]["code"], "AF-REVIEW-001");
@@ -1462,6 +1462,60 @@ fn every_node_passed_over_can_be_had_and_is_counted() {
     let both = json!({ "nodes": ["G0"], "skipped_from": large[0] });
     let wrong = ("AF-MCP-011".to_owned(), strings(&["skipped_from"]));
     assert_eq!(side.refused("s1", "review_packets", &both), wrong);
+}
+
+/// #2005: both tools say how many of the request are passed over, also where
+/// the nodes are named, and count no node that is not the request's.
+#[test]
+fn nodes_passed_over_are_counted_where_they_are_named() {
+    let (mut side, large) = of_long_goals(3, 1);
+    // The third is not asked for.
+    let asked = [&large[0], &large[1], &"G0".to_owned()].map(String::clone);
+    side.ask(&asked);
+    let total = |answer: &Value| answer["skipped_total"].as_u64().unwrap_or_default();
+    let named = |side: &mut Side, nodes: &[&str]| {
+        let answer = side.answered("s1", "review_packets", &json!({ "nodes": nodes }));
+        assert_eq!(answer["left"], 0, "{answer}");
+        answer
+    };
+    let first = named(&mut side, &[&large[0], &large[2], "G0"]);
+    assert_eq!(total(&first), 1, "{first}");
+    let reviews = nothing_found(&first);
+    let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": reviews }));
+    let done = &recorded["reviews"][0];
+    assert!(done.get("refused").is_none() && done.get("unassessed").is_none());
+    assert_eq!(total(&recorded), 1, "{recorded}");
+    // With those of an earlier answer, each once.
+    let second = named(&mut side, &[&large[0], &large[1]]);
+    assert_eq!(total(&second), 2, "{second}");
+    assert_eq!(total(&named(&mut side, &["G0"])), 2);
+    let next = side.answered("s1", "review_packets", &json!({}));
+    assert_eq!(total(&next), 2, "{next}");
+    // One reviewed a pass at a time is done, and counted no more.
+    for (node, left) in [(&large[0], 1), (&large[1], 0)] {
+        let passes = json!({ "node": node, "passes_only": true });
+        let passes = side.answered("s1", "review_packet", &passes);
+        let pass = &passes["packet"]["passes"][0]["id"];
+        let asked = json!({ "node": node, "pass": pass });
+        let packet = side.answered("s1", "review_packet", &asked);
+        let review = json!({ "packet": packet["packet_ref"], "others_no_finding": true });
+        let recorded = side.answered("s1", "record_reviews", &json!({ "reviews": [review] }));
+        assert!(
+            recorded["reviews"][0].get("refused").is_none(),
+            "{recorded}"
+        );
+        assert_eq!(total(&recorded), left, "{recorded}");
+        assert_eq!(total(&named(&mut side, &["G0"])), left);
+    }
+}
+
+/// #2005: given again from `next` on, it would give the node again.
+#[test]
+fn a_list_that_names_a_node_twice_is_refused() {
+    let mut side = Side::granted(PRECHECKS);
+    let twice = json!({ "nodes": ["G1", "G2", "G1"] });
+    let wrong = ("AF-MCP-011".to_owned(), strings(&["nodes", "G1"]));
+    assert_eq!(side.refused("s1", "review_packets", &twice), wrong);
 }
 
 #[test]
