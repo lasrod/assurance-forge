@@ -21,6 +21,297 @@ each heading, have more for most of them.
 
 ## [Unreleased]
 
+## [0.11.0] - 2027-01-02
+
+### Upgrading
+
+- **Cases and reviews from 0.10.0 open as they are.** A Solution you have
+  already reviewed shows one guideline more, SU.11, as still to do (#2006).
+- **0.10.0 cannot open a review saved with one of these:** an agent's word that
+  a finding no longer applies, your confirmation of it, or a proposal that
+  answers several findings. Keep a copy of the review if you may go
+  back (#1929).
+- 0.10.0 opens the cases and the other reviews this release saves, and shows a
+  review pass made with the newer guidelines as out of date. It does not restore
+  unsaved work that this release kept (#1929).
+- If you start `af-mcp` with `--challenges`, take the option out of your agent's
+  setup, or `af-mcp` does not start (#1919).
+
+### Added
+
+- **Find in a safety case.** **Edit ▸ Find…** (**Ctrl+F**, **⌘F** on a Mac)
+  opens a panel that searches every element of the case, in all its modules
+  and both its languages, and its glossary, modules, findings, proposals,
+  problems and pattern packages: an identifier first, then what cites a
+  document typed, such as TR-114, then the elements with all the words, then
+  those with some of them, then what is spelled nearly as a word found
+  nowhere. "Sensors" finds "sensor", and a term's name finds its text in the
+  glossary, FMEA say, and the other way round. Each comes with the text it
+  was found in, what it lacks and what it stands under. Opening a result
+  shows it where it is read, in its module, the Glossary, the Review tab or
+  Problems, and keeps the list;
+  **F3** goes to the next, and **Back** returns to where you were.
+  **Filter** narrows the results by type, state, module, language and what
+  stands under an element, each choice with its number of results; with no
+  words it lists all that is, say, undeveloped under G4.
+  The **⋯** of a result lists what it is connected to: what challenges it,
+  what it supports and what supports it, its context, what it cites and what
+  else cites the same document, each a click away.
+  What is found is marked on the diagram too, in full or, where only some of
+  the words were found, with a thin line.
+  With nothing found, it says what was searched and what was not (#1918).
+- **An agent can search the case.** The new tool `find` gives your agent the
+  same search over MCP: where the case speaks of something, or what cites a
+  document, with why each is there and what was not looked through. It needs
+  what reading the case needs, and nothing more (#1918).
+
+- **An agent reviews many nodes at a time.** An agent asked to review a
+  large case reads the guidelines once instead of once for each node, and
+  records the results of several nodes together, so the review reads about a
+  tenth as much and takes far fewer calls. Every node is still judged on its
+  own data, and progress is still shown node by node. In Claude Code, the
+  plugin's new batch reviewer does it for more than ten nodes, after telling
+  you how it differs from one reviewer per pass (#1924).
+
+- **One proposal can answer several findings.** Your agent names every finding
+  its proposal repairs, and accepting the proposal resolves them all. Beside
+  the proposal, clear those you want to leave open. If a finding changed after
+  you read it, nothing is accepted and you see it as it is now. For agents,
+  `review` now gives what a proposal answers as a list, which breaks a client
+  that reads one id (#1929).
+
+- **Confirm several findings in one step.** When your agent has said that two
+  or more findings no longer apply, **Confirm all…** in the Review tab lists
+  each with the agent's reason. Clear those that stay open and confirm the
+  rest. Each finding then says that it was confirmed together with others, and
+  one **Undo** takes them all back (#1929).
+
+- **An element says who accepted its changes.** Element Properties lists,
+  under Review, each accepted proposal that changed the element, with who
+  accepted it and when (#1947).
+
+### Changed
+
+- **A review needs a reviewer's name.** The Review tab says at its top who is
+  reviewing; press it to change the name or to choose one already in the
+  review. With no name set you are asked for one before a finding, a decision
+  or a mark is recorded. Entries recorded earlier with no name stay as they
+  are, and what an agent files is recorded as the agent's (#1925).
+
+- **The Review tab shows apart what needs work and what you can confirm.** When
+  your agent has said that a finding no longer applies, and its element has not
+  changed since, the finding is under **To confirm**, and the tab's name counts
+  it apart: "Review (4 + 22 to confirm)". The agent's reason comes first.
+  **Confirm and open next** (Ctrl+Enter) closes the finding on that reason and
+  goes to the next; **Still applies** keeps it open. If the element has changed
+  since, the agent's note is marked out of date and the finding is under
+  **Needs work**. A note from an earlier version does not say what the element
+  was then: the finding says so, and you can still confirm it. **Undo** takes
+  back each of these decisions, the last first. For any other finding,
+  **Resolve…** now asks you to write how it was resolved. An earlier version of
+  Assurance Forge cannot open a review saved with such a note or confirmation.
+  A finding closed on the agent's reason is reopened before it is edited, and an
+  exported list says when a statement is the one from when the finding was filed
+  (#1929).
+
+- **Five icons are drawn a little differently**: on the welcome page the
+  example's book, the new case and each recent file; the bin in Glossary
+  and Patterns; the broken link of Stop citing and Stop covering. Each has
+  the meaning it had. The icons now come from Lucide 1 (#1932).
+
+- **Accepting a proposal is one press.** **Accept** no longer asks again in a
+  dialog, and **Undo** takes it back whole: the proposal is undecided again, and
+  the finding it answered is as it was. Accepting several at once still lists
+  them first. A new pattern opens at once when it is accepted; **Undo** does not
+  take that back, but **Reopen** does. **Undo** never takes back an edit made
+  after you pressed it, and says so when it undid nothing (#1949).
+
+- **A long web address is written once.** Under a location, and under an
+  element's name and description, Element Properties shows a short link,
+  **Open link**, instead of the whole address again. The address is in the
+  link's tooltip, and a screen reader says it (#1950).
+
+- **Clearer icons.** New pattern… no longer has the
+  Legend's icon, and Challenge on the welcome page no longer looks like
+  the (?) of help. The bottom panel is hidden and shown with a panel's
+  icon, as those at the sides are. The buttons to a proposal's
+  previous and next marked element are arrows, where they looked like a
+  menu. A folder of patterns is no longer drawn open. Ask an agent to
+  review… in the Overview has the icon every command that asks an agent
+  has (#1952).
+
+- **Icons have a thinner line**, DATUM's own, nearer the weight of the text
+  beside them (#1952).
+
+- **The Patterns tab says when a pattern can be used and what it leaves open.**
+  A pattern's applicability and consequences are shown beside the list, before
+  you open or use it. What is wrong with it comes first (#1973).
+
+- **An error has a round mark with a cross**, no longer a filled diamond,
+  which in GSN marks an undeveloped element (#1998).
+- **A table wider than its panel keeps the column that names each row in
+  sight** as it scrolls sideways, and an arrow shows that there is more
+  (#1998).
+
+- **Reviews follow SCCG 0.20.0.** Agents now see in the guidelines' own fields
+  what challenges an element or its connections and whether each challenge is
+  open, answered or has defeated its target, and which claims below it are left
+  undeveloped. Evidence that challenges something is reviewed as a challenge
+  (SU.11), so a Solution already reviewed shows SU.11 as still to do. The
+  automatic checks also read Japanese wording, and no longer take part of a name
+  such as `latest_report` for the word itself (#2006).
+  When a Solution is cited in another module,
+  its review now also shows the claims and strategies it supports or challenges
+  there, with their context. A goal's review shows what its copies in other
+  modules challenge. A confidence argument that only challenges something keeps
+  the context of what it is about (#2011).
+
+### Removed
+
+- **The setting When an agent may challenge is gone.** An agent may always
+  challenge once you let it file in the review: each challenge is a finding or
+  a proposal that waits for you, and the case changes only when you accept a
+  proposal or change it yourself. The setting's **When I ask**
+  refused a challenge you had asked your agent for, unless you asked for it in
+  Assurance Forge. af-mcp's option `--challenges` is gone too: take it out of
+  your agent's setup if you added it, or af-mcp does not start (#1919).
+
+### Fixed
+
+- **An import or an export keeps a file made while it is being written.**
+  Where nothing had the name you chose as it began, and another program has
+  made a file there before it is done, that file is kept and you are told. On
+  a disk without hard links, such as exFAT, a moment is left in which it can
+  still be replaced (#1904).
+- **Two computers saving to one shared folder no longer share a temporary
+  file.** Each save now has one of its own (#1904).
+
+- **The menu of a problem gives the focus back to its own row** as it closes,
+  and a menu that opens beside another stays inside a narrow window (#1918).
+
+- **Agents never run without your limit on findings.** When **Findings before
+  I am asked** cannot be set, agents stay off, and the status bar and
+  Agents (MCP) say why.
+  Before, agents were turned on with a limit of 50 whatever number was shown
+  (#1922).
+
+- **A finding from before a node changed its kind no longer counts as its
+  review.** Where a Solution became a Goal, say, an open finding on the
+  Solution was shown as the result of a guideline of the Goal that nobody had
+  judged, and hid the judgment made since. The finding itself stays open for
+  you to resolve (#1924).
+
+- **Accept and open next shows the next proposal sooner when many are open.**
+  It waited until every other open proposal had been checked against the
+  changed case, one or two seconds with about thirty. Now the next one is
+  checked first and shown, and the others are checked after it. **Reject and
+  open next** does the same (#1926).
+
+- **A review packet says what a reviewer could not see.** It now has the
+  name of a node and of its contexts, so that a definition says what it
+  defines; the challenges of the node and of the lines at it, and how each
+  stands; the goals below it that are left undeveloped; and which open
+  findings are from when the node was of another kind. An agent no longer
+  has to look each of them up (#1931).
+- **A challenge answered from a circle of challenges is no longer counted
+  as unanswered in the Overview.** Two challenges of each other answer
+  neither, but what one of them challenges besides is answered (#1931).
+- **The Overview no longer takes an old finding for an assessment.** An open
+  finding from when the node was of another kind counts as open, but its
+  guideline is still to be assessed before the node is Reviewed (#1931).
+
+- **The Overview no longer says Reviewed too early.** An element is Reviewed
+  only when every guideline has been judged for it as it is now. A finding
+  counts for its own guideline only, and an edit never makes an element
+  Reviewed. Elements changed or repaired since their review are now Partly
+  reviewed, as in the Review tab (#1942).
+
+- **The last proposal is accepted like the others.** Its button is where
+  **Accept and open next** was, and Ctrl+Enter presses it too. The Review tab
+  then says that every proposal is decided (#1948).
+
+- **Saving while you write keeps your place.** Ctrl+S (⌘S) in a text field
+  saves what is typed and leaves the caret where it was, so you can go on
+  writing. Before, the field lost the focus (#1958).
+
+- **Use pattern… has a field for each value of a repeated branch.** Where a
+  branch asks two or more values for each instance, they can be typed, and a
+  spreadsheet's rows can still be pasted. What each value means is behind a
+  (?) (#1967).
+
+- **A refusal to an agent no longer repeats a very long text.** Some malformed
+  requests were refused with all that the agent had sent, so the refusal could
+  be larger than the 1 MiB an answer may be. Such a text is now cut. The id of
+  the agent's own request is still sent back whole (#1978).
+
+- **Numbers in an exported review no longer become links on GitHub.** Pasted in
+  an issue or a comment, a text such as `#12` became a link to issue 12 of that
+  repository. Such numbers are now shown as code, as web addresses are, and so
+  are `GH-12`, commit ids and the numbers of vulnerabilities. A number of seven
+  digits or more may be a commit id, so it is shown as code too (#1988).
+
+- **Small accessibility faults.** The buttons to a proposal's previous and
+  next marked element, and the bin that removes a row of a pattern's table,
+  now show what they do when the keyboard reaches them. The focus ring of
+  that bin and of the closed bottom panel's button is no longer cut off,
+  and icons have the colour of the words beside them in every contrast
+  theme (#1989).
+
+- **One very long text no longer stops an agent's review of many nodes.** A
+  Strategy, Solution, Context or other element that is not a goal, with a
+  text of about 250 KB or more, made each request for the next nodes fail. It
+  is now passed over, and the agent is told that it could not be read (#1995).
+
+- **Undo takes back what you pressed it for, or nothing.** Pressed while a
+  decision on a finding was being made, and that decision was then refused, it
+  could take back the edit before it. Pressed on the case just before a
+  proposal was opened or closed, it could take back a change in the other. It
+  now leaves both as they are and says so (#1997).
+- **You are told when a saved review says more than the application does.** If
+  you saved the review as you accepted a new pattern, and changed the case
+  before the save had ended, the proposal was opened again but the file still
+  had it as accepted, and nothing said so (#1997).
+
+- **In a high-contrast theme, icons in menus, lists and tables can be seen**,
+  and so can the arrow of the column a table is sorted by (#1998).
+
+- **Tables scrolled sideways in a narrow window keep what belongs together.**
+  In Cite existing evidence, each row's radio mark stays with its name, which
+  is now the first column. In the contract table, each of the four tables
+  scrolls by itself, under a heading that stays (#1999).
+- **Column headings start where their names do** in the tables that choose one
+  row: Add what it covers, and the others when scrolled sideways (#1999).
+
+- **The rename button in Element Properties is no longer cut off.** Rename
+  Contract Module…, and in Japanese Rename Module… too, ran over the panel's
+  edge; the button now has a row of its own (#2000).
+
+- **The Overview's table of modules can always be reached.** With the bottom
+  panel dragged high, the table was squeezed into a short area or was gone;
+  the Overview now scrolls to its end (#2001).
+
+- **An agent that names the nodes it reviews is told how many were passed
+  over.** `review_packets` left that number out, where `record_reviews` gave
+  it. A list that names a node twice is now refused: an agent that went on
+  with the rest of such a list could be given the same node again (#2005).
+
+### Security
+
+- **Text in an exported Markdown file stays text.** In a review or the findings
+  exported as Markdown, a web address, an e-mail address, `~`, `&`, `$` or
+  `@name` from the case or a review was still read as a link or as formatting.
+  It is now shown as it is written. An address and an `@name` are shown as code,
+  so that they are no link and can be copied (#1913).
+
+- **An answer to an agent has a size limit.** An answer of `af-mcp` larger than
+  1 MiB is not sent, and the agent is told what to ask for instead. When the
+  work was done and only its answer is too large, the agent is told that, so
+  that it does not do it twice. The size counted is that of the whole line sent,
+  the id of the agent's own request in it. Not held to the limit: the answers to
+  `initialize` and to the requests for the lists of tools, resources and
+  prompts, and a refusal that has to carry back an id of more than 500 KB
+  (#1913).
+
 ## [0.10.0] - 2026-12-30
 
 ### Upgrading
@@ -2719,7 +3010,8 @@ Content in two languages.
 
 The first release: SACM files viewed.
 
-[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.10.0...main
+[Unreleased]: https://github.com/lasrod/assurance-forge/compare/0.11.0...main
+[0.11.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.11.0
 [0.10.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.10.0
 [0.9.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.9.0
 [0.8.0]: https://github.com/lasrod/assurance-forge/releases/tag/0.8.0
