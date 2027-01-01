@@ -397,7 +397,7 @@ function startFiles(): Plugin {
         };
         let html = String(page.source);
         const links = html.match(/[ \t]*<link rel="stylesheet"[^>]*>\r?\n?/g) ?? [];
-        const style = /href="([^"]+)"/.exec(links[0] ?? '')?.[1];
+        const style = /href="\/assets\/([\w.-]+)"/.exec(links[0] ?? '')?.[1];
         if (links.length !== 1 || !style) throw new Error(`vite.config.ts: index.html links ${links.length} stylesheets of the application's, not one`);
         if (!html.includes(SPLASH_SCRIPT)) throw new Error('vite.config.ts: index.html does not run splash.js');
         const workers = Object.keys(bundle).filter((name) => /^assets\/[\w.-]*worker-[\w-]+\.js$/.test(name));
