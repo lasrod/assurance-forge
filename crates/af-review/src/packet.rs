@@ -15,6 +15,7 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use af_gsn::challenges::{Standing, challenges};
+use af_gsn::metamodel::in_gsn_direction;
 use af_gsn::view::{Edge, EdgeKind, Node, NodeKind, StatedType, View, stated_type};
 use af_gsn::wellformed::support_by_contracts;
 use af_sccg::catalogue::{AvailabilityState, Code, DataPackage, Guideline, Profile, WhenAbsent};
@@ -1145,10 +1146,16 @@ impl<'a> Builder<'a> {
             for id in &partial {
                 let held = (self.case.document.get(id)).filter(|each| !each.is_counter());
                 let Some(each) = held else { continue };
-                let (sources, reasoning) = (each.sources(), each.reasoning());
-                let ends = sources.iter().chain(reasoning.iter().copied());
+                // One left as read from the GSN Metamodel has its premises as
+                // its targets.
+                let turned = in_gsn_direction(self.case.document, each);
+                let sources = each.sources();
+                let below = if turned { each.targets() } else { sources };
+                let ends = below.iter().chain(each.reasoning());
+                // Its sources are then parents, one of them missing among them.
+                let unknown = turned && sources.iter().any(|of| !place.contains_key(of.as_str()));
                 for end in ends.map(|end| end.as_str()) {
-                    if !place.contains_key(end) || under.contains(&(*id, end)) {
+                    if !place.contains_key(end) || !unknown && under.contains(&(*id, end)) {
                         continue;
                     }
                     if each.kind() != SacmKind::AssertedContext

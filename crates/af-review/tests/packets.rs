@@ -4100,6 +4100,53 @@ fn issue_2011_a_parent_not_placed_is_not_left_out_in_silence() {
     assert_eq!(states(&through, "S1"), unknown);
 }
 
+/// The same of a line of the GSN Metamodel left as read, whose sources are
+/// the parents: one of them missing is a parent not known, and a premise
+/// missing is no parent of its conclusion. One with no conclusion at all has a parent not known.
+#[test]
+fn issue_2011_a_line_left_in_gsns_direction_has_its_sources_for_parents() {
+    let parent = |line: &str, of: &str| {
+        let here = node_of("Goal", "G1", None) + &node_of("Solution", "A1", Some("Sn1")) + line;
+        let text = two_modules(&here, &node_of("Solution", "Sn1", None)).replacen(
+            "xmlns:xmi=",
+            r#"xmlns:gsn_="http://acwg.org/3.0/gsn" xmlns:xmi="#,
+            1,
+        );
+        let options = ReadOptions::default()
+            .with_mode(Mode::Tolerant)
+            .with_subclass(
+                "http://acwg.org/3.0/gsn",
+                "SupportedBy",
+                sacm::model::ElementKind::AssertedInference,
+            );
+        let document = match xmi::read(text.as_bytes(), &options) {
+            Ok(output) => output.into_document(),
+            Err(error) => panic!("setup: {error:?}"),
+        };
+        package(&Held::new(document, "en").built(of), "PARENT").state
+    };
+    let line = |ends: &str| {
+        format!(
+            r#"<argumentElement xmi:type="gsn_:SupportedBy" xmi:id="L1" {ends}><name content="L1"/></argumentElement>"#
+        )
+    };
+    // Its premise missing, its conclusion is still under nothing.
+    let missing_premise = line(r#"source="G1" target="X9""#);
+    assert_eq!(parent(&missing_premise, "G1"), Availability::Empty);
+    for to in ["A1", "Sn1"] {
+        let missing_parent = line(&format!(r#"source="G1 X9" target="{to}""#));
+        assert_eq!(
+            parent(&missing_parent, "Sn1"),
+            Availability::NotImplemented,
+            "{to}"
+        );
+        let none = format!(
+            r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="E1" source="{to}"><name content="E1"/></argumentElement>"#
+        );
+        assert_eq!(parent(&none, "Sn1"), Availability::NotImplemented, "{to}");
+    }
+}
+
 /// A justification has the strategy it qualifies, and not one it only
 /// challenges, whose line says nothing of the first.
 #[test]
