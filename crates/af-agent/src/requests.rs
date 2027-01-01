@@ -314,9 +314,9 @@ pub struct PacketRequest {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct PacketsRequest {
-    /// The SACM ids of the nodes, at most 200, given in this order. Without
-    /// it, the next nodes of the user's active review request that have a
-    /// profile and are still to assess: record what you were given before
+    /// The SACM ids of the nodes, at most 200, given in this order; one named
+    /// twice refuses the call (AF-MCP-011). Without it, the next nodes of
+    /// the user's active review request that have a profile and are still to assess: record what you were given before
     /// you ask for the next. Needed on a file, and where no review request
     /// is active. For more than one answer holds, give the same list again
     /// from the answer's `next` on.

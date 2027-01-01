@@ -71,28 +71,13 @@ impl Sent {
 /// no profile.
 struct Wanted {
     nodes: Vec<String>,
-    /// Those of the request passed over before in the case as it is. They
-    /// are the last of `nodes`, from the one asked for on: read again after
-    /// the others, and not in `left`.
-    before: HashSet<String>,
+    /// How many were passed over before in the case as it is: of the
+    /// request's, the last of `nodes`, from the one asked for on, read again
+    /// after the others, and not in `left`.
+    before: usize,
     /// How many of `nodes` were not passed over before, the first.
     fresh: usize,
-    /// Whether they are the request's, and not named.
-    of_request: bool,
     no_profile: usize,
-}
-
-impl Wanted {
-    /// How many of the request's nodes are passed over in all, once `sent`
-    /// is given and `passed` passed over.
-    fn skipped_total(&self, sent: &[Sent], passed: &[String]) -> u32 {
-        if !self.of_request {
-            return 0;
-        }
-        let given = sent.iter().filter(|each| self.before.contains(&each.node));
-        let new = passed.iter().filter(|node| !self.before.contains(*node));
-        count_of(self.before.len() + new.count() - given.count())
-    }
 }
 
 /// The active review request, and what is still to assess of it.
@@ -190,7 +175,6 @@ impl Core {
             done += 1;
         }
         let mut answer = answer(&sent, &skipped, done);
-        answer.skipped_total = wanted.skipped_total(&sent, &passed);
         for each in &sent {
             self.packet_sent(&each.node, &each.packet);
         }
@@ -199,6 +183,9 @@ impl Core {
             let given = sent.iter().map(|each| each.node.as_str());
             (open.sessions.passed_over).keep(&request, &of.state, given, passed);
         }
+        // Counted once this answer's are, whoever named them.
+        let counted = self.request_counted(&of.state, context)?;
+        answer.skipped_total = counted.map_or(0, |(_, skipped)| skipped);
         Ok(Answer::Packets(Box::new(answer)))
     }
 
@@ -226,9 +213,10 @@ impl Core {
         Err(refused(codes::NOT_THE_LATEST_REQUEST, arguments))
     }
 
-    /// The nodes named, each once; without any, those of the active review
-    /// request still to assess, which the session then has taken, as with
-    /// `review_request` (RP8).
+    /// The nodes named, refused where one is named twice: the list given
+    /// again from `next` on would give it again. Without any, those of the
+    /// active review request still to assess, which the session then has
+    /// taken, as with `review_request` (RP8).
     fn packets_wanted(
         &mut self,
         named: Option<Vec<String>>,
@@ -250,15 +238,15 @@ impl Core {
                 return Err(refused(codes::ARGUMENT, vec!["skipped_from".to_owned()]));
             }
             let mut seen = HashSet::new();
-            let nodes: Vec<String> = named
-                .into_iter()
-                .filter(|node| seen.insert(node.clone()))
-                .collect();
+            if let Some(twice) = named.iter().find(|node| !seen.insert(node.as_str())) {
+                let arguments = vec!["nodes".to_owned(), clipped(twice)];
+                return Err(refused(codes::ARGUMENT, arguments));
+            }
+            let open = self.open.as_ref();
             return Ok(Wanted {
-                fresh: nodes.len(),
-                nodes,
-                before: HashSet::new(),
-                of_request: false,
+                fresh: named.len(),
+                nodes: named,
+                before: open.map_or(0, |open| open.sessions.passed_over.len()),
                 no_profile: 0,
             });
         }
@@ -298,9 +286,8 @@ impl Core {
         (open.sessions.taken).insert(context.session.to_owned(), pending.id);
         Ok(Wanted {
             nodes,
-            before: before.into_iter().collect(),
+            before: before.len(),
             fresh,
-            of_request: true,
             no_profile: pending.no_profile,
         })
     }
@@ -330,6 +317,26 @@ impl Core {
                 .map(|(node, _)| node)
                 .collect(),
         }))
+    }
+
+    /// How many nodes of the active review request are still to give, and how
+    /// many were passed over in the case as `state` names it and are not
+    /// done; none where there is no such request. Both tools say these.
+    fn request_counted(
+        &self,
+        state: &str,
+        context: &Context<'_>,
+    ) -> Result<Option<(u32, u32)>, Refusal> {
+        let (Some(pending), Some(open)) = (self.request_pending(context)?, self.open.as_ref())
+        else {
+            return Ok(None);
+        };
+        let passed = &open.sessions.passed_over;
+        let skipped = (pending.nodes.iter())
+            .filter(|node| passed.has(&pending.id, state, node))
+            .count();
+        let left = pending.nodes.len() - skipped;
+        Ok(Some((count_of(left), count_of(skipped))))
     }
 
     /// What of `node` is still to do in the review under way, its guidelines
@@ -443,13 +450,9 @@ impl Core {
             skipped_total: 0,
             warnings_left_out: 0,
         };
-        if let (Some(pending), Some(open)) = (self.request_pending(context)?, self.open.as_ref()) {
-            let (passed, state) = (&open.sessions.passed_over, &recorded.of.state);
-            let skipped = (pending.nodes.iter())
-                .filter(|node| passed.has(&pending.id, state, node))
-                .count();
-            recorded.skipped_total = count_of(skipped);
-            recorded.left = Some(count_of(pending.nodes.len() - skipped));
+        if let Some((left, skipped)) = self.request_counted(&recorded.of.state, context)? {
+            recorded.skipped_total = skipped;
+            recorded.left = Some(left);
         }
         Ok(Answer::Recorded(within_size(recorded)))
     }
@@ -767,7 +770,7 @@ fn answer_of(
         shared,
         skipped: skipped.to_vec(),
         // As large as it can be while the answer's size is taken.
-        skipped_total: count_of(wanted.nodes.len() + wanted.before.len()),
+        skipped_total: count_of(wanted.nodes.len() + wanted.before),
         next_skipped,
         no_profile: count_of(wanted.no_profile),
         left: count_of(left),
