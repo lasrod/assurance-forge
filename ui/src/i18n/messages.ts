@@ -6541,15 +6541,16 @@ export function nameList(language: Language, names: readonly string[]): string {
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 
-/** `?theme=light` or `?theme=dark` chooses; otherwise the system's. */
-export function initialTheme(search: string): ThemeChoice {
+/** `?theme=light` or `?theme=dark` chooses; then the choice `kept` (#2032); otherwise the system's. public/splash.js chooses alike. */
+export function initialTheme(search: string, kept: ThemeChoice | null = null): ThemeChoice {
   const asked = new URLSearchParams(search).get('theme');
-  return asked === 'light' || asked === 'dark' ? asked : 'system';
+  return asked === 'light' || asked === 'dark' ? asked : (kept ?? 'system');
 }
 
-/** `?lang=ja` or `?lang=en` chooses; otherwise the browser's first language, if Japanese. */
-export function initialLanguage(search: string, preferred: readonly string[]): Language {
+/** `?lang=ja` or `?lang=en` chooses; then the choice `kept` (#2032); otherwise the browser's first language, if Japanese. public/splash.js chooses alike. */
+export function initialLanguage(search: string, preferred: readonly string[], kept: Language | null = null): Language {
   const asked = new URLSearchParams(search).get('lang');
   if (asked === 'en' || asked === 'ja') return asked;
+  if (kept) return kept;
   return preferred[0]?.toLowerCase().startsWith('ja') ? 'ja' : 'en';
 }
