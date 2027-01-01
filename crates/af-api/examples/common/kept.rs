@@ -2,14 +2,19 @@
 //! `docs/testing/compatibility.md`): how they are made, and what they mean
 //! told in lines that do not depend on how either release holds a case.
 
-use af_agent::{Answer, Request};
+use af_agent::{
+    Answer, AssessGuideline, AssessRequest, NoLongerAppliesRequest, PacketRequest, Request,
+};
 use af_api::contract::{
-    EditResult, ElementKind, OpenResult, ProposalStatus, ReviewResult, ReviewScope, TextField,
-    WriteResult,
+    EditResult, ElementKind, FindingRead, FindingStatus, OpenResult, ProposalStatus, ReviewResult,
+    ReviewScope, TextField, WriteResult,
 };
 use af_api::{AgentContext, Core, RecoveryCopy};
 use af_layout::Style;
 use serde_json::json;
+
+#[path = "../../tests/shown/mod.rs"]
+mod shown;
 
 pub const AT: f64 = 1_764_000_000_000.0;
 
@@ -103,8 +108,25 @@ pub fn review_lines(core: &Core) -> Vec<String> {
     };
     let mut lines = Vec::new();
     for finding in &review.findings {
+        // Each field by its name, so that one added later changes no line.
+        let status = match &finding.status {
+            FindingStatus::Resolved {
+                at,
+                by,
+                note,
+                outcome,
+                counter_goal,
+                countered_by,
+                confirmed,
+                together,
+            } => format!(
+                "resolved by {by:?} at {at}: {note:?} {outcome:?} {counter_goal:?} \
+                 {countered_by:?}, confirmed {confirmed:?}, together {together:?}"
+            ),
+            other => format!("{other:?}"),
+        };
         lines.push(format!(
-            "finding {} on {} in {:?} {:?} {:?} {:?} {:?} {:?} {:?} {:?} at {} {:?}",
+            "finding {} on {} in {:?} {:?} {:?} {:?} {:?} {:?} {status} {:?} at {} {:?}",
             finding.id,
             finding.node.id,
             finding.pass,
@@ -113,7 +135,6 @@ pub fn review_lines(core: &Core) -> Vec<String> {
             finding.repair,
             finding.reviewer,
             finding.client,
-            finding.status,
             finding.state,
             finding.filed_at,
             finding.edited_at
@@ -158,6 +179,58 @@ pub fn review_lines(core: &Core) -> Vec<String> {
     lines
 }
 
+/// What `review_lines` does not tell, as the releases before 0.11.0 had none:
+/// an agent's word that a finding no longer applies, every finding a
+/// proposal answers (#1929), the guidelines assessed one by one, and what the
+/// packets judged from held.
+pub fn answer_lines(core: &Core) -> Vec<String> {
+    let mut lines = review_lines(core);
+    let Some(review) = core.review() else {
+        return lines;
+    };
+    for finding in &review.findings {
+        if let Some(word) = &finding.no_longer_applies {
+            lines.push(format!(
+                "{} no longer applies, by {:?} {:?} at {}: {:?} {:?}",
+                finding.id, word.by, word.client, word.at, word.reason, word.standing
+            ));
+        }
+    }
+    for proposal in &review.proposals {
+        lines.push(format!("{} answers {:?}", proposal.id, proposal.answers));
+    }
+    for each in review.assessments.iter().flatten() {
+        lines.push(format!(
+            "{} on {} in {:?}: {:?} {:?} {:?} {:?} by {:?} {:?} at {}, SCCG {} {:?}",
+            each.guideline,
+            each.node.id,
+            each.pass,
+            each.code,
+            each.package,
+            each.package_state,
+            each.reason,
+            each.by,
+            each.client,
+            each.at,
+            each.sccg_version,
+            each.state
+        ));
+    }
+    for packet in review.snapshots.iter().flatten() {
+        lines.push(format!(
+            "packet of {} by SCCG {}, not performed {:?}, passes {:?}",
+            packet.node, packet.sccg_version, packet.not_performed, packet.passes
+        ));
+        for package in &packet.packages {
+            lines.push(format!(
+                "  {} {} without {:?}",
+                package.id, package.state, package.omitted
+            ));
+        }
+    }
+    lines
+}
+
 fn done(result: ReviewResult) -> Result<(), String> {
     match result {
         ReviewResult::Done { .. } => Ok(()),
@@ -198,6 +271,16 @@ fn context(session: &str) -> AgentContext<'_> {
 
 /// An agent's proposal of one statement: its id.
 fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<String, String> {
+    proposed_for(core, element, after, &[])
+}
+
+/// The same, as the answer to the findings `answers`.
+fn proposed_for(
+    core: &mut Core,
+    element: &str,
+    after: Option<&str>,
+    answers: &[String],
+) -> Result<String, String> {
     let state = match core.answer(Request::CaseOverview, context("s1")) {
         Ok(Answer::Overview(overview)) => overview.of.state,
         other => return Err(format!("no overview: {other:?}")),
@@ -208,7 +291,7 @@ fn proposed(core: &mut Core, element: &str, after: Option<&str>) -> Result<Strin
         commands: vec![af_agent::ProposedCommand(
             command.as_object().cloned().unwrap_or_default(),
         )],
-        answers: Vec::new(),
+        answers: answers.to_vec(),
         state,
         preview: Some(false),
         reviewer: None,
@@ -284,6 +367,167 @@ fn reviewed(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     Ok(())
 }
 
+/// The id of the pass of a claim that `CL.1` is in.
+fn wording() -> Result<String, String> {
+    let catalogue = af_sccg::built_in().map_err(|error| format!("{error:?}"))?;
+    (catalogue.review_profiles.iter())
+        .find(|profile| profile.id == "claim_review")
+        .and_then(|profile| {
+            (profile.review_passes.iter())
+                .find(|pass| pass.guideline_ids.iter().any(|each| each == "CL.1"))
+        })
+        .map(|pass| pass.id.clone())
+        .ok_or("no pass with CL.1".to_owned())
+}
+
+/// A finding of a person on `node`: its id.
+fn found(core: &mut Core, node: &str, problem: &str) -> Result<String, String> {
+    done(core.file_finding(node, &["CL.1".to_owned()], problem, None, Some("Ana"), AT))?;
+    (core.review())
+        .and_then(|review| review.findings.last().map(|finding| finding.id.clone()))
+        .ok_or("no finding".to_owned())
+}
+
+/// The reference of the packet of `node`, read by an agent.
+fn packet(core: &mut Core, node: &str) -> Result<String, String> {
+    let request = Request::ReviewPacket(PacketRequest {
+        node: node.to_owned(),
+        intent: None,
+        pass: None,
+        passes_only: None,
+    });
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Packet(packet)) => Ok(packet.packet_ref),
+        other => Err(format!("no packet: {other:?}")),
+    }
+}
+
+/// An agent assesses two guidelines of `node`, one of which it cannot judge.
+fn assessed(core: &mut Core, node: &str) -> Result<(), String> {
+    let packet = packet(core, node)?;
+    let each = |guideline: &str, code: &str, package: Option<&str>, reason: Option<&str>| {
+        AssessGuideline {
+            guideline: guideline.to_owned(),
+            code: code.to_owned(),
+            package: package.map(str::to_owned),
+            reason: reason.map(str::to_owned),
+        }
+    };
+    let request = Request::Assess(AssessRequest {
+        packet,
+        assessments: vec![
+            each("CL.2", "no_finding", None, None),
+            each(
+                "CL.5",
+                "cannot_judge",
+                Some("DIRECT_CONTEXT"),
+                Some("No context. 前提がない。"),
+            ),
+        ],
+        reviewer: Some("Ana".to_owned()),
+    });
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Filed(_)) => Ok(()),
+        other => Err(format!("not assessed: {other:?}")),
+    }
+}
+
+/// An agent says that `finding`, on `node`, no longer applies.
+fn no_longer(core: &mut Core, node: &str, finding: &str) -> Result<(), String> {
+    let packet = packet(core, node)?;
+    let request = Request::NoLongerApplies(NoLongerAppliesRequest {
+        packet,
+        pass: Some(wording()?),
+        finding: finding.to_owned(),
+        reason: format!("{finding}: {node} says it now. 今は書いてある。"),
+        reviewer: Some("Ana".to_owned()),
+    });
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Filed(_)) => Ok(()),
+        other => Err(format!("not said: {other:?}")),
+    }
+}
+
+/// The case with a review of the kinds 0.11.0 was the first to write
+/// (#1929): an agent's word that a finding no longer applies, one confirmed
+/// alone and two together, one of an element changed since, and proposals that answer two findings each, one
+/// accepted. Its recovery copy has a finding that was not saved.
+fn answered(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
+    let mut core = opened(sample)?;
+    let mut on_goal = Vec::new();
+    for problem in [
+        "Said.",
+        "Confirmed.",
+        "Together 1.",
+        "Together 2.",
+        "Open 1.",
+        "Open 2.",
+    ] {
+        on_goal.push(found(&mut core, "G3", problem)?);
+    }
+    let repaired = [
+        found(&mut core, "G4", "Repaired 1.")?,
+        found(&mut core, "G4", "Repaired 2.")?,
+    ];
+    for finding in &on_goal[..4] {
+        no_longer(&mut core, "G3", finding)?;
+    }
+    // Of G4 as it is before the proposal changes it: out of date once saved.
+    let outdated = found(&mut core, "G4", "Said before the change.")?;
+    no_longer(&mut core, "G4", &outdated)?;
+    // Filed of G5 as it was and said of it as it is: current, though the
+    // finding is not.
+    let since = found(&mut core, "G5", "Said after a change.")?;
+    applied(core.set_text("G5", TextField::Statement, "Stated again by Ana."))?;
+    no_longer(&mut core, "G5", &since)?;
+    assessed(&mut core, "G5")?;
+    let read = |core: &Core, id: &str| {
+        shown::shown(core, id)
+            .map(|shown| FindingRead {
+                id: id.to_owned(),
+                shown,
+            })
+            .ok_or_else(|| format!("no {id}"))
+    };
+    let alone = read(&core, &on_goal[1])?;
+    done(core.confirm_no_longer(&alone.id, &alone.shown, Some("Ana"), AT))?;
+    let both = [read(&core, &on_goal[2])?, read(&core, &on_goal[3])?];
+    done(core.confirm_together(&both, Some("Ana"), AT))?;
+    let accepted = proposed_for(&mut core, "G4", None, &repaired)?;
+    applied(core.accept_proposal(&accepted, Some("Repaired."), Some("Ana"), AT))?;
+    proposed_for(&mut core, "G3", None, &on_goal[4..])?;
+
+    let case = written(&mut core)?;
+    let af_api::contract::ReviewWrite::Written {
+        json,
+        review_revision,
+    } = core.write_review("answered.sacm.xmi", AT)
+    else {
+        return Err("the report is not written".to_owned());
+    };
+    let lines = case_lines(case.as_bytes())?;
+    files.push(("answered.sacm.xmi".to_owned(), case));
+    files.push(("answered.expected.txt".to_owned(), text(&lines)));
+    files.push(("answered.review.json".to_owned(), json));
+    files.push((
+        "answered.review.expected.txt".to_owned(),
+        text(&answer_lines(&core)),
+    ));
+
+    core.mark_saved(core.revision(), AT);
+    core.mark_review_saved(review_revision, AT);
+    found(&mut core, "G5", "Not saved.")?;
+    let RecoveryCopy::Keep { copy, .. } = core.recovery_copy("answered.sacm.xmi", AT) else {
+        return Err("no recovery copy is made".to_owned());
+    };
+    files.push(("answered.recovery.txt".to_owned(), copy));
+    files.push((
+        "answered.recovery.review.expected.txt".to_owned(),
+        text(&answer_lines(&core)),
+    ));
+    Ok(())
+}
+
 pub fn text(lines: &[String]) -> String {
     lines.iter().map(|line| format!("{line}\n")).collect()
 }
@@ -307,5 +551,6 @@ pub fn made(testdata: &std::path::Path) -> Result<Vec<File>, String> {
         files.push((format!("{name}.expected.txt"), text(&lines)));
     }
     reviewed(&sample(REVIEWED)?, &mut files)?;
+    answered(&sample(REVIEWED)?, &mut files)?;
     Ok(files)
 }

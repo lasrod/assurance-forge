@@ -1,0 +1,73 @@
+finding F1 on G3 in Some("wording") ["CL.1"] "Said." None Some("Ana") None Open Current at 1764000000000 None
+finding F2 on G3 in Some("wording") ["CL.1"] "Confirmed." None Some("Ana") None resolved by Some("Ana") at 1764000000000: None Some(NoLongerApplies) None None, confirmed Some(true), together None Current at 1764000000000 None
+finding F3 on G3 in Some("wording") ["CL.1"] "Together 1." None Some("Ana") None resolved by Some("Ana") at 1764000000000: None Some(NoLongerApplies) None None, confirmed Some(true), together Some(2) Current at 1764000000000 None
+finding F4 on G3 in Some("wording") ["CL.1"] "Together 2." None Some("Ana") None resolved by Some("Ana") at 1764000000000: None Some(NoLongerApplies) None None, confirmed Some(true), together Some(2) Current at 1764000000000 None
+finding F5 on G3 in Some("wording") ["CL.1"] "Open 1." None Some("Ana") None Open Current at 1764000000000 None
+finding F6 on G3 in Some("wording") ["CL.1"] "Open 2." None Some("Ana") None Open Current at 1764000000000 None
+finding F7 on G4 in Some("wording") ["CL.1"] "Repaired 1." None Some("Ana") None resolved by Some("Ana") at 1764000000000: Some("Repaired.") None None None, confirmed None, together None Stale { changes: [Statement] } at 1764000000000 None
+finding F8 on G4 in Some("wording") ["CL.1"] "Repaired 2." None Some("Ana") None resolved by Some("Ana") at 1764000000000: Some("Repaired.") None None None, confirmed None, together None Stale { changes: [Statement] } at 1764000000000 None
+finding F9 on G4 in Some("wording") ["CL.1"] "Said before the change." None Some("Ana") None Open Stale { changes: [Statement] } at 1764000000000 None
+finding F10 on G5 in Some("wording") ["CL.1"] "Said after a change." None Some("Ana") None Open Stale { changes: [Statement] } at 1764000000000 None
+proposal P1 Some("An agent") Some("It says more.") after None accepted by Some("Ana") at 1764000000000 Stale at 1764000000000
+  setText Some(Statement) of ["G4"]: ["Stated by an agent."] in [Some("en")]
+proposal P2 Some("An agent") Some("It says more.") after None Open Current at 1764000000000
+  setText Some(Statement) of ["G3"]: ["Stated by an agent."] in [Some("en")]
+next request R1
+F1 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F1: G3 says it now. 今は書いてある。" Current
+F2 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F2: G3 says it now. 今は書いてある。" Current
+F3 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F3: G3 says it now. 今は書いてある。" Current
+F4 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F4: G3 says it now. 今は書いてある。" Current
+F9 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F9: G4 says it now. 今は書いてある。" OutOfDate
+F10 no longer applies, by Some("Ana") Some("An agent") at 1764000000000: "F10: G5 says it now. 今は書いてある。" Current
+P1 answers ["F7", "F8"]
+P2 answers ["F5", "F6"]
+CL.2 on G5 in Some("wording"): NoFinding None None None by Some("Ana") Some("An agent") at 1764000000000, SCCG 0.20.0 Current
+CL.5 on G5 in Some("wording"): CannotJudge Some("DIRECT_CONTEXT") None Some("No context. 前提がない。") by Some("Ana") Some("An agent") at 1764000000000, SCCG 0.20.0 Current
+packet of G3 by SCCG 0.20.0, not performed None, passes []
+  CHALLENGES empty without {}
+  CHANGE_HISTORY available without {}
+  CHILDREN empty without {}
+  CONFIDENCE_OF empty without {}
+  DIRECT_CONTEXT empty without {}
+  EVIDENCE_BASIS not_implemented without {}
+  EVIDENCE_ITEM not_implemented without {}
+  EVIDENCE_PATH empty without {}
+  INHERITED_CONTEXT empty without {}
+  PARENT available without {}
+  PROJECT_GLOSSARY empty without {}
+  SELECTED_CLAIM available without {}
+  SIBLING_CLAIMS available without {}
+  STANDARD_LINKS not_implemented without {}
+  STRATEGY empty without {}
+packet of G4 by SCCG 0.20.0, not performed None, passes []
+  CHALLENGES empty without {}
+  CHANGE_HISTORY available without {}
+  CHILDREN available without {}
+  CONFIDENCE_OF empty without {}
+  DIRECT_CONTEXT empty without {}
+  EVIDENCE_BASIS not_implemented without {}
+  EVIDENCE_ITEM not_implemented without {}
+  EVIDENCE_PATH available without {}
+  INHERITED_CONTEXT empty without {}
+  PARENT available without {}
+  PROJECT_GLOSSARY empty without {}
+  SELECTED_CLAIM available without {}
+  SIBLING_CLAIMS empty without {}
+  STANDARD_LINKS not_implemented without {}
+  STRATEGY empty without {}
+packet of G5 by SCCG 0.20.0, not performed None, passes [Some("wording")]
+  CHALLENGES empty without {}
+  CHANGE_HISTORY available without {}
+  CHILDREN empty without {}
+  CONFIDENCE_OF empty without {}
+  DIRECT_CONTEXT empty without {}
+  EVIDENCE_BASIS not_implemented without {}
+  EVIDENCE_ITEM not_implemented without {}
+  EVIDENCE_PATH empty without {}
+  INHERITED_CONTEXT empty without {}
+  PARENT available without {}
+  PROJECT_GLOSSARY empty without {}
+  SELECTED_CLAIM available without {}
+  SIBLING_CLAIMS available without {}
+  STANDARD_LINKS not_implemented without {}
+  STRATEGY empty without {}

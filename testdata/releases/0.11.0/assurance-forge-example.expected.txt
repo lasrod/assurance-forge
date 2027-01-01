@@ -1,0 +1,62 @@
+en G1 Goal G1 Some("BrakingSafe") Some("The braking function is acceptably safe in its operational design domain.") in Some("pkg_braking") []
+en C1 Context C1 Some("OperationalDesignDomain") Some("Urban roads up to 60 km/h, on dry and wet asphalt.") in Some("pkg_braking") []
+en A1 Assumption A1 Some("RoadFriction") Some("Road friction stays within the range the operational design domain defines.") in Some("pkg_braking") []
+en S1 Strategy S1 Some("OverHazards") Some("Argument over each identified braking hazard.") in Some("pkg_braking") []
+en J1 Justification J1 Some("HazardDecomposition") Some("Arguing over each hazard is accepted practice in functional safety.") in Some("pkg_braking") []
+en G2 Goal G2 Some("LossOfBrakingControlled") Some("Loss of braking is detected and controlled.") in Some("pkg_braking") []
+en G3 Goal G3 Some("UnintendedBrakingControlled") Some("Unintended braking is detected and controlled.") in Some("pkg_braking") []
+en G4 Goal G4 Some("WetStoppingDistance") Some("The stopping distance on wet asphalt meets its requirement.") in Some("pkg_braking") ["undeveloped"]
+en Sn1 Solution Sn1 Some("BrakeFmea") Some("FMEA of the brake system, revision 4.") in Some("pkg_braking") []
+en Sn2 Solution Sn2 Some("HilTests") Some("Hardware-in-the-loop tests of brake failure detection.") in Some("pkg_braking") []
+en Sn3 Solution Sn3 Some("VehicleTests") Some("Vehicle test campaign for unintended braking, 2,000 km.") in Some("pkg_braking") []
+en CG1 Goal CG1 Some("ColdNotTested") Some("The test campaign did not cover temperatures below 0 °C.") in Some("pkg_braking") []
+en CSn1 Solution CSn1 Some("FieldReport") Some("Field report of one unintended braking event, under review.") in Some("pkg_braking") []
+en claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_braking") []
+en ACP2 Goal ACP2 Some("FmeaTrustworthy") Some("The FMEA is complete and its ratings are sound.") in Some("pkg_confidence") []
+en Sn4 Solution Sn4 Some("FmeaReview") Some("Independent review of the FMEA, signed off.") in Some("pkg_confidence") []
+en G1 -> C1 InContextOf by X1 None
+en G1 -> A1 InContextOf by X2 None
+en S1 -> J1 InContextOf by X3 None
+en G1 -> S1 SupportedBy by I1 None
+en S1 -> G2 SupportedBy by I1 None
+en S1 -> G3 SupportedBy by I1 None
+en S1 -> G4 SupportedBy by I1 None
+en G2 -> Sn1 SupportedBy by E1 None
+en G2 -> Sn2 SupportedBy by E2 None
+en G3 -> Sn3 SupportedBy by E3 None
+en CG1 -> E3 Challenge by CH1 None
+en CSn1 -> G3 Challenge by CH2 None
+en ACP2 -> Sn4 SupportedBy by E4 None
+en ACP I1 "ACP1"
+en ACP E1 "ACP2"
+ja G1 Goal G1 Some("BrakingSafe") Some("制動機能は、運用設計領域において許容できる程度に安全である。") in Some("pkg_braking") []
+ja C1 Context C1 Some("OperationalDesignDomain") Some("時速 60 km までの市街地道路、乾燥および湿潤アスファルト。") in Some("pkg_braking") []
+ja A1 Assumption A1 Some("RoadFriction") Some("路面摩擦は、運用設計領域が定める範囲内にとどまる。") in Some("pkg_braking") []
+ja S1 Strategy S1 Some("OverHazards") Some("特定された各制動ハザードについての論証。") in Some("pkg_braking") []
+ja J1 Justification J1 Some("HazardDecomposition") Some("ハザードごとに論じることは、機能安全で認められた方法である。") in Some("pkg_braking") []
+ja G2 Goal G2 Some("LossOfBrakingControlled") Some("制動の喪失は検出され、制御される。") in Some("pkg_braking") []
+ja G3 Goal G3 Some("UnintendedBrakingControlled") Some("意図しない制動は検出され、制御される。") in Some("pkg_braking") []
+ja G4 Goal G4 Some("WetStoppingDistance") Some("湿潤アスファルトでの停止距離は要求を満たす。") in Some("pkg_braking") ["undeveloped"]
+ja Sn1 Solution Sn1 Some("BrakeFmea") Some("ブレーキシステムの FMEA、第 4 版。") in Some("pkg_braking") []
+ja Sn2 Solution Sn2 Some("HilTests") Some("ブレーキ故障検出の HIL 試験。") in Some("pkg_braking") []
+ja Sn3 Solution Sn3 Some("VehicleTests") Some("意図しない制動についての車両試験、2,000 km。") in Some("pkg_braking") []
+ja CG1 Goal CG1 Some("ColdNotTested") Some("試験では 0 °C 未満の温度を扱っていない。") in Some("pkg_braking") []
+ja CSn1 Solution CSn1 Some("FieldReport") Some("意図しない制動 1 件の市場報告 (調査中)。") in Some("pkg_braking") []
+ja claim_1 Goal G5 Some("互換性 & <kept>") Some("Written by a release, \"read\" by the next.") in Some("pkg_braking") []
+ja ACP2 Goal ACP2 Some("FmeaTrustworthy") Some("FMEA は完全で、その評価は妥当である。") in Some("pkg_confidence") []
+ja Sn4 Solution Sn4 Some("FmeaReview") Some("FMEA の独立レビュー (承認済み)。") in Some("pkg_confidence") []
+ja G1 -> C1 InContextOf by X1 None
+ja G1 -> A1 InContextOf by X2 None
+ja S1 -> J1 InContextOf by X3 None
+ja G1 -> S1 SupportedBy by I1 None
+ja S1 -> G2 SupportedBy by I1 None
+ja S1 -> G3 SupportedBy by I1 None
+ja S1 -> G4 SupportedBy by I1 None
+ja G2 -> Sn1 SupportedBy by E1 None
+ja G2 -> Sn2 SupportedBy by E2 None
+ja G3 -> Sn3 SupportedBy by E3 None
+ja CG1 -> E3 Challenge by CH1 None
+ja CSn1 -> G3 Challenge by CH2 None
+ja ACP2 -> Sn4 SupportedBy by E4 None
+ja ACP I1 "ACP1"
+ja ACP E1 "ACP2"

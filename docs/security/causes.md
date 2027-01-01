@@ -144,3 +144,42 @@ it found nine more, such as a package's id at each of its elements.
   Metamodel file the id a path leads to at each path. Both are now counted from
   the text, before the read. Measuring them found two more that held a Cancel
   unheard: claim points on very long lines, and very many defeated lines.
+
+### 1 January 2027: before release 0.11.0
+
+Read side by side: the exported text that was still read as a link (#1913,
+#1988), the answers and refusals over the limit (#1913, #1978), the element too
+large for a review of many (#1995), and the Release workflow's three cases
+(#1963). None had an advisory: the harm of each was small, or nobody outside the
+project could cause it.
+
+**A check that lets through what it does not know**, again. The export put a
+backslash before what Markdown reads. GitHub then looks for addresses, `#12`,
+`GH-12` and the ids of commits in the words themselves, where no backslash helps.
+The first repair knew the addresses and names, and not the numbers.
+
+- **Cause:** the list was made from the standard, and not from what the program
+  that shows the text does.
+- **Changed:** each form was tried with GitHub's own service, and 6,000 random
+  texts after them. It is still a list of known forms, as GitHub has no full one:
+  a form it adds later is not caught, and nothing in CI asks GitHub.
+
+**One rule, kept in some places and not in others**, again. An answer of af-mcp
+had got a largest size. The refusals the protocol library makes did not pass
+where it was counted, and a review of many nodes was refused whole for one
+element that could not be sent.
+
+- **Cause:** the size was counted where af-mcp makes an answer, which the
+  library's own do not pass.
+- **Changed:** a refusal is held to the limit where every message leaves af-mcp,
+  so that a new one of the library's is caught too. What is still not held to it is
+  named at [MC7](threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it).
+
+**A check that passed without checking all it said**, again. The Release
+workflow took every failure to look for a release as "there is none", and a
+test's result was that of the last program in a pipe.
+
+- **Cause:** each step had been seen to work, and not to fail.
+- **Changed:** a test runs these steps as the workflow has them, with a stand-in
+  that fails, and each then stops the release. It covers these steps alone: a new
+  step is tried that way only if its author does it.
