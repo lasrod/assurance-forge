@@ -189,6 +189,8 @@ struct Writer<'a> {
     /// The relationships between two nodes, where the case holds several:
     /// one for each time one challenger challenges one of these ends.
     parallel: BTreeMap<(String, String), Vec<String>>,
+    /// What a joint challenge is of, once it is written.
+    joined: BTreeSet<String>,
     /// How many of a challenger's challenges of these ends are written.
     disputed: BTreeMap<(String, String, String), usize>,
     disputes: &'a [Value],
@@ -234,6 +236,7 @@ impl<'a> Writer<'a> {
             written: BTreeSet::new(),
             parallel: BTreeMap::new(),
             disputed: BTreeMap::new(),
+            joined: BTreeSet::new(),
             disputes: list(case, "relationship_challenges"),
         }
     }
@@ -461,7 +464,7 @@ impl<'a> Writer<'a> {
         let from_kind = self.kind(from).to_owned();
         let to_kind = self.kind(to).to_owned();
         let module = self.module_of(from);
-        if self.parallels(from, to, &module) {
+        if type_ == "supported_by" && self.parallels(from, to, &module) {
             return;
         }
         if type_ == "challenges" && text_of(link, "resolution") == "sustained" {
@@ -607,10 +610,7 @@ impl<'a> Writer<'a> {
             .map(|each| text_of(each, "from").to_owned())
             .collect();
         let Some(first) = by.first() else { return };
-        if self
-            .relationships
-            .contains_key(&(first.clone(), to.to_owned()))
-        {
+        if !self.joined.insert(to.to_owned()) {
             return;
         }
         let (id, kind) = (self.fresh("K"), counter_kind(self.kind(first)));
@@ -848,6 +848,12 @@ fn with_goals_above(mut file: Value) -> Value {
 /// challenge, at the end of the order. Forge reads a counter claim by the
 /// challenge line that leaves it (V10), so one with none is a claim.
 fn with_goals_challenged(mut file: Value) -> Value {
+    // Itself, or an away element that repeats it.
+    let is_by = |from: &str, id: &str| {
+        from == id
+            || (list(&file["case"], "nodes").iter())
+                .any(|node| text_of(node, "id") == from && text_of(node, "cites") == id)
+    };
     let loose: Vec<String> = list(&file["case"], "nodes")
         .iter()
         .filter(|node| text_of(node, "type") == "GSN Counter Claim")
@@ -855,20 +861,13 @@ fn with_goals_challenged(mut file: Value) -> Value {
         .filter(|id| {
             !list(&file["case"], "relationship_challenges")
                 .iter()
-                .any(|each| text_of(each, "challenge") == id)
+                .any(|each| is_by(text_of(each, "challenge"), id))
         })
         .filter(|id| {
             !list(&file["case"], "links")
                 .iter()
                 .any(|link| match text_of(link, "type") {
-                    // Itself, or by an away element that repeats it.
-                    "challenges" => {
-                        let from = text_of(link, "from");
-                        from == id
-                            || list(&file["case"], "nodes").iter().any(|node| {
-                                text_of(node, "id") == from && text_of(node, "cites") == id
-                            })
-                    }
+                    "challenges" => is_by(text_of(link, "from"), id),
                     // Written as a challenge too.
                     "supported_by" => text_of(link, "to") == id,
                     _ => false,

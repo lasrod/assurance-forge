@@ -3942,6 +3942,72 @@ fn issue_2011_two_relationships_of_the_same_ends_are_one() {
     }
 }
 
+/// Two of different kinds stay two.
+#[test]
+fn issue_2011_relationships_of_two_kinds_are_challenged_apart() {
+    let counter = r#" isCounter="true""#;
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="L2" source="Q2" target="G1" assertionDeclaration="defeated"><name content="L2"/></argumentElement>"#;
+    let text = defeat_with(
+        &(goal_of("Q1", "")
+            + &goal_of("Q2", "")
+            + &inference("L1", "Q2", "G1", "")
+            + context
+            + &inference("K1", "Q1", "L1", counter)
+            + &inference("K2", "Q1", "L2", counter)),
+    );
+    let said: Vec<(Value, Value)> = (challenges_of(&text, "Q2").iter())
+        .map(|each| {
+            (
+                each["relationship"]["relationship_type"].clone(),
+                each["resolution"].clone(),
+            )
+        })
+        .collect();
+    let expected = [("InContextOf", "sustained"), ("SupportedBy", "open")];
+    assert_eq!(
+        said,
+        expected.map(|(kind, stands)| (json!(kind), json!(stands)))
+    );
+}
+
+/// Of those who make one challenge together, each has the standing of the
+/// whole: one of them defeated leaves it standing.
+#[test]
+fn issue_2011_a_joint_challenge_stands_or_falls_whole() {
+    let counter = r#" isCounter="true""#;
+    // A claim marked defeated that keeps what it was before (DF2).
+    let lost = |id: &str| {
+        let tag = format!(
+            r#"<taggedValue xmi:id="tv_{id}"><key><value content="assuranceForge.gsn.declaration"/></key><content><value content="asserted"/></content></taggedValue><description"#
+        );
+        with(
+            &goal_of(id, r#" assertionDeclaration="defeated""#),
+            "<description",
+            &tag,
+        )
+    };
+    let stands = |id: &str| goal_of(id, "");
+    let line = inference("L1", "Q3 Q4", "S1", counter);
+    for (pair, expected) in [
+        (stands("Q3") + &stands("Q4"), "open"),
+        (lost("Q3") + &stands("Q4"), "open"),
+        (stands("Q3") + &lost("Q4"), "open"),
+        (lost("Q3") + &lost("Q4"), "answered"),
+    ] {
+        let text = defeat_with(&(pair + &line));
+        let rows = challenges_of(&text, "S1");
+        let held = Held::new(parse(&text), "en");
+        for id in ["Q3", "Q4"] {
+            let row = rows.iter().find(|row| row["element_id"] == id);
+            let said = row.map(|row| row["resolution"].clone());
+            assert_eq!(said, Some(json!(expected)), "{id}");
+            let packet = held.built(id);
+            let s1 = entry(field(&packet, "PARENT", "parent_elements"), "S1");
+            assert_eq!(s1["resolution"], expected, "{id}");
+        }
+    }
+}
+
 /// A case of two modules: `here`, and what it cites in `there`.
 fn two_modules(here: &str, there: &str) -> String {
     format!(
@@ -4000,6 +4066,24 @@ fn issue_2011_evidence_is_under_what_its_away_copies_support() {
     }
 }
 
+/// What evidence supports that the view does not place is a parent not
+/// known, its own or by an away element; a premise beside it is none.
+#[test]
+fn issue_2011_a_parent_not_placed_is_not_left_out_in_silence() {
+    let states = |line: &str| {
+        let here = node_of("Goal", "G1", None) + &node_of("Solution", "A1", Some("Sn1")) + line;
+        let text = two_modules(&here, &node_of("Solution", "Sn1", None));
+        let sn1 = Held::new(parse(&text), "en").built("Sn1");
+        ["PARENT", "INHERITED_CONTEXT"].map(|id| package(&sn1, id).state)
+    };
+    for from in ["A1", "Sn1"] {
+        let lost = evidence_line("E1", from, "X9", "");
+        assert_eq!(states(&lost), [Availability::NotImplemented; 2], "{from}");
+        let beside = evidence_line("E1", &format!("{from} X9"), "G1", "");
+        assert_eq!(states(&beside)[0], Availability::Available, "{from}");
+    }
+}
+
 /// A justification has the strategy it qualifies, and not one it only
 /// challenges, whose line says nothing of the first.
 #[test]
@@ -4025,6 +4109,12 @@ fn issue_2011_a_strategy_only_challenged_is_not_the_nodes_own() {
     let strategies = field(&both, "STRATEGY", "strategy_elements");
     assert_eq!(ids(strategies), ["S1"]);
     assert!(strategies[0].get("line_defeated").is_none());
+    // What it qualifies the strategy by is defeated, and its challenge is not.
+    let lost = context.replace("source=", r#"assertionDeclaration="defeated" source="#);
+    let other = inference("K1", "J1", "S1", r#" isCounter="true""#);
+    let both = built(&(other + &lost));
+    let strategies = field(&both, "STRATEGY", "strategy_elements");
+    assert_eq!(strategies[0]["line_defeated"], true);
 }
 
 /// What an away goal supports is a use of the goal it repeats, no parent of

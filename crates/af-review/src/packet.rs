@@ -569,8 +569,8 @@ struct Disputes<'a> {
     /// Each node's place in the argument, by its id.
     place: HashMap<&'a str, usize>,
     /// The nodes that challenge something the view does not place, or a
-    /// relationship it does not draw whole: what these are attached to is
-    /// then not all known.
+    /// relationship it does not draw whole, or that support or qualify what
+    /// it does not place: what these are attached to is then not all known.
     astray: HashSet<String>,
 }
 
@@ -959,9 +959,11 @@ impl<'a> Builder<'a> {
             _ => 2,
         };
         let mut found: Vec<(String, &'static str)> = Vec::new();
+        let mut index: HashMap<&str, usize> = HashMap::new();
         for edge in &self.case.view.edges {
             for (_, parent, kind) in self.attaches(edge).filter(|(below, ..)| *below == node) {
-                match found.iter_mut().find(|(each, _)| each == parent) {
+                let at = *index.entry(parent).or_insert(found.len());
+                match found.get_mut(at) {
                     Some((_, had)) if rank(kind) < rank(had) => *had = kind,
                     Some(_) => {}
                     None => found.push((parent.to_owned(), kind)),
@@ -1027,7 +1029,21 @@ impl<'a> Builder<'a> {
             (place.get(id)).is_some_and(|&at| view.nodes[at].defeated)
                 || (lines.get(id)).is_some_and(|lines| lines.iter().any(|line| line.defeated))
         };
-        let standing = challenges(view);
+        // One that several make together is defeated when the whole of it is,
+        // not one of them alone (SCCG 0.20.0).
+        let mut whole: HashMap<&str, bool> = HashMap::new();
+        let standing: Vec<(&Edge, bool)> = (challenges(view).into_iter())
+            .map(|(edge, standing)| {
+                let id = edge.relationship.as_str();
+                let defeated = *whole.entry(id).or_insert_with(|| {
+                    (self.case.document.get(id))
+                        .map_or(standing == Standing::Defeated, |challenge| {
+                            self.is_defeated_challenge(challenge)
+                        })
+                });
+                (edge, edge.defeated || defeated)
+            })
+            .collect();
         // The challengers whose line to a relationship `relationship` is: a
         // challenge of it is one of theirs.
         let challengers = |relationship: &str| {
@@ -1036,10 +1052,11 @@ impl<'a> Builder<'a> {
         };
         // The challenges of each that are not defeated.
         let mut against: HashMap<&str, Sole> = HashMap::new();
-        for (edge, standing) in &standing {
-            if *standing != Standing::Defeated {
+        for (edge, defeated) in &standing {
+            // One of several who is defeated did not do it beside the others.
+            if !defeated && !is_defeated(&edge.from) {
                 let had = against.entry(of(&edge.to)).or_default();
-                had.add(&edge.relationship, &edge.from);
+                had.add(&edge.relationship, of(&edge.from));
             }
         }
         for (id, challenge, target) in &undrawn {
@@ -1113,13 +1130,26 @@ impl<'a> Builder<'a> {
                 .map(|(original, _)| original.to_owned())
                 .collect();
             astray.extend(of);
+            // Nor are the parents of what supports or qualifies something
+            // the view does not place, itself or, for evidence, by an away
+            // element of it. A premise beside it that is missing is no
+            // parent.
+            for id in &partial {
+                let held = (self.case.document.get(id)).filter(|each| !each.is_counter());
+                let Some(each) = held else { continue };
+                let missing = |id: &str| !place.contains_key(id);
+                if each.target().is_some_and(|of| missing(of.as_str())) {
+                    for from in each.sources() {
+                        let original = self.original(from.as_str());
+                        let evidence = original.filter(|(_, evidence)| *evidence);
+                        astray.extend(evidence.map(|(original, _)| original.to_owned()));
+                        astray.insert(from.as_str().to_owned());
+                    }
+                }
+            }
         }
-        let challenges = standing
-            .into_iter()
-            .map(|(edge, standing)| (edge, standing == Standing::Defeated))
-            .collect();
         Disputes {
-            challenges,
+            challenges: standing,
             undefeated,
             lines,
             place,
@@ -1805,6 +1835,7 @@ impl<'a> Builder<'a> {
             nodes.entry(node.id.as_str()).or_insert((at, node));
         }
         let mut hangs_from: HashMap<&str, Vec<&str>> = HashMap::new();
+        let mut hung: HashSet<(&str, &str)> = HashSet::new();
         let mut supports: HashSet<&str> = HashSet::new();
         let mut context_lines: HashMap<&str, Vec<&Edge>> = HashMap::new();
         for edge in &view.edges {
@@ -1813,9 +1844,8 @@ impl<'a> Builder<'a> {
             );
             let above = (self.attaches(edge)).map(|(node, parent, _)| (node, parent));
             for (node, parent) in above.chain(self.scopes(lines, edge)) {
-                let list = hangs_from.entry(node).or_default();
-                if !list.contains(&parent) {
-                    list.push(parent);
+                if hung.insert((node, parent)) {
+                    hangs_from.entry(node).or_default().push(parent);
                 }
             }
             if edge.kind == EdgeKind::InContextOf && !edge.to_relationship {
