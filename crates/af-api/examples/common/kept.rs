@@ -2,7 +2,9 @@
 //! `docs/testing/compatibility.md`): how they are made, and what they mean
 //! told in lines that do not depend on how either release holds a case.
 
-use af_agent::{Answer, NoLongerAppliesRequest, PacketRequest, Request};
+use af_agent::{
+    Answer, AssessGuideline, AssessRequest, NoLongerAppliesRequest, PacketRequest, Request,
+};
 use af_api::contract::{
     EditResult, ElementKind, FindingRead, FindingStatus, OpenResult, ProposalStatus, ReviewResult,
     ReviewScope, TextField, WriteResult,
@@ -179,7 +181,8 @@ pub fn review_lines(core: &Core) -> Vec<String> {
 
 /// What `review_lines` does not tell, as the releases before 0.11.0 had none:
 /// an agent's word that a finding no longer applies, every finding a
-/// proposal answers (#1929), and what the packets judged from held.
+/// proposal answers (#1929), the guidelines assessed one by one, and what the
+/// packets judged from held.
 pub fn answer_lines(core: &Core) -> Vec<String> {
     let mut lines = review_lines(core);
     let Some(review) = core.review() else {
@@ -195,6 +198,23 @@ pub fn answer_lines(core: &Core) -> Vec<String> {
     }
     for proposal in &review.proposals {
         lines.push(format!("{} answers {:?}", proposal.id, proposal.answers));
+    }
+    for each in review.assessments.iter().flatten() {
+        lines.push(format!(
+            "{} on {} in {:?}: {:?} {:?} {:?} {:?} by {:?} {:?} at {}, SCCG {} {:?}",
+            each.guideline,
+            each.node.id,
+            each.pass,
+            each.code,
+            each.package,
+            each.package_state,
+            each.reason,
+            each.by,
+            each.client,
+            each.at,
+            each.sccg_version,
+            each.state
+        ));
     }
     for packet in review.snapshots.iter().flatten() {
         lines.push(format!(
@@ -368,18 +388,53 @@ fn found(core: &mut Core, node: &str, problem: &str) -> Result<String, String> {
         .ok_or("no finding".to_owned())
 }
 
-/// An agent says that `finding`, on `node`, no longer applies.
-fn no_longer(core: &mut Core, node: &str, finding: &str) -> Result<(), String> {
+/// The reference of the packet of `node`, read by an agent.
+fn packet(core: &mut Core, node: &str) -> Result<String, String> {
     let request = Request::ReviewPacket(PacketRequest {
         node: node.to_owned(),
         intent: None,
         pass: None,
         passes_only: None,
     });
-    let packet = match core.answer(request, context("s1")) {
-        Ok(Answer::Packet(packet)) => packet.packet_ref,
-        other => return Err(format!("no packet: {other:?}")),
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Packet(packet)) => Ok(packet.packet_ref),
+        other => Err(format!("no packet: {other:?}")),
+    }
+}
+
+/// An agent assesses two guidelines of `node`, one of which it cannot judge.
+fn assessed(core: &mut Core, node: &str) -> Result<(), String> {
+    let packet = packet(core, node)?;
+    let each = |guideline: &str, code: &str, package: Option<&str>, reason: Option<&str>| {
+        AssessGuideline {
+            guideline: guideline.to_owned(),
+            code: code.to_owned(),
+            package: package.map(str::to_owned),
+            reason: reason.map(str::to_owned),
+        }
     };
+    let request = Request::Assess(AssessRequest {
+        packet,
+        assessments: vec![
+            each("CL.2", "no_finding", None, None),
+            each(
+                "CL.5",
+                "cannot_judge",
+                Some("DIRECT_CONTEXT"),
+                Some("No context. 前提がない。"),
+            ),
+        ],
+        reviewer: Some("Ana".to_owned()),
+    });
+    match core.answer(request, context("s1")) {
+        Ok(Answer::Filed(_)) => Ok(()),
+        other => Err(format!("not assessed: {other:?}")),
+    }
+}
+
+/// An agent says that `finding`, on `node`, no longer applies.
+fn no_longer(core: &mut Core, node: &str, finding: &str) -> Result<(), String> {
+    let packet = packet(core, node)?;
     let request = Request::NoLongerApplies(NoLongerAppliesRequest {
         packet,
         pass: Some(wording()?),
@@ -420,6 +475,12 @@ fn answered(sample: &[u8], files: &mut Vec<File>) -> Result<(), String> {
     // Of G4 as it is before the proposal changes it: out of date once saved.
     let outdated = found(&mut core, "G4", "Said before the change.")?;
     no_longer(&mut core, "G4", &outdated)?;
+    // Filed of G5 as it was and said of it as it is: current, though the
+    // finding is not.
+    let since = found(&mut core, "G5", "Said after a change.")?;
+    applied(core.set_text("G5", TextField::Statement, "Stated again by Ana."))?;
+    no_longer(&mut core, "G5", &since)?;
+    assessed(&mut core, "G5")?;
     let read = |core: &Core, id: &str| {
         shown::shown(core, id)
             .map(|shown| FindingRead {
