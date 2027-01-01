@@ -2114,7 +2114,7 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // 0.17.0 only asks less of AR.2: what found nothing before still holds.
     assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
     assert_eq!(marked("G1", Some("structure"), "0.17.0"), State::Current);
-    // 0.18.0 asks SU.11 of evidence, and 0.19.0 nothing more.
+    // 0.18.0 asks SU.11 of evidence, and 0.19.0 and 0.20.0 nothing more.
     assert_eq!(marked("Sn1", None, "0.18.0"), State::Current);
     assert_eq!(marked("Sn1", None, "0.17.0"), stale);
     assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
@@ -3917,24 +3917,159 @@ fn issue_2006_the_challenges_past_the_catalogues_most_are_counted() {
     assert_eq!(left_out(&text, "S1"), Some(3));
 }
 
-/// Two relationships that join the same ends are challenged apart.
+/// Two relationships of one kind that join the same ends are one, which
+/// stands where both do (SCCG 0.20.0).
 #[test]
-fn issue_2006_two_relationships_of_the_same_ends_are_two() {
+fn issue_2011_two_relationships_of_the_same_ends_are_one() {
     let counter = r#" isCounter="true""#;
     let second = |id: &str, more: &str| inference(id, "G3", "G1", more);
-    let lost = second("L1", r#" assertionDeclaration="defeated""#);
-    let ends = lost + &second("L2", "") + &goal_of("Q1", "");
+    let defeated = r#" assertionDeclaration="defeated""#;
     let of = inference("K1", "Q1", "L1", counter) + &inference("K2", "Q1", "L2", counter);
-    let text = defeat_with(&(ends + &of));
-    let expected = ["sustained", "open"].map(|resolution| {
+    for (other, resolution) in [("", None), (defeated, Some("sustained"))] {
+        let ends = second("L1", defeated) + &second("L2", other) + &goal_of("Q1", "");
+        let text = defeat_with(&(ends + &of));
         let line = joined("SupportedBy", "G1", "G3");
-        json!({ "element_id": "Q1", "resolution": resolution, "relationship": line })
+        let mut row = json!({ "element_id": "Q1", "relationship": line });
+        let mut said = line;
+        if let Some(resolution) = resolution {
+            row["resolution"] = json!(resolution);
+            said["resolution"] = json!(resolution);
+        }
+        assert_eq!(challenges_of(&text, "G3"), [row]);
+        let q1 = Held::new(parse(&text), "en").built("Q1");
+        let g3 = entry(field(&q1, "PARENT", "parent_elements"), "G3");
+        assert_eq!(g3["challenged_relationships"], json!([said]));
+    }
+}
+
+/// A case of two modules: `here`, and what it cites in `there`.
+fn two_modules(here: &str, there: &str) -> String {
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+<sacm:AssuranceCasePackage xmlns:sacm="http://www.omg.org/spec/SACM/20220301" xmlns:xmi="http://www.omg.org/spec/XMI/20131001" xmi:id="case"><name content="Case"/><argumentPackage xmi:id="here"><name content="here"/>{here}</argumentPackage><argumentPackage xmi:id="there"><name content="there"/>{there}</argumentPackage></sacm:AssuranceCasePackage>"#
+    )
+}
+
+/// A node of `kind`, its GSN type, which repeats `cites` where there is one.
+fn node_of(kind: &str, id: &str, cites: Option<&str>) -> String {
+    let (element, tagged) = match kind {
+        "Goal" => ("Claim", false),
+        "Strategy" => ("ArgumentReasoning", true),
+        _ => ("ArtifactReference", true),
+    };
+    let cited = cites.map_or(String::new(), |of| {
+        format!(r#" isCitation="true" citedElement="{of}""#)
     });
-    assert_eq!(challenges_of(&text, "G3"), expected);
-    let q1 = Held::new(parse(&text), "en").built("Q1");
-    let g3 = entry(field(&q1, "PARENT", "parent_elements"), "G3");
-    let said = g3["challenged_relationships"].as_array();
-    assert_eq!(said.map(Vec::len), Some(2));
+    let tag = if tagged && cites.is_none() {
+        format!(
+            r#"<taggedValue xmi:id="tv_{id}"><key><value content="sacm.import.extensionType"/></key><content><value content="{{http://acwg.org/3.0/gsn}}{kind}"/></content></taggedValue>"#
+        )
+    } else {
+        String::new()
+    };
+    format!(
+        r#"<argumentElement xmi:type="sacm:{element}" xmi:id="{id}"{cited}><name content="{id}"/>{tag}</argumentElement>"#
+    )
+}
+
+fn evidence_line(id: &str, source: &str, target: &str, more: &str) -> String {
+    format!(
+        r#"<argumentElement xmi:type="sacm:AssertedEvidence" xmi:id="{id}" source="{source}" target="{target}"{more}><name content="{id}"/></argumentElement>"#
+    )
+}
+
+/// Evidence cited in another module under a strategy is under that strategy,
+/// with its line's defeat.
+#[test]
+fn issue_2011_evidence_is_under_what_its_away_copies_support() {
+    for (more, lost) in [
+        ("", None),
+        (r#" assertionDeclaration="defeated""#, Some(true)),
+    ] {
+        let here = node_of("Goal", "G1", None)
+            + &node_of("Strategy", "S1", None)
+            + &node_of("Solution", "A1", Some("Sn1"))
+            + &inference("E1", "A1", "G1", &format!(r#" reasoning="S1"{more}"#));
+        let text = two_modules(&here, &node_of("Solution", "Sn1", None));
+        let sn1 = Held::new(parse(&text), "en").built("Sn1");
+        let parents = field(&sn1, "PARENT", "parent_elements");
+        assert_eq!(ids(parents), ["S1"]);
+        assert_eq!(parents[0]["relationship_type"], "SupportedBy");
+        assert_eq!(parents[0]["line_defeated"].as_bool(), lost);
+        assert_eq!(parents[0]["module"], "here");
+    }
+}
+
+/// A justification has the strategy it qualifies, and not one it only
+/// challenges, whose line says nothing of the first.
+#[test]
+fn issue_2011_a_strategy_only_challenged_is_not_the_nodes_own() {
+    let justification = r#"<argumentElement xmi:type="sacm:Claim" xmi:id="J1" assertionDeclaration="axiomatic"><name content="J1"/><taggedValue xmi:id="tv_J1"><key><value content="sacm.import.extensionType"/></key><content><value content="{http://acwg.org/3.0/gsn}Justification"/></content></taggedValue></argumentElement>"#;
+    let defeated = r#" isCounter="true" assertionDeclaration="defeated""#;
+    let challenge = inference("K1", "J1", "S1", defeated);
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="C1" source="J1" target="S1"><name content="C1"/></argumentElement>"#;
+    let built = |lines: &str| {
+        let here = node_of("Goal", "G1", None)
+            + &node_of("Goal", "G2", None)
+            + &node_of("Strategy", "S1", None)
+            + justification
+            + &inference("I1", "G2", "G1", r#" reasoning="S1""#)
+            + lines;
+        let text = two_modules(&here, &node_of("Goal", "G9", None));
+        Held::new(parse(&text), "en").built("J1")
+    };
+    let alone = built(&challenge);
+    assert_eq!(package(&alone, "STRATEGY").state, Availability::Empty);
+    assert_eq!(ids(field(&alone, "PARENT", "parent_elements")), ["S1"]);
+    let both = built(&(challenge.clone() + context));
+    let strategies = field(&both, "STRATEGY", "strategy_elements");
+    assert_eq!(ids(strategies), ["S1"]);
+    assert!(strategies[0].get("line_defeated").is_none());
+}
+
+/// What an away goal supports is a use of the goal it repeats, no parent of
+/// it; what it challenges is one.
+#[test]
+fn issue_2011_a_goal_is_under_what_its_away_copies_challenge_alone() {
+    let counter = r#" isCounter="true""#;
+    let here = node_of("Goal", "G1", None)
+        + &node_of("Goal", "G2", None)
+        + &node_of("Goal", "A1", Some("G9"))
+        + &inference("I1", "A1", "G1", "");
+    let case = |more: &str| {
+        let text = two_modules(&(here.clone() + more), &node_of("Goal", "G9", None));
+        Held::new(parse(&text), "en").built("G9")
+    };
+    assert_eq!(package(&case(""), "PARENT").state, Availability::Empty);
+    let built = case(&inference("K1", "A1", "G2", counter));
+    let parents = field(&built, "PARENT", "parent_elements");
+    assert_eq!(ids(parents), ["G2"]);
+    assert_eq!(parents[0]["resolution"], "open");
+    // One the view cannot place whole leaves the parents not known.
+    let built = case(&inference("K1", "A1", "X2", counter));
+    for id in ["PARENT", "INHERITED_CONTEXT"] {
+        assert_eq!(
+            package(&built, id).state,
+            Availability::NotImplemented,
+            "{id}"
+        );
+    }
+}
+
+/// A node that qualifies one it also supports is said to support it,
+/// whichever line the case holds first.
+#[test]
+fn issue_2011_support_is_said_before_context() {
+    let support = evidence_line("E1", "Sn1", "G1", "");
+    let context = r#"<argumentElement xmi:type="sacm:AssertedContext" xmi:id="C1" source="Sn1" target="G1"><name content="C1"/></argumentElement>"#;
+    for lines in [format!("{support}{context}"), format!("{context}{support}")] {
+        let nodes = node_of("Goal", "G1", None) + &node_of("Solution", "Sn1", None);
+        let text = two_modules(&(nodes + &lines), &node_of("Goal", "G9", None));
+        let sn1 = Held::new(parse(&text), "en").built("Sn1");
+        let parents = field(&sn1, "PARENT", "parent_elements");
+        assert_eq!(ids(parents), ["G1"]);
+        assert_eq!(parents[0]["relationship_type"], "SupportedBy");
+    }
 }
 
 /// Of a relationship of many ends with many challengers, the first are
