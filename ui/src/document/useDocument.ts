@@ -1401,8 +1401,15 @@ export function useDocument(start: (language: Language) => Promise<Core>, initia
       return now?.by === 'undo' ? 'undo' : 'user';
     };
   }, []);
-  /** Told by Undo, as it closes or opens a proposal, the revision that made. */
-  const crossedByUndo = useCallback((revision: number) => void (undoCrossed.current = revision), []);
+  /**
+   * Told by Undo, as it closes or opens a proposal, the revision that made;
+   * and `undone` false where what it closed it for was then not done: an
+   * Undo after it does not follow it there.
+   */
+  const crossedByUndo = useCallback((revision: number, undone = true) => {
+    undoCrossed.current = undone ? revision : null;
+    for (const each of undone ? [] : crossings.current) if (each.revision === revision) each.by = null;
+  }, []);
   /**
    * Whether an edit or a change of the review is on its way, or made and not
    * yet known in the history: what may be lost with the page (#1799).

@@ -603,12 +603,18 @@ export function useProposals({
         return result;
       };
       const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);
-      if (closed !== 'applied' || at === null || !(await after.here())) return 'notMade';
-      const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
-      if (rejected === undefined) return (await undoCase(at)) || 'notMade';
-      const refused = await reopen(rejected, true);
-      if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
-      return refused ? 'notMade' : true;
+      const takenBack = async (): Promise<boolean> => {
+        if (closed !== 'applied' || at === null || !(await after.here())) return false;
+        const [rejected] = after.decided.kind === 'proposalRejected' ? after.decided.ids : [];
+        if (rejected === undefined) return undoCase(at);
+        const refused = await reopen(rejected, true);
+        if (refused) doc.say({ kind: 'editRefused', code: refused.code, about: null });
+        // Another review opened meanwhile, it opened nothing again.
+        return refused === null && (await after.here());
+      };
+      if (await takenBack()) return true;
+      if (at !== null) doc.crossedByUndo(at, false);
+      return 'notMade';
     } finally {
       // One of the file before leaves this file's own.
       if (undoingDecision.current === mine) undoingDecision.current = null;

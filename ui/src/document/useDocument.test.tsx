@@ -446,6 +446,13 @@ describe('what a command is asked of', () => {
     );
     await settle();
     expect(again()).toBe('undo');
+    // Closed by an Undo that then did not do what it closed it for, it is not followed.
+    const pressed = doc.crossedSince();
+    await closes({ kind: 'proposalClosed', id: 'P1' } as never, true);
+    await settle();
+    expect(pressed()).toBeNull();
+    act(() => doc.crossedByUndo(doc.diagram!.revision, false));
+    expect(pressed()).toBe('user');
   });
 
   it('one asked while the proposal is being closed does not reach the case', async () => {

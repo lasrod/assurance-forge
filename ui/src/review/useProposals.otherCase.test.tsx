@@ -619,6 +619,53 @@ it('an undo of a decision whose history is not answered goes on to no other chan
   expect(told[0]).toBe('first.sacm: close');
 });
 
+it('an undo of a decision refused, or overtaken by another review, is none made and none to follow (#1997)', async () => {
+  // The page keeps the first of a call it is given: one stub, whose answer changes.
+  const { reopenProposal } = core;
+  let refuse = true;
+  let holds: Promise<void> | null = null;
+  Object.assign(core, {
+    reopenProposal: async (id: string) => {
+      await holds;
+      return refuse ? { result: 'refused', code: 'AF-REVIEW-012', arguments: [] } : reopenProposal(id);
+    },
+  });
+  const decided = async () => {
+    await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalRejected', ids: ['P1'] }));
+    await settle();
+    return doc.crossedSince();
+  };
+  let answer: boolean | 'notMade' | null = null;
+  const undo = async () => {
+    answer = null;
+    await act(async () => void hook.undoDecision().then((said) => (answer = said)));
+    await settle();
+  };
+  try {
+    const pressed = await decided();
+    await undo();
+    expect([answer, pressed()]).toEqual(['notMade', 'user']);
+    refuse = false;
+    await decided();
+    await undo();
+    expect(answer).toBe(true);
+    // Another review is opened before it is known whether P1 is open again.
+    await decided();
+    let go: () => void = () => undefined;
+    holds = new Promise((resolve) => (go = resolve));
+    await undo();
+    expect(answer).toBeNull();
+    const opened = { result: 'opened', findings: 0, marks: 0, proposals: 1, stale: 0, orphaned: 0 };
+    await act(async () => void doc.openReview(async () => ({ ...opened, revision: (revision += 1) }) as never, () => undefined));
+    await settle();
+    await act(async () => go());
+    await settle();
+    expect(answer).toBe('notMade');
+  } finally {
+    Object.assign(core, { reopenProposal });
+  }
+});
+
 it('an undo of an accept is asked at the revision its proposal was closed at (#1949)', async () => {
   await act(async () => void hook.proposalActions.preview('P2', null, { kind: 'proposalAccepted', ids: ['P1'] }));
   await settle();
