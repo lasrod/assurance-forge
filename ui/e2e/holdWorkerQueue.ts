@@ -25,3 +25,29 @@ export async function holdWorkerQueue(page: Page, method: 'problems' | 'setText'
     if (last) await release.dispose();
   };
 }
+
+/** Keeps the calls of `method` alone from the worker, others going past them, until released: how many wait, and their release. */
+export async function holdWorkerCalls(page: Page, method: 'diagram' | 'reviewSaved') {
+  const held = await page.evaluateHandle((method) => {
+    const send = Worker.prototype.postMessage;
+    const waiting: (() => void)[] = [];
+    Worker.prototype.postMessage = function (this: Worker, ...args: unknown[]) {
+      if ((args[0] as { method?: string } | null)?.method !== method) return Reflect.apply(send, this, args);
+      waiting.push(() => Reflect.apply(send, this, args));
+    } as typeof send;
+    return {
+      waiting: () => waiting.length,
+      release: () => {
+        Worker.prototype.postMessage = send;
+        for (const post of waiting.splice(0)) post();
+      },
+    };
+  }, method);
+  return {
+    waiting: () => held.evaluate((each) => each.waiting()),
+    release: async () => {
+      await held.evaluate((each) => each.release());
+      await held.dispose();
+    },
+  };
+}

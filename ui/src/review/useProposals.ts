@@ -328,9 +328,13 @@ export function useProposals({
           return false;
         }),
       // The case stays open: nothing is accepted, or, where it cannot be taken back, that it is is said.
-      back: async () => {
+      back: async (saved) => {
         const result = await doc.changeReview(reviewHeldTo(here, (on) => on.reopenProposal(id)));
-        if (result.result !== 'done' && (await here())) doc.say({ kind: 'patternNotOpened', id });
+        if (!(await here())) return;
+        if (result.result !== 'done') doc.say({ kind: 'patternNotOpened', id });
+        // After what the edit that kept the case open says of itself, and
+        // without the next question waiting for its drawing (#1997).
+        else if (saved) void doc.editsDrawn().then(async () => (await here()) && doc.say({ kind: 'savedAsAccepted', id }));
       },
     });
   // What the findings of the proposal chosen said as it was chosen (#1929):
@@ -586,7 +590,10 @@ export function useProposals({
       let at: number | null = null;
       const close = async (on: Core): Promise<EditResult> => {
         const result = await on.closeProposal(Date.now());
-        if (result.result === 'shown' || result.result === 'applied') at = result.revision;
+        if (result.result === 'shown' || result.result === 'applied') {
+          at = result.revision;
+          doc.crossedByUndo(at);
+        }
         return result;
       };
       const closed = await proposal(heldTo(after.here, close), { kind: 'proposalClosed', id: after.id }, followEdit);

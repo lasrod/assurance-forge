@@ -240,6 +240,10 @@ export function useFindings({
   // one was made since the page was opened, and the last on its way.
   const decided = useRef(false);
   const deciding = useRef<Promise<ReviewResult> | null>(null);
+  /** The one that was not made and used up the Undo pressed for it: the next Undo goes on (#1997). */
+  const usedUp = useRef<Promise<ReviewResult> | null>(null);
+  /** The decision on its way, for an Undo to know as it is pressed which it is for (#1997). */
+  const onItsWay = useCallback(() => deciding.current, []);
   const answered = async (run: Parameters<typeof doc.changeReview>[0]): Promise<ReviewResult> => {
     decided.current = true;
     const result = doc.changeReview(run);
@@ -329,13 +333,15 @@ export function useFindings({
    * was made since. True otherwise, refused, not answered or not, which is
    * said: Undo never goes on to another change than the one it was pressed
    * for. With `only`, that finding's decision and no other's; and only while
-   * nothing was done since the press, as `last` says.
+   * nothing was done since the press, as `last` says. `going` is the
+   * decision that was on its way at the press: an Undo that waited its turn
+   * is still used up by it where it was refused meanwhile (#1997).
    */
-  const takeBack = async (only?: string, last: () => boolean = () => true): Promise<boolean> => {
+  const takeBack = async (only?: string, last: () => boolean = () => true, going: Promise<ReviewResult> | null = deciding.current): Promise<boolean> => {
     if (!decided.current && takesBack === null) return false;
     // Pressed for one that was then not made: there is nothing of it to take back.
-    const going = deciding.current;
-    if (going !== null && (await going.catch(() => null))?.result !== 'done') {
+    if (going !== null && usedUp.current !== going && (await going.catch(() => null))?.result !== 'done') {
+      usedUp.current = going;
       doc.say({ kind: 'notTakenBack', id: null });
       return true;
     }
@@ -452,6 +458,7 @@ export function useFindings({
     findingActions,
     takesBack,
     takeBack,
+    onItsWay,
     // Of the review it was asked of alone (#1783).
     confirmingAll: confirmingAll?.reviews === reviews ? confirmingAll : null,
     confirmAll,

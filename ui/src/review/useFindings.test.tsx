@@ -458,3 +458,39 @@ it('asks for a name before anything is recorded with none, and records nothing w
   recording = { now: () => 'Ana', ask: async () => 'Ana' };
   act(() => root.unmount());
 });
+
+it('an Undo pressed for a decision is used up where that is refused before its turn, and the next goes on (#1997)', async () => {
+  const root = createRoot(document.createElement('div'));
+  sent.length = 0;
+  said.mockClear();
+  review = { ...reviewOf('Vague.'), open: null };
+  // The case was edited before the decision: that is what Undo would go on to.
+  history = { revision: 4 } as History;
+  act(() => root.render(<Page />));
+  let release!: () => void;
+  decided = new Promise<void>((resolve) => (release = resolve));
+  result = { result: 'refused', code: 'AF-REVIEW-076', arguments: ['F1'] };
+  let going: ReturnType<typeof hook.onItsWay> = null;
+  await act(async () => {
+    hook.findingActions.confirm(finding('Vague.')).catch(() => undefined);
+    going = hook.onItsWay();
+    release();
+    await new Promise((resolve) => setTimeout(resolve));
+  });
+  decided = null;
+  expect(going).not.toBeNull();
+  expect(hook.onItsWay()).toBeNull();
+  settled = { revision: 4 } as History;
+  const undone = async () => {
+    let answer: boolean | undefined;
+    await act(async () => void (answer = await hook.takeBack(undefined, () => true, going)));
+    return answer;
+  };
+  expect(await undone()).toBe(true);
+  expect(said.mock.calls).toEqual([[{ kind: 'notTakenBack', id: null }]]);
+  // Pressed twice: the second is of the edit before it.
+  expect(await undone()).toBe(false);
+  expect(said).toHaveBeenCalledOnce();
+  expect(sent.filter((each) => each.startsWith('back'))).toEqual([]);
+  act(() => root.unmount());
+});

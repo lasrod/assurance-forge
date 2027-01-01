@@ -4,7 +4,7 @@
 // `?agents=fake`, whose calls go to the core itself.
 
 import { expect, test, type Page } from '@playwright/test';
-import { holdWorkerQueue } from './holdWorkerQueue';
+import { holdWorkerCalls, holdWorkerQueue } from './holdWorkerQueue';
 import { REVIEWER } from './reviewer';
 import { reviewRow } from './reviewRow';
 
@@ -286,4 +286,68 @@ test('accepting several asks about each finding they answer, as it was left besi
   await page.keyboard.press('Control+z');
   await expect.poll(made).toEqual([['open', 'open', 'open'], ['open', 'open']]);
   expect(await element()).not.toMatch(/38 m|40 m/);
+});
+
+/** Two edits of G1, each applied: two changes for Undo to take back. */
+async function editedTwice(page: Page) {
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Home');
+  const applied = (revision: number) => expect.poll(() => page.evaluate(() => window.__assuranceForge?.revision)).toBe(revision);
+  await typed(page, 'One.');
+  await applied(2);
+  await typed(page, 'Two.');
+  await applied(3);
+}
+const pressUndo = (page: Page) => page.evaluate(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })));
+/** The statement of G1, once it is selected again. */
+async function statementOfG1(page: Page) {
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Home');
+  return page.getByTestId('element-statement');
+}
+
+test('Undo pressed for a decision that is refused before its turn does not take back the edit before it (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding] = await filed(page);
+  await editedTwice(page);
+  await openTab(page);
+  await reviewRow(panel(page), finding!).click();
+  await page.getByTestId('review-resolve-start').click();
+  await page.getByTestId('review-resolve-note').fill('Checked by hand.');
+  const diagrams = await holdWorkerCalls(page, 'diagram');
+  await pressUndo(page);
+  await expect.poll(diagrams.waiting).toBeGreaterThan(0);
+  // The finding is amended, resolved as it was read, and Undo pressed, in one turn of the page.
+  await page.evaluate((finding) => {
+    void window.__assuranceForgeAgents!.call('Claude Code', 's1', 'amend_finding', { finding, problem: 'Vague still.' });
+    document.querySelector<HTMLElement>('[data-testid="review-resolve"]')!.click();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true }));
+  }, finding!);
+  await expect(panel(page).getByText(/has changed since/).first()).toBeVisible();
+  await diagrams.release();
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: the last decision on a finding was not made.');
+  expect(await page.evaluate(() => window.__assuranceForge?.revision)).toBe(4);
+  await expect(await statementOfG1(page)).toHaveValue('One.');
+});
+
+test('Undo pressed on the case does not reach a proposal shown before its turn (#1997)', async ({ page }) => {
+  await opened(page, 'en');
+  const [finding] = await filed(page);
+  await editedTwice(page);
+  const id = await proposed(page, [finding!]);
+  await openTab(page);
+  await expect(reviewRow(panel(page), id)).toBeVisible();
+  const diagrams = await holdWorkerCalls(page, 'diagram');
+  await pressUndo(page);
+  await pressUndo(page);
+  await expect.poll(diagrams.waiting).toBe(1);
+  await reviewRow(panel(page), id).click();
+  await expect.poll(diagrams.waiting).toBeGreaterThan(1);
+  await diagrams.release();
+  await expect(page.getByTestId('status')).toHaveText('Nothing undone: a proposal was opened or closed since.');
+  await expect(page.getByTestId('proposal-banner')).toBeVisible();
+  // The case has lost the first press's edit alone.
+  await page.getByTestId('proposal-close').click();
+  await expect(page.getByTestId('proposal-banner')).toHaveCount(0);
+  await expect(await statementOfG1(page)).toHaveValue('One.');
 });

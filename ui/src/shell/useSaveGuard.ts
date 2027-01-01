@@ -21,8 +21,8 @@ export interface Asked {
 export interface Accepts {
   /** Records it, while it is still `wanted`; false when it was not, and the file stays. */
   make: (wanted: () => boolean) => Promise<boolean>;
-  /** Takes it back, where the file then stays; says so itself where it cannot be. */
-  back: () => Promise<void>;
+  /** Takes it back, where the file then stays; says so itself where it cannot be, and, `saved`, that the review file just saved still has it (#1997). */
+  back: (saved: boolean) => Promise<void>;
 }
 
 /** The question about the review: what goes on once it is answered. */
@@ -244,7 +244,8 @@ export function useSaveGuard({
     const { accepts, still, wanted = () => true } = asked;
     if (accepts && !(wanted() && (await accepts.make(wanted)))) return;
     let saved = true;
-    if (save && wanted()) {
+    const saves = save !== null && wanted();
+    if (saves) {
       saved = await save().catch(() => {
         say({ kind: 'reviewSaveRefused', code: 'AF-SAVE-007' });
         return false;
@@ -252,7 +253,7 @@ export function useSaveGuard({
     }
     const goes = !saved ? 'not saved' : still ? await still(save !== null) : 'yes';
     if (goes === 'yes') return asked.then();
-    await accepts?.back();
+    await accepts?.back(saves && saved);
     if (goes === 'changed') asked.again?.();
   };
   /** For what closes the file with no other in its place: the window's close and Reload too. */

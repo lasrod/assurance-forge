@@ -930,21 +930,27 @@ export function App({
   // known once that is answered, and a redo pressed after goes after.
   const takeBackLatest = useRef(findings.takeBack);
   takeBackLatest.current = findings.takeBack;
-  const { say, editsDrawn, underWay, done, settledRevision } = doc;
+  const decisionOnItsWay = findings.onItsWay;
+  const { say, editsDrawn, underWay, done, crossing, settledRevision } = doc;
   const { settledHistory: settledForUndo } = doc;
   const { inTurn, busy: undoesInTurn } = useTurns(() => say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null }));
   // What was done after the press is never what it takes back: where it is
-  // the last, nothing is undone, and that is said.
+  // the last, nothing is undone, and that is said. What it is pressed for is
+  // known at the press: the decision on its way then, and the case or the
+  // proposal shown then, never the other (#1997).
   const undoAsAsked = useCallback(() => {
     const pressed = done();
+    const going = decisionOnItsWay();
+    const shown = crossing();
     inTurn(async () => {
       const at = done() === pressed ? await settledRevision() : null;
       if (done() !== pressed) return editsDrawn().then(() => say({ kind: 'notUndone' }));
-      if ((await takeBackLatest.current(undefined, () => done() === pressed)) || (await undoDecisionLatest.current())) return;
+      if ((await takeBackLatest.current(undefined, () => done() === pressed, going)) || (await undoDecisionLatest.current())) return;
       if (at === null) say({ kind: 'editRefused', code: 'AF-REVIEW-011', about: null });
+      else if (crossing() !== shown) await editsDrawn().then(() => say({ kind: 'notUndone', crossed: true }));
       else await undo(at);
     });
-  }, [inTurn, undo, done, say, editsDrawn, settledRevision]);
+  }, [inTurn, undo, done, crossing, decisionOnItsWay, say, editsDrawn, settledRevision]);
   const canUndo = findings.takesBack !== null || history?.canUndo === true;
   // Undo of the edit that made `revision`, from the status line or a popup
   // at the control (UT3): only while it is still the last edit, once the

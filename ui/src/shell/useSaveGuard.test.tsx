@@ -192,6 +192,29 @@ describe('before changes are lost', () => {
       expect(did).toEqual(['make', 'opens']);
     });
 
+    it('is told as it is taken back whether the review was saved with it (#1997)', async () => {
+      await show({});
+      const back = vi.fn<(saved: boolean) => Promise<void>>(async () => undefined);
+      const changed = async () => {
+        settledHistory.mockResolvedValue({ revision: 2, modified: true, reviewModified: false });
+        return true;
+      };
+      for (const [save, saved] of [
+        [changed, true],
+        [async () => false, false],
+        [async () => Promise.reject(new Error('gone')), false],
+        [null, false],
+      ] as const) {
+        back.mockClear();
+        settledHistory.mockResolvedValue({ revision: 1, modified: false, reviewModified: false });
+        // Edited while it is recorded, where nothing is saved.
+        const make = async () => (save === null && (await changed()), true);
+        await act(async () => hook.guardSettled(goesOn, undefined, false, { make, back }));
+        await answer(save);
+        expect(back).toHaveBeenCalledExactlyOnceWith(saved);
+      }
+    });
+
     it('is neither recorded nor saved once something else was asked for', async () => {
       await show({});
       await asked();

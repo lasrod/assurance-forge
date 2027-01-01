@@ -372,6 +372,36 @@ describe('what a command is asked of', () => {
     });
   }
 
+  it('an Undo can tell that a proposal was shown or closed since, but by an accept or by Undo itself (#1997)', async () => {
+    const at = doc.crossing();
+    await shows('P1');
+    await settle();
+    expect(doc.crossing()).toBe(at + 1);
+    await shows(null);
+    await settle();
+    expect(doc.crossing()).toBe(at + 2);
+    await shows('P1');
+    await settle();
+    const close = (said: Parameters<typeof doc.proposal>[1], undoes: boolean) =>
+      act(async () =>
+        void doc.proposal(
+          async (on) => {
+            const result = await on.closeProposal(0);
+            if (undoes && result.result === 'shown') doc.crossedByUndo(result.revision);
+            return result;
+          },
+          said,
+          nothing,
+        ),
+      );
+    await close({ kind: 'proposalClosed', id: 'P1' }, true);
+    await settle();
+    expect(doc.crossing()).toBe(at + 3);
+    await close({ kind: 'proposalAccepted', ids: ['P1'] } as never, false);
+    await settle();
+    expect(doc.crossing()).toBe(at + 3);
+  });
+
   it('one asked while the proposal is being closed does not reach the case', async () => {
     await shows('P1');
     await settle();

@@ -9,6 +9,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { holdWorkerCalls } from './holdWorkerQueue';
 import { wait } from './waits';
 
 const SAMPLE = 'prechecks.sacm.xmi';
@@ -132,4 +133,28 @@ test('accepted in an earlier session, it is opened from the Review tab, or opene
   await expect(page.getByTestId('review-proposal-accept')).toHaveCount(0);
   await page.getByTestId('review-proposal-reopen').click();
   await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+});
+
+test('the review saved with an accept that is then taken back says so (#1997)', async ({ page }) => {
+  await opened(page);
+  await row(page).click();
+  await page.getByTestId('review-proposal-accept').click();
+  // The case is edited once the report is written and before the save has ended.
+  const saving = await holdWorkerCalls(page, 'reviewSaved');
+  const download = page.waitForEvent('download');
+  await asked(page).getByRole('button', { name: 'Save Review' }).click();
+  const saved = JSON.parse(await readFile(await (await download).path(), 'utf-8')) as { proposals: { status: { state: string } }[] };
+  expect(saved.proposals.map((each) => each.status.state)).toEqual(['accepted']);
+  await expect.poll(saving.waiting).toBe(1);
+  await page.locator('.af-canvas-host').focus();
+  await page.keyboard.press('Home');
+  await page.getByTestId('element-statement').fill('Edited meanwhile.');
+  await page.locator('.af-canvas-host').focus();
+  await expect.poll(async () => (await hook(page)).revision).toBe(2);
+  await saving.release();
+  await expect(page.getByTestId('status')).toHaveText('Proposal P1 is open again, but the review file just saved has it as accepted. Save the review again.');
+  // The case is asked about, as it has changed; kept, the proposal waits again.
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByTestId('review-proposal-accept')).toBeVisible();
+  await expect(page).toHaveTitle(/prechecks/);
 });
