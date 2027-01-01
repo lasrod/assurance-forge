@@ -12,7 +12,7 @@ is checked, is planned in [Security for 1.0](../roadmap/security-1-0.md)
 This is the maintainer's own assessment, checked against the code on
 3 December 2026, and requirement by requirement on 9 December 2026
 ([ASVS 5.0, Level 2, requirement by requirement](asvs-5-l2.md), SR10). The
-statuses and gaps on this page were read again on 30 December 2026. It is not an independent assessment, and Assurance Forge
+statuses and gaps on this page were read again on 1 January 2027. It is not an independent assessment, and Assurance Forge
 is not certified against any of these standards.
 
 ## What is measured, and why
@@ -93,7 +93,7 @@ do, and what Assurance Forge gives an agent.
 | LLM07 System prompt leakage | The server's instructions and prompts hold no secret and nothing of a case (MF11) | MF10's test reads them before and after |
 | LLM08 Vector and embedding weaknesses | Not applicable: no retrieval store or embeddings | |
 | LLM09 Misinformation | A finding is a person's to judge: marked as filed by the agent and its client (MF8), citing guidelines from its packet (PK9), and the argument changes only by a proposal the user accepts | MF8, kept in the review report (version 2) |
-| LLM10 Unbounded consumption | Pages and depths capped and refused above the cap (MF6), whole guidelines at most 10 (MF14), lines and the web link's messages capped at 16 MiB, the web link's handshakes 4 at once, a cited file at most 1 MiB, in pages of at most 2,000 lines and 64 KiB (MF26) | af-agent's limits (`limits_over_their_caps_are_refused_not_cut_down`); af-link's server's greeting timeout and connection cap (SR5; `a_connection_that_never_greets_is_closed_in_time_and_told`, `one_connection_more_than_the_limit_is_closed_unread_and_told`) |
+| LLM10 Unbounded consumption | Pages and depths capped and refused above the cap (MF6), whole guidelines at most 10 (MF14), lines and the web link's messages capped at 16 MiB, the web link's handshakes 4 at once, a cited file at most 1 MiB, in pages of at most 2,000 lines and 64 KiB (MF26). An answer of a tool, a resource or a prompt over 1 MiB is not sent, and a refusal as long is cut; what is not held to it is named in [MC7](threat-model.md#b4-the-agent-and-af-mcp-on-stdio-and-the-folders-allowed-to-it) (MF30) | af-agent's limits (`limits_over_their_caps_are_refused_not_cut_down`); af-link's server's greeting timeout and connection cap (SR5; `a_connection_that_never_greets_is_closed_in_time_and_told`, `one_connection_more_than_the_limit_is_closed_unread_and_told`) |
 
 ### AI risks and known limitations
 
@@ -331,21 +331,22 @@ tests on Windows and macOS (`rust-platforms`), which run on a pull request
 too since 23 December 2026; the Firefox and WebKit browser tests, which run
 on `main` only; and the desktop packages' jobs. No
 approving review is required (0), and a branch need not be up to
-date before it is merged. Read on 30 December 2026.
+date before it is merged. Read on 1 January 2027.
 
 **Code scanning, triaged.** Each open alert has an issue or a reason
 (SR1 of [Security for 1.0](../roadmap/security-1-0.md)). Open on
-30 December 2026:
+1 January 2027:
 
 | Alert | Tool and rule | Severity | What is done |
 |---|---|---|---|
 | 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
+| 5 | Scorecard, Vulnerabilities | high | `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), used only when the interface is linted and in nothing that ships: the exception in `osv-scanner.toml` ends on 2 January 2027, when 11.0.25 is taken (#1910). Closed once before, for other packages |
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
 | 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md); the alert clears on Scorecard's first run after the passing badge is held |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
 | 73, 74 | CodeQL, `js/http-to-file-access`, `ui/scripts/npm-signatures.mjs` | medium | No fault: the check of DATUM's packages writes a package, whose hash is the locked one, and its attestation to a new temporary folder under fixed names, for `gh attestation verify` to read, and removes them. Nothing in them is run |
 
-Alerts 2 to 6 and 9 are closed: each was fixed. The
+Alerts 2 to 4, 6 and 9 are closed: each was fixed. The
 CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
 in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
 pairing code's), dismissed as used in tests with the user's approval on
