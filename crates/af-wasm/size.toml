@@ -1,0 +1,32 @@
+# How the browser's core is compiled, over the workspace's release profile
+# (#2026): ui/scripts/wasm.mjs gives cargo this file, for this crate alone. The
+# desktop application and af-mcp, which no one waits for a download of, keep
+# the workspace's.
+#
+# Small, as a first visit downloads it, but for the crates that read a case and
+# lay it out, which are compiled for speed. Measured on 1 January 2027 (Node,
+# the median of 25, two samples of testdata/sacm), the WebAssembly as it is and
+# in transit (zstd), and the first diagram of
+# safety-case-sanitized-strict.sacm.xmi:
+#
+#   the release profile           10.86 MB   3.57 MB   26.7 ms
+#   lto, one codegen unit         10.35 MB   3.43 MB   25.9 ms
+#   the same and opt-level "s"     7.83 MB   2.77 MB   36.9 ms
+#   this file                      8.91 MB   3.10 MB   26.6 ms
+#
+# opt-level "z" was 6.81 MB and took twice as long. overflow-checks stays as
+# the workspace sets it (docs/security/asvs-5-l2.md, V1.4.2).
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = "s"
+
+[profile.release.package]
+af-gsn.opt-level = 3
+af-layout.opt-level = 3
+font-types.opt-level = 3
+harfrust.opt-level = 3
+read-fonts.opt-level = 3
+roxmltree.opt-level = 3
+sacm.opt-level = 3

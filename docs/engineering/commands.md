@@ -49,6 +49,12 @@ fetched by the digests in `ui/scripts/wasm-tools.mjs`. When `Cargo.lock` takes
 another wasm-bindgen, `pnpm --dir ui wasm` stops and says so: put its version
 and its files' digests there, as that file's first lines tell.
 
+The same command compiles the core for its size, with the settings and their
+measurements in `crates/af-wasm/size.toml`, and compares it with the limit in
+`ui/scripts/wasm-size.mjs` (#2026): over it, CI fails and a build elsewhere says
+so. A change that needs more raises the limit, and says why in its pull
+request.
+
 `requirements-docs.txt` is made again with the command at its head, the date
 after `--exclude-newer` being seven days ago. The crates only the fuzz targets
 need are in `fuzz/own.lock`, written by hand from the `fuzz/Cargo.lock` that
