@@ -17,14 +17,22 @@ for `crypto_keylength` (#920). Read again on 15 December 2026 for
 `accessibility_best_practices`, which the
 [WCAG 2.2 AA assessment](../accessibility/wcag-2-2-aa.md) answers (#1019).
 Read again on 2 January 2027 for `floss_license`, since DATUM is under the
-Apache License 2.0 (#2034).
+Apache License 2.0 (#2034), and the same day for the answers that the
+releases since 0.5.0 and the five advisories changed: `sites_https`,
+`maintained`, `version_semver`, `release_notes`, `release_notes_vulns`,
+`vulnerability_report_response`, `test_most`, `delivery_mitm`,
+`delivery_unsigned`, `vulnerabilities_fixed_60_days`,
+`vulnerabilities_critical_fixed`, `static_analysis_fixed`,
+`dynamic_analysis_fixed`, `accessibility_best_practices` and
+`vulnerability_report_credit`.
 
-Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
+Passing: 63 Met, 4 N/A, 0 Unmet, 0 Maintainer.
 
 Silver: 38 Met, 6 N/A, 6 Before 1.0, 5 Open.
 
-Assurance Forge has no entry on bestpractices.dev yet. No answer is Unmet:
-the badge is passing once the entry is made and the answers pasted ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
+The entry is [project 19163](https://www.bestpractices.dev/en/projects/19163),
+made on 2 January 2027. No answer is Unmet: the badge is passing once the
+answers are in the entry ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
 one needing a second person and one two builds compared ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
@@ -32,6 +40,18 @@ true. It checks that the criteria are those of the recorded `criteria.yml`,
 in its order and at its levels, that the counts above are the tables',
 that every Unmet answer cites an issue, and that every path and anchor
 cited in the repository exists.
+
+**`.bestpractices.json`**, at the repository's root, holds the answers Met and
+N/A of this page in the form bestpractices.dev reads. It is made from the
+tables, never edited, and the same test fails while it differs:
+
+```bash
+AF_UPDATE_BADGE=1 cargo test -p xtask --test openssf_best_practices
+```
+
+A silver criterion still Before 1.0 or Open is left out of it, so the site
+shows it as not answered. A criterion at both levels has one answer there, with
+passing's text.
 
 ## Unmet
 
@@ -66,10 +86,11 @@ four were answered by the maintainer on 10 December 2026:
 2. **CodeQL alert 36** was dismissed as used in tests on 10 December 2026.
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
-3. **Create the entry** at <https://www.bestpractices.dev>, signed in with
-   GitHub: the repository `https://github.com/lasrod/assurance-forge`, the
-   website `https://lasrod.github.io/assurance-forge/`.
-4. **Paste the answers** from the tables below, criterion by criterion.
+3. **The entry** was created on 2 January 2027: project 19163.
+4. **Fill it in**: signed in at <https://www.bestpractices.dev/en/projects/19163/passing/edit>,
+   "Save (and continue)", the button with the robot, reads `.bestpractices.json` from `main` and
+   proposes its answers. It replaces no answer already there. Read each before
+   saving. Again at each level, and after a change to the answers.
 5. **The README badge**, once the badge is held. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
 6. **The records #1019 lists** once the badge is held: #712's Priority 2,
@@ -78,7 +99,8 @@ four were answered by the maintainer on 10 December 2026:
    [threat model](threat-model.md).
 7. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
-   `vulnerability_report_response` and `vulnerabilities_fixed_60_days`.
+   `vulnerability_report_response` and `vulnerabilities_fixed_60_days`. An
+   advisory published or a report from outside changes the last two.
 
 ## Basics
 
@@ -93,10 +115,10 @@ four were answered by the maintainer on 10 December 2026:
 | `license_location` | MUST | Met | LICENSE.md at the root of the repository: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
 | `documentation_basics` | MUST | Met | The README, the architecture, and the documentation site with the plans, the security pages and the reference: https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md and https://lasrod.github.io/assurance-forge/ |
 | `documentation_interface` | MUST | Met | The MCP server's tools, made from the code and checked current by CI: https://github.com/lasrod/assurance-forge/blob/main/docs/reference/mcp.md; the file format is SACM 2.3 XMI, with the GSN mapping recorded: https://github.com/lasrod/assurance-forge/blob/main/docs/standards/sacm-gsn-mapping.md |
-| `sites_https` | MUST | Met | The repository and the releases are on GitHub, and the documentation is on GitHub Pages with HTTPS enforced: https://lasrod.github.io/assurance-forge/ |
+| `sites_https` | MUST | Met | The repository and the releases are on GitHub, the documentation is on GitHub Pages with HTTPS enforced (https://lasrod.github.io/assurance-forge/), and the website and the web application are served over HTTPS, to which HTTP redirects: https://www.assurance-forge.com and https://app.assurance-forge.com |
 | `discussion` | MUST | Met | GitHub issues, pull requests and Discussions: https://github.com/lasrod/assurance-forge/issues |
 | `english` | SHOULD | Met | The documentation is in English, and reports are handled in English: https://github.com/lasrod/assurance-forge/blob/main/README.md |
-| `maintained` | MUST | Met | Developed every day: over 1,300 commits since 10 November 2026: https://github.com/lasrod/assurance-forge/commits/main |
+| `maintained` | MUST | Met | Developed every day: over 2,900 commits, merges not counted, from 10 November 2026 to 2 January 2027, and nine releases from 11 December 2026 to 2 January 2027: https://github.com/lasrod/assurance-forge/commits/main |
 
 ## Change Control
 
@@ -107,10 +129,10 @@ four were answered by the maintainer on 10 December 2026:
 | `repo_interim` | MUST | Met | Each change is merged to main through a pull request as it is made, between releases: https://github.com/lasrod/assurance-forge/commits/main |
 | `repo_distributed` | SUGGESTED | Met | Git: https://github.com/lasrod/assurance-forge |
 | `version_unique` | MUST | Met | Each release has its own version and tag: https://github.com/lasrod/assurance-forge/releases |
-| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels (0.3.0-alpha.3); the workspace is at 0.7.0: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
+| `version_semver` | SUGGESTED | Met | Semantic Versioning, with pre-release labels where a release is one (0.4.0-alpha.2): https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `version_tags` | SUGGESTED | Met | Each release is a git tag of its version: https://github.com/lasrod/assurance-forge/tags |
-| `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. From 0.4.0, the release checkpoint puts the section on its GitHub release as its notes (SR15 of docs/roadmap/security-1-0.md), and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
-| `release_notes_vulns` | MUST | N/A | No release has fixed a publicly known vulnerability with a CVE or similar. A release that does names each in its section of CHANGELOG.md, with its advisory: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
+| `release_notes` | MUST | Met | CHANGELOG.md, in the Keep a Changelog form, has a section for each release, written for users: what changed, what the upgrade does to existing files, and each vulnerability fixed with its advisory. The section is the GitHub release's notes, and a test holds that the version to be released has its section, dated: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
+| `release_notes_vulns` | MUST | Met | Each release that fixed a vulnerability names it in its section of CHANGELOG.md by its GitHub advisory: 0.8.0 (GHSA-6pgw-4gq8-798m, GHSA-cg74-rv8p-pwgj, GHSA-xfcc-2xjx-6hc9), 0.9.0 (GHSA-8pc4-5vmj-c8c6) and 0.10.0 (GHSA-32q3-jhfh-cvgx). None has a CVE: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 
 ## Reporting
 
@@ -123,7 +145,7 @@ four were answered by the maintainer on 10 December 2026:
 | `report_archive` | MUST | Met | GitHub issues, open and closed, are public and searchable: https://github.com/lasrod/assurance-forge/issues?q=is%3Aissue |
 | `vulnerability_report_process` | MUST | Met | SECURITY.md says how to report a vulnerability and what to expect: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#reporting-a-vulnerability |
 | `vulnerability_report_private` | MUST | Met | Private reports go through GitHub's private vulnerability reporting form, which SECURITY.md names first, or by email to the maintainer; neither is public: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#reporting-a-vulnerability |
-| `vulnerability_report_response` | MUST | N/A | No vulnerability report has been received in the last six months, by the form or by email (confirmed by the maintainer, 10 December 2026). SECURITY.md promises an acknowledgement within 7 days. |
+| `vulnerability_report_response` | MUST | N/A | No vulnerability report has come from outside the project in the last six months: the five advisories published were each found by the project itself. SECURITY.md promises an acknowledgement within 7 days: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#what-to-expect |
 
 ## Quality
 
@@ -134,7 +156,7 @@ four were answered by the maintainer on 10 December 2026:
 | `build_floss_tools` | SHOULD | Met | Rust, Cargo, Node.js, pnpm, wasm-pack, Vite and the Tauri CLI are FLOSS: https://github.com/lasrod/assurance-forge/blob/main/rust-toolchain.toml |
 | `test` | MUST | Met | The tests are in the repository under the MIT licence; `cargo test --workspace` runs them, and `pnpm --dir ui check` and `pnpm --dir ui e2e` the interface's: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
 | `test_invocation` | SHOULD | Met | `cargo test`, the standard for Rust, and pnpm scripts for the interface: https://github.com/lasrod/assurance-forge/blob/main/ui/package.json |
-| `test_most` | SUGGESTED | Met | The Rust tests cover 90.3% of the workspace's lines; the interface has unit tests and browser tests in three browsers: https://github.com/lasrod/assurance-forge/blob/main/docs/testing/coverage.md |
+| `test_most` | SUGGESTED | Met | The Rust tests covered 90.3% of the workspace's lines when first measured, on 8 December 2026; the interface has unit tests and browser tests in three browsers: https://github.com/lasrod/assurance-forge/blob/main/docs/testing/coverage.md |
 | `test_continuous_integration` | SUGGESTED | Met | GitHub Actions runs the tests on every pull request before it is merged, and on main after its merges, on Linux, Windows and macOS: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
 | `test_policy` | MUST | Met | A capability is described as supported only when a test shows it, and changes to reading, writing, mapping or editing need tests: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#principles |
 | `tests_are_added` | MUST | Met | Each capability cites the tests that show it, and CI fails when a cited test does not exist: https://github.com/lasrod/assurance-forge/blob/main/docs/capabilities.toml |
@@ -155,13 +177,13 @@ four were answered by the maintainer on 10 December 2026:
 | `crypto_keylength` | MUST | Met | The desktop link's token and the nonces have 256 bits, and the web link's pairing code, which keys HMAC-SHA-256, has 130 bits (26 symbols of 5 bits from the browser's generator), above the 112 bits NIST's minimum sets for a symmetric key through 2030: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_working` | MUST | Met | No broken algorithm. SHA-1 appears only inside the WebSocket handshake, which the protocol requires and which protects nothing; the threat model records it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_weaknesses` | SHOULD | Met | No security mechanism depends on SHA-1 or another weak algorithm or mode; SHA-1 is only in the WebSocket handshake: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
-| `crypto_pfs` | SHOULD | N/A | Assurance Forge has no key agreement protocol: the web link proves a shared code and derives no session key, and TLS is the web host's. |
-| `crypto_password_storage` | MUST | N/A | Assurance Forge has no user accounts and stores no passwords. |
+| `crypto_pfs` | SHOULD | N/A | Assurance Forge has no key agreement protocol: the web link proves a shared code and derives no session key, and TLS is the web host's: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
+| `crypto_password_storage` | MUST | N/A | Assurance Forge has no user accounts and stores no passwords: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `crypto_random` | MUST | Met | The token and the nonces come from the operating system's generator (getrandom), and the pairing code from the browser's `crypto.getRandomValues`: https://github.com/lasrod/assurance-forge/blob/main/ui/src/core/webAgents.ts |
-| `delivery_mitm` | MUST | Met | The source and the releases are delivered by GitHub over HTTPS, and the documentation by GitHub Pages with HTTPS enforced. The web application will be served over HTTPS only: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#b11-the-build-and-release-path |
-| `delivery_unsigned` | MUST | Met | No hash is fetched over HTTP. The checksums a release will carry are served beside it by GitHub over HTTPS, and the tools CI downloads are checked against SHA-256 values it holds: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
-| `vulnerabilities_fixed_60_days` | MUST | Met | No vulnerability in Assurance Forge is publicly known. Its dependencies are checked against RustSec and osv.dev on every change and weekly, and each exception names its reach, its issue and the date it lapses: https://github.com/lasrod/assurance-forge/blob/main/osv-scanner.toml |
-| `vulnerabilities_critical_fixed` | SHOULD | Met | None has been reported. SECURITY.md sets a critical vulnerability's fix within 14 days: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames |
+| `delivery_mitm` | MUST | Met | The source and the releases are delivered by GitHub over HTTPS, the documentation by GitHub Pages with HTTPS enforced, and the web application over HTTPS with HSTS: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#b11-the-build-and-release-path |
+| `delivery_unsigned` | MUST | Met | No hash is fetched over HTTP. A release's SHA256SUMS is served beside its files by GitHub over HTTPS and has GitHub's signed attestation, which the guide shows how to check: https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#checking-a-package-before-you-open-it |
+| `vulnerabilities_fixed_60_days` | MUST | Met | No unpatched vulnerability in Assurance Forge is publicly known. The five of medium severity published so far were each published once a release had fixed them: https://github.com/lasrod/assurance-forge/security/advisories . Its dependencies are checked against RustSec and osv.dev on every change and weekly, and each exception names its reach, its issue and the date it lapses: https://github.com/lasrod/assurance-forge/blob/main/osv-scanner.toml |
+| `vulnerabilities_critical_fixed` | SHOULD | Met | No critical vulnerability has been found or reported: the five published are of medium severity. SECURITY.md sets a critical one's fix within 14 days: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames |
 | `no_leaked_credentials` | MUST | Met | No credential is in the repository: gitleaks reads the whole history on every change, and GitHub secret scanning with push protection is on: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 
 ## Analysis
@@ -170,12 +192,12 @@ four were answered by the maintainer on 10 December 2026:
 |---|---|---|---|
 | `static_analysis` | MUST | Met | CodeQL on the Rust and TypeScript sources runs on every pull request before it is merged, clippy on each that touches what the Rust crates are built from, and both on main, as required checks: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `static_analysis_common_vulnerabilities` | SUGGESTED | Met | CodeQL runs its `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
-| `static_analysis_fixed` | MUST | Met | Every open code scanning alert is triaged, with an issue or a reason: CodeQL's one finding in a script was fixed, and those on test vectors dismissed as used in tests; the latest of them, alert 36 of 9 December 2026, was dismissed so on 10 December 2026: https://github.com/lasrod/assurance-forge/blob/main/docs/security/owasp.md#what-is-checked-and-where |
+| `static_analysis_fixed` | MUST | Met | Every code scanning alert is triaged, with an issue or a reason: none open is an exploitable vulnerability. CodeQL's two open ones, of medium severity, are in a build check that writes a package with a locked hash to a temporary folder and runs nothing in it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/owasp.md |
 | `static_analysis_often` | SUGGESTED | Met | On every pull request before it is merged, every push to main, and weekly: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 | `dynamic_analysis` | SUGGESTED | Met | Five cargo-fuzz targets fuzz the readers of untrusted input under AddressSanitizer each week, and every change runs them over their seeds: https://github.com/lasrod/assurance-forge/tree/main/fuzz/fuzz_targets |
-| `dynamic_analysis_unsafe` | SUGGESTED | N/A | Assurance Forge is written in Rust and TypeScript, and `unsafe` code is forbidden in the whole workspace. |
+| `dynamic_analysis_unsafe` | SUGGESTED | N/A | Assurance Forge is written in Rust and TypeScript, and `unsafe` code is forbidden in the whole workspace: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 | `dynamic_analysis_enable_assertions` | SUGGESTED | Met | The tests run in Cargo's development profile, with debug assertions and overflow checks on: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
-| `dynamic_analysis_fixed` | MUST | Met | An input that fails a fuzz target is kept as the run's artifact, to become a test in its crate; the last full run, on 8 December 2026, found none: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
+| `dynamic_analysis_fixed` | MUST | Met | An input that fails a fuzz target is kept as the run's artifact, to become a test in its crate; the weekly run of 28 December 2026 found none: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
 
 ## Silver
 
@@ -189,7 +211,7 @@ and `build_repeatable` needs the desktop packages' two builds to be the same.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge: the one Unmet answer above |
+| `achieve_passing` | MUST | Before 1.0 | The passing badge, once the entry is filled in ([By hand](#by-hand)) |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Met | The Developer Certificate of Origin, adopted by the maintainer on 15 December 2026: a commit signed off with `git commit -s` certifies it, every commit is asked to carry one, and the maintainer's do. Not yet required: CI will check the sign-off once contributions come from others (CONTRIBUTING.md, "Signing off"): https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#signing-off |
 | `governance` | MUST | Met | GOVERNANCE.md: the maintainer decides; each decision is written down in the repository, in its plan, rules or security page and the issue that asked for it, with the date the maintainer made it; a disagreement is discussed in its issue or pull request and, if not settled there, the maintainer decides and says why: https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#decisions |
@@ -198,17 +220,17 @@ and `build_repeatable` needs the desktop packages' two builds to be the same.
 | `access_continuity` | MUST | Open | One person holds the repository, its settings and its releases. It needs a second person who can create and close issues, merge and release within a week. GitHub's successor setting for a personal account is one part of it. The maintainer's decision |
 | `bus_factor` | SHOULD | Open | One maintainer. It needs a second person who knows the code |
 | `documentation_roadmap` | MUST | Before 1.0 | A roadmap page for the next year: what is intended and what is not. The plans in `docs/roadmap/` are per milestone: https://github.com/lasrod/assurance-forge/blob/main/docs/roadmap/rust-rebuild-phase-0.md |
-| `documentation_architecture` | MUST | Met | https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md |
+| `documentation_architecture` | MUST | Met | ARCHITECTURE.md gives the shape of the code, its parts and the rules between them, with a page for each part: https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md |
 | `documentation_security` | MUST | Met | The security policy, the threat model with its trust boundaries, and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `documentation_quick_start` | MUST | Met | The quick start, from download and checking the package to a first case and an agent's review, linked from the README's Download row: https://github.com/lasrod/assurance-forge/blob/main/docs/user-guide/quick-start.md |
 | `documentation_current` | MUST | Met | Pages are updated in the change that alters what they describe, and CI checks the generated ones (the capabilities, the MCP reference, the website's files) and the links of this page. SUPPORT.md links no page of the C++ application (#1030, closed); read again on 15 December 2026, the site's home page said saving was still to come, the pull request template asked for a line in CHANGELOG.md, not a fragment, and ARCHITECTURE.md called the web application not yet live: all three corrected (#1019): https://github.com/lasrod/assurance-forge/blob/main/docs/index.md |
 | `documentation_achievements` | MUST | Before 1.0 | The badge in the README within 48 hours of being granted ([By hand](#by-hand)) |
-| `accessibility_best_practices` | SHOULD | Met | The interface was assessed against WCAG 2.2 Level AA on 15 December 2026, criterion by criterion: 35 supported, 7 in part, 1 not, 12 not applicable, with no screen-reader run yet (rows of 20px, #1292, made 24px the same day; 2.5.8 is still met in part). Gaps remain, each filed: for 1.0, a line selected only with a pointer (#1291), the canvas exposed as an image (#1293) and Navigator rows without kind or problems (#1294); after 1.0, #1295 to #1300, #1295 also for the splitters under 2.5.8; in DATUM, a wrapped segmented choice under 2.5.8 (lasrod/datum-ui#246), lasrod/datum-ui#241 and lasrod/datum-ui#242. The browser tests drive the interface by role and keyboard: https://github.com/lasrod/assurance-forge/blob/main/docs/accessibility/wcag-2-2-aa.md |
+| `accessibility_best_practices` | SHOULD | Met | The interface is assessed against WCAG 2.2 Level AA, criterion by criterion: 42 supported, 1 in part with its issue, 12 not applicable, as a self-assessment with what was not checked said. The browser tests drive the interface by role and keyboard: https://github.com/lasrod/assurance-forge/blob/main/docs/accessibility/wcag-2-2-aa.md |
 | `internationalization` | SHOULD | Met | The core returns codes, and the interface makes the words from them in one place, ready for translation: https://github.com/lasrod/assurance-forge/tree/main/ui/src/i18n |
-| `sites_password_security` | MUST | N/A | The project's sites are GitHub's; the project stores no passwords |
+| `sites_password_security` | MUST | N/A | The project's sites have no accounts of their own and store no passwords; the repository's is GitHub's: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `maintenance_or_update` | MUST | Met | Only the latest release is supported (SECURITY.md), and the upgrade is the path: each release's section of CHANGELOG.md says under Upgrading what it does to the files of the one before, and what is not carried over: https://github.com/lasrod/assurance-forge/blob/main/CHANGELOG.md |
 | `report_tracker` | MUST | Met | GitHub issues: https://github.com/lasrod/assurance-forge/issues |
-| `vulnerability_report_credit` | MUST | N/A | No vulnerability has been resolved in the last 12 months. SECURITY.md promises credit in the advisory and the release notes |
+| `vulnerability_report_credit` | MUST | N/A | No vulnerability reported from outside has been resolved in the last 12 months: the five published were found by the project itself. SECURITY.md promises credit in the advisory and the release notes: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#what-to-expect |
 | `vulnerability_response_process` | MUST | Met | SECURITY.md: the response times and the remediation time frames by severity: https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#what-to-expect |
 | `coding_standards` | MUST | Met | CONTRIBUTING.md names Rust's style (rustfmt and clippy, every warning an error) and the interface's: TypeScript under `strict` and ESLint's configuration in `ui/`, which `pnpm --dir ui check` runs: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `coding_standards_enforced` | MUST | Met | rustfmt's check, clippy and ESLint are required checks in CI: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/ci.yml |
@@ -234,16 +256,16 @@ and `build_repeatable` needs the desktop packages' two builds to be the same.
 | `crypto_algorithm_agility` | SHOULD | Open | One algorithm for each use, fixed in code: it changes only with a release, af-mcp and the interface together for the pairing, which has no version, so a mismatch is refused both ways. The policy: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#key-management-v1111-v1122 (#920, V11.2.2). Left open: no second algorithm is offered to switch to |
 | `crypto_credential_agility` | MUST | Met | The token is in its own instance record and the pairing code in the tab's storage; both are made anew each time, without rebuilding: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#data-v1411-v1412 |
 | `crypto_used_network` | SHOULD | Open | The web link is `ws://` on 127.0.0.1: no certificate a browser trusts can be had for the loopback address (GP13; #920) |
-| `crypto_tls12` | SHOULD | N/A | The software does not implement TLS; the web host does |
+| `crypto_tls12` | SHOULD | N/A | The software does not implement TLS; the web host does: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#communication-v1311 |
 | `crypto_certificate_verification` | MUST | N/A | No code of the project's makes a TLS connection: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#communication-v1311 |
-| `crypto_verification_private` | MUST | N/A | No code of the project's makes a TLS connection |
+| `crypto_verification_private` | MUST | N/A | No code of the project's makes a TLS connection: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#communication-v1311 |
 | `signed_releases` | MUST | Met | Every file of a release has GitHub's artifact attestation, signed through Sigstore with the release workflow's identity (SR12); decided by the maintainer on 15 December 2026 to be the release's signature. Users check it with `gh attestation verify`, as the guide shows. Code signing of the installers stays after 1.0 (#793): https://github.com/lasrod/assurance-forge/blob/main/docs/security/guide.md#2-the-attestation |
 | `version_tags_signed` | SUGGESTED | Before 1.0 | The tags so far are not signed. The 1.0 tag can be signed with `git tag -s` |
 | `input_validation` | MUST | Met | Each input's rules and what refuses it: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#inputs-and-their-validation-rules-v211-to-v213 |
 | `hardening` | SHOULD | Met | The desktop's CSP (`default-src 'self'`, `form-action`, `frame-ancestors`, `base-uri` and `object-src` at `'none'`), devtools off and a release that cannot load the development server, each checked in CI, the CSP also in the running release build (SR6's desktop part, 14 December 2026; GP7, closed); the web application's CSP, HSTS, `nosniff`, COOP, COEP and CORP in `deploy/web/_headers`, checked in CI, in the browser tests and after each deploy, and sent by `daily.assurance-forge.com` (GP8, closed); `unsafe` forbidden: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#b2-the-page-and-the-core |
 | `assurance_case` | MUST | Met | A security assurance case in GSN, built with Assurance Forge, over the threat model's trust boundaries and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/assurance/security-1-0.sacm |
 | `static_analysis_common_vulnerabilities` | MUST | Met | CodeQL's `security-extended` queries: https://github.com/lasrod/assurance-forge/blob/main/.github/workflows/security.yml |
-| `dynamic_analysis_unsafe` | MUST | N/A | No code of the project's is in a memory-unsafe language; `unsafe` is forbidden |
+| `dynamic_analysis_unsafe` | MUST | N/A | No code of the project's is in a memory-unsafe language; `unsafe` is forbidden: https://github.com/lasrod/assurance-forge/blob/main/Cargo.toml |
 
 ## Sources
 

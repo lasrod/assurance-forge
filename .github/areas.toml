@@ -64,7 +64,7 @@ packages = [
 assurance = [
   "docs/", "ui/", ".github/", "crates/", "fuzz/", "changes/", "deploy/", ".cargo/", "Cargo.toml",
   "Cargo.lock", "deny.toml", "osv-scanner.toml", ".gitleaksignore", "rust-toolchain.toml", ".node-version", "/*.md",
-  "external/safety-case-core-guidelines",
+  ".bestpractices.json", "external/safety-case-core-guidelines",
 ]
 # The nightly's and the review eval's scripts, whose pure parts have tests of
 # their own (docs/testing/review-eval.md).
@@ -94,6 +94,7 @@ sccg = [
 "scripts/nightly/run.ps1" = ["scripts"]
 "ui/package.json" = ["rust", "ui", "website", "packages", "assurance"]
 "deny.toml" = ["capabilities", "ui", "assurance"]
+".bestpractices.json" = ["assurance"]
 ".node-version" = ["rust", "ui", "website", "packages", "assurance", "scripts"]
 ".github/workflows/web.yml" = ["docs", "assurance"]
 # In no area: all of them.
