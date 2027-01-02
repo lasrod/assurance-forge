@@ -61,7 +61,7 @@ in progress, or one of which a part waits.
 | AC1 to AC6 | [Plugins for each AI tool](../roadmap/agent-clients.md) | 15 December 2026 | the page |
 | CR1 to CR17 | [The challenge round](../roadmap/challenge-round.md) | each in its row | the page |
 | RP1 to RP14 | [A review in progress](../roadmap/review-progress.md) | 7 December 2026 | the page |
-| RK1 to RK21 | [What a review still has coming, and what it still holds](../roadmap/review-trust.md) | proposed | the page |
+| RK1 to RK21 | [What a review still has coming, and what it still holds](../roadmap/review-trust.md) | 2 January 2027 | the page |
 | RW1 to RW8 | [What needs a fresh look](../roadmap/recommended-review.md) | the page | after 1.0 |
 | WC1 to WC11 | [What a change affects](../roadmap/change-impact.md) | 22 December 2026 | the page |
 | CS1 to CS13 | [Web addresses in a case](../roadmap/clickable-solutions.md) | 11 December 2026; CS13 1 January 2027 | built |
