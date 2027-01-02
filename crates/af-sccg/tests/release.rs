@@ -55,3 +55,21 @@ fn the_built_in_catalogue_is_the_recorded_releases_file() {
         Some(catalogue.sccg_version.as_str())
     );
 }
+
+/// The notices that ship with the application name the release built in.
+#[test]
+fn the_notices_name_the_built_in_release() {
+    let notices = include_str!("../../../THIRD-PARTY-NOTICES.md");
+    let version = &af_sccg::built_in()
+        .unwrap_or_else(|error| panic!("{error:?}"))
+        .sccg_version;
+    for named in [
+        format!("The guideline catalogue, SCCG {version} ("),
+        format!("its tag `{version}`, unchanged."),
+    ] {
+        assert!(
+            notices.contains(&named),
+            "THIRD-PARTY-NOTICES.md: no {named:?}"
+        );
+    }
+}
