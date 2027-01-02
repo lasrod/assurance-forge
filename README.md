@@ -1,5 +1,7 @@
 # Assurance Forge
 
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/19163/badge)](https://www.bestpractices.dev/projects/19163)
+
 Assurance Forge is an open-source tool for building, reviewing and navigating
 safety cases. Engineers work in Goal Structuring Notation (GSN); the case is
 stored as standard SACM 2.3 XMI, so it is never locked into the tool.

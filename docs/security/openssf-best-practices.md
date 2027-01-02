@@ -24,16 +24,18 @@ releases since 0.5.0 and the five advisories changed: `sites_https`,
 `delivery_unsigned`, `vulnerabilities_fixed_60_days`,
 `vulnerabilities_critical_fixed`, `static_analysis_fixed`,
 `dynamic_analysis_fixed`, `accessibility_best_practices` and
-`vulnerability_report_credit`.
+`vulnerability_report_credit`. The badge was granted that day, which
+answers `achieve_passing` and `documentation_achievements`.
 
 Passing: 63 Met, 4 N/A, 0 Unmet, 0 Maintainer.
 
-Silver: 38 Met, 6 N/A, 6 Before 1.0, 5 Open.
+Silver: 40 Met, 6 N/A, 4 Before 1.0, 5 Open.
 
 The entry is [project 19163](https://www.bestpractices.dev/en/projects/19163),
-made on 2 January 2027. No answer is Unmet: the badge is passing once the
-answers are in the entry ([By hand](#by-hand)). Silver is not within reach for 1.0: two of its MUSTs stay open,
-one needing a second person and one two builds compared ([Silver](#silver)).
+made on 2 January 2027 and passing since that day. The badge rests on the
+project's own answers: nobody outside the project has checked them. Silver is
+not within reach for 1.0: two of its MUSTs stay open, one needing a second
+person and one two builds compared ([Silver](#silver)).
 
 A test, `crates/xtask/tests/openssf_best_practices.rs`, keeps this page
 true. It checks that the criteria are those of the recorded `criteria.yml`,
@@ -87,16 +89,15 @@ four were answered by the maintainer on 10 December 2026:
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
 3. **The entry** was created on 2 January 2027: project 19163.
-4. **Fill it in**: signed in at <https://www.bestpractices.dev/en/projects/19163/passing/edit>,
+4. **Fill it in**: done for passing on 2 January 2027. For silver, and after a
+   change to the answers: signed in at <https://www.bestpractices.dev/en/projects/19163/passing/edit>,
    "Save (and continue)", the button with the robot, reads `.bestpractices.json` from `main` and
    proposes its answers. It replaces no answer already there. Read each before
-   saving. Again at each level, and after a change to the answers.
-5. **The README badge**, once the badge is held. The README has no
+   saving.
+5. **The README badge** was added on 2 January 2027. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
-6. **The records #1019 lists** once the badge is held: #712's Priority 2,
-   the "After 1.0" list of [Security for 1.0](../roadmap/security-1-0.md),
-   #897, the Scorecard alert in [owasp.md](owasp.md) and the
-   [threat model](threat-model.md).
+6. **The Scorecard alert** for the badge (8, in [owasp.md](owasp.md)) closes
+   on Scorecard's next run on `main`: see that it did.
 7. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
    `vulnerability_report_response` and `vulnerabilities_fixed_60_days`. An
@@ -211,7 +212,7 @@ and `build_repeatable` needs the desktop packages' two builds to be the same.
 
 | Criterion | Level | For 1.0 | What it takes, or why |
 |---|---|---|---|
-| `achieve_passing` | MUST | Before 1.0 | The passing badge, once the entry is filled in ([By hand](#by-hand)) |
+| `achieve_passing` | MUST | Met | Passing since 2 January 2027: https://www.bestpractices.dev/en/projects/19163/passing |
 | `contribution_requirements` | MUST | Met | CONTRIBUTING.md names the checks, the code style and when tests are needed: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#code-style |
 | `dco` | SHOULD | Met | The Developer Certificate of Origin, adopted by the maintainer on 15 December 2026: a commit signed off with `git commit -s` certifies it, every commit is asked to carry one, and the maintainer's do. Not yet required: CI will check the sign-off once contributions come from others (CONTRIBUTING.md, "Signing off"): https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#signing-off |
 | `governance` | MUST | Met | GOVERNANCE.md: the maintainer decides; each decision is written down in the repository, in its plan, rules or security page and the issue that asked for it, with the date the maintainer made it; a disagreement is discussed in its issue or pull request and, if not settled there, the maintainer decides and says why: https://github.com/lasrod/assurance-forge/blob/main/GOVERNANCE.md#decisions |
@@ -224,7 +225,7 @@ and `build_repeatable` needs the desktop packages' two builds to be the same.
 | `documentation_security` | MUST | Met | The security policy, the threat model with its trust boundaries, and the OWASP assessments: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
 | `documentation_quick_start` | MUST | Met | The quick start, from download and checking the package to a first case and an agent's review, linked from the README's Download row: https://github.com/lasrod/assurance-forge/blob/main/docs/user-guide/quick-start.md |
 | `documentation_current` | MUST | Met | Pages are updated in the change that alters what they describe, and CI checks the generated ones (the capabilities, the MCP reference, the website's files) and the links of this page. SUPPORT.md links no page of the C++ application (#1030, closed); read again on 15 December 2026, the site's home page said saving was still to come, the pull request template asked for a line in CHANGELOG.md, not a fragment, and ARCHITECTURE.md called the web application not yet live: all three corrected (#1019): https://github.com/lasrod/assurance-forge/blob/main/docs/index.md |
-| `documentation_achievements` | MUST | Before 1.0 | The badge in the README within 48 hours of being granted ([By hand](#by-hand)) |
+| `documentation_achievements` | MUST | Met | The README shows this badge, added within 48 hours of it being granted on 2 January 2027: https://github.com/lasrod/assurance-forge/blob/main/README.md |
 | `accessibility_best_practices` | SHOULD | Met | The interface is assessed against WCAG 2.2 Level AA, criterion by criterion: 42 supported, 1 in part with its issue, 12 not applicable, as a self-assessment with what was not checked said. The browser tests drive the interface by role and keyboard: https://github.com/lasrod/assurance-forge/blob/main/docs/accessibility/wcag-2-2-aa.md |
 | `internationalization` | SHOULD | Met | The core returns codes, and the interface makes the words from them in one place, ready for translation: https://github.com/lasrod/assurance-forge/tree/main/ui/src/i18n |
 | `sites_password_security` | MUST | N/A | The project's sites have no accounts of their own and store no passwords; the repository's is GitHub's: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
