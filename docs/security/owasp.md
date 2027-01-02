@@ -355,7 +355,13 @@ used in tests with the maintainer's approval on 10 December 2026. Alerts
 40 to 45, opened by the 128-bit pairing code (#920, #1115), are the same
 kind: the test vectors in `crates/af-mcp/tests/web.rs` and in the test
 module of `crates/af-mcp/src/web.rs`, dismissed as used in tests with the
-maintainer's approval on 12 December 2026.
+maintainer's approval on 12 December 2026. Alert 75 is alert 36's
+pairing code again, moved to `crates/af-mcp/tests/page/mod.rs`: dismissed as
+used in tests with the maintainer's approval on 26 December 2026. Alert 76
+(`js/http-to-file-access`, `ui/scripts/wasm-tools.mjs`) is no fault: the
+archive of a build tool is written only once its SHA-256 is the one recorded
+in the repository, and one that differs is not used. It was dismissed as a
+false positive at the maintainer's request on 27 December 2026.
 
 An exception in `deny.toml`, `osv-scanner.toml` or `.gitleaksignore` names
 its finding, why it does not reach what is shipped, and its issue. The
