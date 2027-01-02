@@ -1,7 +1,7 @@
 # What a review still has coming, and what it still holds (plan)
 
 **Authority: plan, proposed.** The maintainer asked for this page on
-2 January 2027, after reading the advice below. RK1 to RK15 are
+2 January 2027, after reading the advice below. RK1 to RK21 are
 proposals until the maintainer has decided them; the questions are
 [at the end](#to-be-decided). Once built, what was decided moves to the pages
 of the parts it changes.
@@ -12,7 +12,7 @@ Written on 2 January 2027 against `main` at `086c7c260`.
 
 On 2 January 2027 the maintainer had an agent review 15 nodes of the
 [security assurance case](../assurance/security-1-0.sacm), and watched how it
-was to work with. Five things stood out:
+was to work with. Six things stood out:
 
 | | What happened | Issue |
 |---|---|---|
@@ -21,15 +21,18 @@ was to work with. Five things stood out:
 | 3 | The agent's af-mcp was two versions older than the application, and nothing said so | [#2054](https://github.com/lasrod/assurance-forge/issues/2054) |
 | 4 | The case open in the application was replaced on disk, and nothing said so | [#2055](https://github.com/lasrod/assurance-forge/issues/2055) |
 | 5 | What an agent has to read was mostly old proposals | [#2056](https://github.com/lasrod/assurance-forge/issues/2056) |
+| 6 | A proposal shows the new text, and not the one it replaces | [#2057](https://github.com/lasrod/assurance-forge/issues/2057) |
 
 They are one subject: what the application says of a review must be true, and
-a person must be able to see it. The order is the one to build them in. The
-first misled the person that day. The second could mislead anyone who relies on
-a tick. Each is a pull request of its own.
+a person must be able to see it. They are built
+in this order: 1, 6, 2, 3, 4, 5. The first misled the person that day. The sixth
+is met with each proposal that changes a text, and is in the same place on screen
+as the first. The second could mislead anyone who relies on a tick. Each is a pull
+request of its own.
 
 Two advisers, OpenAI's Codex and Anthropic's Fable, were given the same brief and
 did not see each other's answer. They agreed on most of it. Where they did not,
-the row says so.
+the row says so. The sixth came up afterwards, and they were not asked about it.
 
 ## 1. Checked is not finished
 
@@ -81,6 +84,13 @@ the goals under it, is RW1 to RW8 of [the recommended review](recommended-review
 | RK13 | **`review` takes a kind, a status and a node** | 400 assessments came before the first proposal |
 | RK14 | **Asking for a review says what it covers**: "15 to review, 11 in other modules" | The agent is told what has no profile; the person is not |
 
+## 6. Before and after
+
+| | Proposed | Why |
+|---|---|---|
+| RK15 | **A changed text is shown with what was taken out and what was put in marked**, in the proposal's detail in the Review tab. The whole of each can be read. The marks are not by colour alone | A person decides on the difference, and today has to find it from memory. Most changes are of a few words in a long text |
+| RK16 | **Before and After in the proposal's banner** switch the diagram between the case without the proposal and with it. The selection, the zoom and the place are kept, and the proposal stays chosen | **Back to the case** does this today, but it reads as leaving the proposal, and the way back is not shown |
+
 ## Git
 
 The maintainer asked whether the application should work towards a git
@@ -89,15 +99,15 @@ managing a repository to the programs made for it.
 
 | | What | Proposed |
 |---|---|---|
-| RK15 a | Notice that the file changed on disk | First: RK11. It serves everyone, with git or without |
-| RK15 b | Show, and change nothing: the branch, what is not committed, and how far the branch is behind another as last fetched | Later. It reads outside the case's folder, so it needs a rule in [the boundaries](../architecture/boundaries.md). It fetches nothing by itself |
-| RK15 c | Compare two versions of a case as arguments: claims, lines and evidence, not lines of XML | Later, and of most use to a safety engineer. Merging two versions is a larger matter, and waits until somebody asks |
-| RK15 d | Commit, pull and push | Not planned: logins, use of the network, hooks and conflicts in XMI, for what a git program does well |
-| RK15 e | Open a case from a hosted repository | Not planned: it needs a login in the browser, and sends the case over the network |
+| RK17 | Notice that the file changed on disk | First: RK11. It serves everyone, with git or without |
+| RK18 | Show, and change nothing: the branch, what is not committed, and how far the branch is behind another as last fetched | Later. It reads outside the case's folder, so it needs a rule in [the boundaries](../architecture/boundaries.md). It fetches nothing by itself |
+| RK19 | Compare two versions of a case as arguments: claims, lines and evidence, not lines of XML | Later, and of most use to a safety engineer. Merging two versions is a larger matter, and waits until somebody asks |
+| RK20 | Commit, pull and push | Not planned: logins, use of the network, hooks and conflicts in XMI, for what a git program does well |
+| RK21 | Open a case from a hosted repository | Not planned: it needs a login in the browser, and sends the case over the network |
 
 ## To be decided
 
-1. **RK1 to RK14 as proposed?** RK1, RK7, RK9 and RK12 change what an agent is
+1. **RK1 to RK16 as proposed?** RK1, RK7, RK9 and RK12 change what an agent is
    told or asked: class 3 in [reviewing by risk](../engineering/review.md).
 2. **RK5:** is fifteen minutes right, or should **Preparing proposal** stay until
    the person dismisses it?
@@ -106,10 +116,10 @@ managing a repository to the programs made for it.
 4. **#941 before 1.0?** Without it a goal keeps its tick after its evidence was
    replaced. Proposed: yes, its steps 1 and 2 at least, before the case is
    shown to safety experts in February 2027.
-5. **RK15:** git as in the table?
+5. **RK17 to RK21:** git as in the table?
 
 ## How it is built
 
-The interaction designer of DATUM looks at RK3, RK4, RK6, RK7 and RK11 before
-they are built. Each step works in the desktop and in the browser, but for
+The interaction designer of DATUM looks at RK3, RK4, RK6, RK7, RK11, RK15
+and RK16 before they are built. Each step works in the desktop and in the browser, but for
 RK11, and has its words in English and Japanese.
