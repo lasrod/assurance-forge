@@ -89,11 +89,13 @@ four were answered by the maintainer on 10 December 2026:
    It is the test's pairing code in `crates/af-mcp/tests/web.rs`, as alerts
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
 3. **The entry** was created on 2 January 2027: project 19163.
-4. **Fill it in**: done for passing on 2 January 2027. For silver, and after a
-   change to the answers: signed in at <https://www.bestpractices.dev/en/projects/19163/passing/edit>,
-   "Save (and continue)", the button with the robot, reads `.bestpractices.json` from `main` and
-   proposes its answers. It replaces no answer already there. Read each before
-   saving.
+4. **Fill it in**: done for passing on 2 January 2027. For
+   [silver](https://www.bestpractices.dev/en/projects/19163/silver/edit),
+   signed in, "Save (and continue)", the button with the robot, reads
+   `.bestpractices.json` from `main` and proposes its answers. Read each before
+   saving. It replaces no answer already there: one that changes here is
+   changed by hand in the form, for
+   [passing](https://www.bestpractices.dev/en/projects/19163/passing/edit) too.
 5. **The README badge** was added on 2 January 2027. The README has no
    Scorecard badge yet; the two can go side by side, as libSACM has them.
 6. **The Scorecard alert** for the badge (8, in [owasp.md](owasp.md)) closes
