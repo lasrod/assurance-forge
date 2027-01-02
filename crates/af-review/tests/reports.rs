@@ -2025,6 +2025,7 @@ fn a_saved_review_that_names_evidence_item_for_a_claim_or_a_justification_opens(
         let bytes = |value: &Value| serde_json::to_vec(value).expect("setup: json");
 
         let mut old = saved.clone();
+        old["sccgVersion"] = "0.20.0".into();
         old["assessments"][0]["cannotJudge"]["package"] = "EVIDENCE_ITEM".into();
         old["assessments"][0]["sccgVersion"] = "0.20.0".into();
         old["snapshots"][0]["packageAvailability"]["EVIDENCE_ITEM"] =
