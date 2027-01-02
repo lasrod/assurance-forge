@@ -16,6 +16,8 @@ for `crypto_keylength` (#920). Read again on 15 December 2026 for
 `test_policy_mandated` and `hardening` (#1019), and for
 `accessibility_best_practices`, which the
 [WCAG 2.2 AA assessment](../accessibility/wcag-2-2-aa.md) answers (#1019).
+Read again on 2 January 2027 for `floss_license`, since DATUM is under the
+Apache License 2.0 (#2034).
 
 Passing: 62 Met, 5 N/A, 0 Unmet, 0 Maintainer.
 
@@ -86,7 +88,7 @@ four were answered by the maintainer on 10 December 2026:
 | `interact` | MUST | Met | The README says how to obtain it (a release to download, or building from source) and where to go to contribute, report a bug or a vulnerability, and ask a question: https://github.com/lasrod/assurance-forge/blob/main/README.md#contributing |
 | `contribution` | MUST | Met | CONTRIBUTING.md: anyone reports a problem or an idea in words, and code is not taken from outside the project; changes come as pull requests against main, from contributors the maintainer has accepted, each with one purpose, saying what changed and how it was checked: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#pull-requests |
 | `contribution_requirements` | SHOULD | Met | CONTRIBUTING.md names the checks a change must pass (rustfmt, clippy, the tests), the code style, and when tests are required: https://github.com/lasrod/assurance-forge/blob/main/CONTRIBUTING.md#before-opening-a-pull-request |
-| `floss_license` | MUST | Met | Assurance Forge's own code (the core, the shells and the interface's code) is under the MIT licence. The application as shipped also includes DATUM, its design system, under a licence of its own that allows its use only as part of Assurance Forge, as the README says: https://github.com/lasrod/assurance-forge/blob/main/README.md#licence |
+| `floss_license` | MUST | Met | Assurance Forge's own code (the core, the shells and the interface's code) is under the MIT licence. DATUM, the design system the application also includes, is under the Apache License 2.0, as the README says: https://github.com/lasrod/assurance-forge/blob/main/README.md#licence |
 | `floss_license_osi` | SUGGESTED | Met | MIT, which the OSI approves: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
 | `license_location` | MUST | Met | LICENSE.md at the root of the repository: https://github.com/lasrod/assurance-forge/blob/main/LICENSE.md |
 | `documentation_basics` | MUST | Met | The README, the architecture, and the documentation site with the plans, the security pages and the reference: https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md and https://lasrod.github.io/assurance-forge/ |

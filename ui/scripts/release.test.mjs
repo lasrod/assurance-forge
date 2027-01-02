@@ -247,26 +247,28 @@ const pnpm = {
   MIT: [{ name: 'react', versions: ['19.3.1'], license: 'MIT', paths: ['C:\\x'] }],
   'Apache-2.0 OR MIT': [{ name: '@tauri-apps/api', versions: ['2.12.4'], license: 'Apache-2.0 OR MIT', paths: [] }],
   ISC: [{ name: 'lucide-react', versions: ['0.511.0'], license: 'ISC', paths: [] }],
-  Unknown: [{ name: '@assurance-forge/datum-react', versions: ['0.4.0-rc.5'], license: 'Unknown', paths: [] }],
+  'Apache-2.0': [{ name: '@assurance-forge/datum-react', versions: ['0.6.8'], license: 'Apache-2.0', paths: [] }],
+  'OFL-1.1': [{ name: '@assurance-forge/datum-fonts', versions: ['0.6.8'], license: 'OFL-1.1', paths: [] }],
 };
 
-test("the licence report lists each package and version, DATUM by its own licence, and no machine's paths", () => {
+test("the licence report lists each package and version by the licence it reports, and no machine's paths", () => {
   const { report, problems } = licenceReport(pnpm, allowed);
   assert.deepEqual(problems, []);
   assert.deepEqual(
     report.packages.map((one) => `${one.name}@${one.version} ${one.licence}`),
-    ['@assurance-forge/datum-react@0.4.0-rc.5 LicenseRef-DATUM-1.0', '@tauri-apps/api@2.12.4 Apache-2.0 OR MIT', 'lucide-react@0.511.0 ISC', 'react@19.3.1 MIT'],
+    ['@assurance-forge/datum-fonts@0.6.8 OFL-1.1', '@assurance-forge/datum-react@0.6.8 Apache-2.0', '@tauri-apps/api@2.12.4 Apache-2.0 OR MIT', 'lucide-react@0.511.0 ISC', 'react@19.3.1 MIT'],
   );
-  assert.deepEqual(Object.keys(report.named).sort(), ['ISC', 'LicenseRef-DATUM-1.0']);
+  assert.deepEqual(Object.keys(report.named).sort(), ['ISC', 'OFL-1.1']);
   assert.ok(!JSON.stringify(report).includes('C:\\\\x'));
 });
 
-test('a licence neither allowed nor named, or an Unknown one outside DATUM, is a problem', () => {
+test("a licence neither allowed nor named, or an Unknown one, DATUM's too, is a problem", () => {
   const { problems } = licenceReport(
-    { ...pnpm, 'GPL-3.0': [{ name: 'copyleft', versions: ['1.0.0'], license: 'GPL-3.0' }], Unknown: [{ name: 'mystery', versions: ['2.0.0'], license: 'Unknown' }] },
+    { ...pnpm, 'GPL-3.0': [{ name: 'copyleft', versions: ['1.0.0'], license: 'GPL-3.0' }], Unknown: [{ name: 'mystery', versions: ['2.0.0'], license: 'Unknown' }, { name: '@assurance-forge/datum-css', versions: ['0.6.7'], license: 'Unknown' }] },
     allowed,
   );
   assert.deepEqual(problems, [
+    '@assurance-forge/datum-css@0.6.7: Unknown is neither allowed by deny.toml nor named in ui/scripts/release.mjs',
     'copyleft@1.0.0: GPL-3.0 is neither allowed by deny.toml nor named in ui/scripts/release.mjs',
     'mystery@2.0.0: Unknown is neither allowed by deny.toml nor named in ui/scripts/release.mjs',
   ]);

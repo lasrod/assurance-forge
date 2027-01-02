@@ -696,6 +696,10 @@ were already public in `osv-scanner.toml`. Now that DATUM is published, its
 `PackageOverrides` entries are gone, and osv.dev is asked about its packages
 as about any other.
 
+On 1 January 2027 DATUM moved to the Apache License 2.0, from its version
+0.6.8 (#2034). Its packages now report their licence themselves, and the SBOM
+names it with no case of its own.
+
 ### SD20. The web application in 1.0
 
 Decided: **the web application ships**, hosted under the assurance-forge.com
