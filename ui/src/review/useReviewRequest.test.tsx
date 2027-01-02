@@ -106,6 +106,12 @@ describe('the review asked for', () => {
     await show(review, { activity: { ...at, last: 3, node: 'g1', nodes: ['g1'] } });
     expect(hook.marks).toBe(marks);
   });
+
+  it('marks a node whose id has a space in it', async () => {
+    vi.mocked(requestProgress).mockReturnValue({ ...requestProgress({ nodes: [], at: 0 }, null), nodes: ['Goal 3'], being: new Set(['Goal 3']) });
+    await show(asked('R1'));
+    expect([...hook.marks!.being!]).toEqual(['Goal 3']);
+  });
 });
 
 it('is asked for under a name: with none given, nothing is asked for and the dialog stays (#1925)', async () => {

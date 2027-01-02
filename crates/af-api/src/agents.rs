@@ -994,8 +994,14 @@ impl AgentSide {
 
     /// Agents (MCP) turned off: what was granted goes with the link (DL5);
     /// a Not now and the count of findings last as the case does (DL23).
+    /// No agent is on a node then, and the end of its session is not heard.
     pub fn turned_off(&mut self) {
         self.grants.turned_off();
+        if let Some(activity) = self.activity.as_mut() {
+            activity.on.clear();
+            activity.node = None;
+            activity.reading = None;
+        }
     }
 
     /// af-mcp's session `session` ended (#1761): what it asked and the user

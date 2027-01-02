@@ -74,8 +74,10 @@ pub struct ReviewActivity {
     pub reading: Option<FileReading>,
     /// The SACM ids of the request's nodes agents are on, each once, by id:
     /// those whose packet an agent was given, or that it read a file for or
-    /// filed on, until its session ends. Several at once with
-    /// `review_packets` or several agents. One may be checked since.
+    /// filed on, until its session is heard to end or Agents (MCP) is turned
+    /// off. Several at once with `review_packets` or several agents. One may
+    /// be checked since. The desktop hears the end only of a session that
+    /// asked its user something (#1761): the page ends the others by time.
     pub nodes: Vec<String>,
 }
 

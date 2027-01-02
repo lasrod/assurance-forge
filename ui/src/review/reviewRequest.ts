@@ -424,17 +424,22 @@ export function checkingNode(state: RequestState | null, progress: RequestProgre
   return progress.nodes.includes(node) && !progress.checked.has(node) ? node : null;
 }
 
+/** After how many quiet minutes an agent is no longer taken to be on the nodes it was given. */
+export const GONE_AFTER = 15;
+
 /**
  * The nodes the diagram marks as being checked (#2040): those with some
  * passes filed, and those an agent is on, as the core says it (`nodes`,
  * whose packets it was given), from the moment it is and before anything is
  * filed; not once checked. An agent's are said while the request is worked
  * on or quiet, as the strip's "Checking G5" is (`checkingNode`): one that
- * reads several nodes may file nothing for minutes. A challenge's nodes are
- * challenged or not, none being so.
+ * reads several nodes may file nothing for minutes. After
+ * {@link GONE_AFTER} quiet minutes they are not: the desktop does not hear
+ * every session end. A challenge's nodes are challenged or not, none being so.
  */
 export function beingChecked(state: RequestState | null, progress: RequestProgress, kind: RequestKind, nodes: readonly string[]): Set<string> {
-  if (kind === 'challenge' || (state?.state !== 'working' && state?.state !== 'quiet')) return progress.being;
+  const worked = state?.state === 'working' || (state?.state === 'quiet' && state.minutes < GONE_AFTER);
+  if (kind === 'challenge' || !worked) return progress.being;
   const on = new Set(nodes);
   return new Set(progress.nodes.filter((node) => progress.being.has(node) || (on.has(node) && !progress.checked.has(node))));
 }

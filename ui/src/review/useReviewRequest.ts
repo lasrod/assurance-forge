@@ -157,9 +157,9 @@ export function useReviewRequest(
   }, [stateKey]);
   // By what it holds, not by each call an agent makes: the diagram is drawn
   // again only when a mark changes.
-  const being = progress ? [...beingChecked(state, progress, kind, activity?.nodes ?? [])].join(' ') : '';
+  const being = JSON.stringify(progress ? [...beingChecked(state, progress, kind, activity?.nodes ?? [])] : []);
   const marks = useMemo<RequestedMarks | null>(
-    () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: new Set(being === '' ? [] : being.split(' ')) } : null),
+    () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: new Set(JSON.parse(being) as string[]) } : null),
     [progress, being],
   );
   /**

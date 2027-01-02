@@ -422,8 +422,7 @@ fn the_activity_is_ids_times_and_reading_kind_only() {
     assert_eq!(
         fields,
         [
-            "asked", "client", "last", "node",
-            "nodes", "pickedUp", "reading", "request", "title"
+            "asked", "client", "last", "node", "nodes", "pickedUp", "reading", "request", "title"
         ]
     );
     assert_eq!(read["node"], "G3");
@@ -542,4 +541,19 @@ fn a_session_that_ended_is_on_no_node() {
     // Asked again, nobody is on it yet.
     ask(&mut core, &mut side, &["G3"], AT + 1_000.0);
     assert_eq!(on(&side), Vec::<String>::new());
+}
+
+/// Agents (MCP) turned off: none is on a node, also once it is on again.
+#[test]
+fn no_agent_is_on_a_node_once_agents_are_turned_off() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    ask(&mut core, &mut side, &["G3"], AT);
+    packet(&mut core, &mut side, "s1", "G3", AT + 10.0);
+    assert_eq!(on(&side), ["G3"]);
+    side.turned_off();
+    let read = activity(&side).unwrap_or_else(|| panic!("activity"));
+    assert_eq!((read.nodes, read.node), (Vec::new(), None));
+    packet(&mut core, &mut side, "s1", "G3", AT + 20.0);
+    assert_eq!(on(&side), ["G3"], "on it again");
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../i18n/messages';
 import type { OutlineRelation, Review } from '../core/Core';
-import { activityOf, beingChecked, checkingNode, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
+import { activityOf, beingChecked, checkingNode, GONE_AFTER, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 
 const row = (id: string, level: number, reference = false, relation: OutlineRelation | null = reference ? 'supports' : null) => ({ id, level, reference, relation });
@@ -326,6 +326,8 @@ describe('the state of a review request, derived from the review and what agents
     const being = (...args: Parameters<typeof beingChecked>) => [...beingChecked(...args)];
     expect(being(working, progress(), 'review', ['G2', 'G9'])).toEqual(['G2']);
     expect(being({ state: 'quiet', minutes: 3 }, progress(), 'review', ['G2'])).toEqual(['G2']);
+    expect(being({ state: 'quiet', minutes: GONE_AFTER - 1 }, progress(), 'review', ['G2'])).toEqual(['G2']);
+    expect(being({ state: 'quiet', minutes: GONE_AFTER }, progress(), 'review', ['G2'])).toEqual([]);
     expect(being(working, progress(), 'review', [])).toEqual([]);
     const checked = progress([
       ['G2', 11_000, 'p1'],
