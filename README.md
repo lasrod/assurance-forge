@@ -1,5 +1,6 @@
 # Assurance Forge
 
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lasrod/assurance-forge/badge)](https://scorecard.dev/viewer/?uri=github.com/lasrod/assurance-forge)
 [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/19163/badge)](https://www.bestpractices.dev/projects/19163)
 
 Assurance Forge is an open-source tool for building, reviewing and navigating
