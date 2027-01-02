@@ -50,7 +50,7 @@
       </taggedValue>
       <description xmi:id="description_151">
         <content>
-          <value lang="en" content="Its role: an AI-assisted assurance engineering tool. A person builds and reviews safety cases on their own computer, as their own user. An agent the user set up may read a case, file findings and propose changes; only a person accepts a change." />
+          <value lang="en" content="Its role: an AI-assisted assurance engineering tool. A person builds and reviews safety cases on their own computer, as their own user. An agent the user set up may read a case, file findings and propose changes, and in the desktop application may save what the user accepted, once the user allows it; only a person accepts a change." />
         </content>
       </description>
     </argumentElement>
@@ -69,7 +69,7 @@
       </taggedValue>
       <description xmi:id="description_152">
         <content>
-          <value lang="en" content="The operating environment: Windows on x64, macOS on Apple silicon or Linux on x64, under the user's own account; or a current browser." />
+          <value lang="en" content="The operating environment: Windows on x64, macOS on Apple silicon or Linux on x64, under the user's own account; or a browser based on Chromium, Firefox or WebKit, in a version that its vendor still updates." />
         </content>
       </description>
     </argumentElement>
@@ -88,7 +88,7 @@
       </taggedValue>
       <description xmi:id="description_153">
         <content>
-          <value lang="en" content="Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing." />
+          <value lang="en" content="Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing. The maintainer, who also develops the product, is the one who accepts." />
         </content>
       </description>
     </argumentElement>
@@ -13835,7 +13835,7 @@
       </taggedValue>
       <description xmi:id="description_558">
         <content>
-          <value lang="en" content="Managed: each security issue is recorded, has a place in the plan or an issue, has a time to be fixed where it is a vulnerability, and is accepted in writing where it stays open." />
+          <value lang="en" content="Managed: each security issue is recorded, has a place in the plan or an issue, and is accepted in writing where it stays open. A vulnerability has a time to be fixed, and is not past it unless that is accepted in writing." />
         </content>
       </description>
     </argumentElement>
