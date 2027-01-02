@@ -19,9 +19,9 @@ IBM Plex Mono, © IBM Corp., under the SIL Open Font License 1.1.
 
 ## Safety Case Core Guidelines (SCCG)
 
-The guideline catalogue, SCCG 0.12.2 (`dist/sccg.full.json`), is built into
+The guideline catalogue, SCCG 0.21.0 (`dist/sccg.full.json`), is built into
 the application from the submodule `external/safety-case-core-guidelines`, at
-its tag `0.12.2`, unchanged.
+its tag `0.21.0`, unchanged.
 
 - Title: Safety Case Core Guidelines
 - Copyright: © 2026 Jesper Brännström
