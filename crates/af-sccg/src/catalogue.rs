@@ -10,12 +10,12 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-/// The catalogue built in: SCCG 0.20.0, the submodule at its release (SG1).
+/// The catalogue built in: SCCG 0.21.0, the submodule at its release (SG1).
 const BUILT_IN: &str =
     include_str!("../../../external/safety-case-core-guidelines/dist/sccg.full.json");
 
-/// The major version of the contract this reads (`schema_version` 6.x.y).
-pub const CONTRACT_MAJOR: u32 = 6;
+/// The major version of the contract this reads (`schema_version` 7.x.y).
+pub const CONTRACT_MAJOR: u32 = 7;
 
 /// The states of a data package the contract defines, which a review
 /// packet uses by these ids.

@@ -1787,7 +1787,7 @@ fn a_packet_for_one_pass_holds_only_its_guidelines_with_the_same_reference() {
         prechecks_kept += related_len(&one.packet);
         let one_size = size(Answer::Packet(one));
         eprintln!("#807   pass {}: {one_size} bytes", pass.id);
-        // SCCG 0.20.0's sufficiency pass holds 11 of the 36 guidelines, and
+        // SCCG 0.21.0's sufficiency pass holds 11 of the 36 guidelines, and
         // every pass all the data.
         assert!(one_size * 3 < whole_size * 2, "{} {one_size}", pass.id);
         sizes += one_size;
@@ -2016,7 +2016,7 @@ fn every_packet_of_every_sample_fits_an_agents_answer() {
 }
 
 /// What SCCG says of a guideline reaches the agent as published: each field a
-/// packet gives is the catalogue's, and SCCG 0.20.0's word that a missing
+/// packet gives is the catalogue's, and SCCG 0.21.0's word that a missing
 /// strategy alone is no finding is in the structure pass of a goal supported
 /// directly by a goal (prechecks.sacm.xmi's G2).
 #[test]

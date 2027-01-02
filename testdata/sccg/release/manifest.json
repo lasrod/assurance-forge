@@ -1,60 +1,60 @@
 {
   "name": "Safety Case Core Guidelines",
   "repository": "https://github.com/lasrod/safety-case-core-guidelines",
-  "sccg_version": "0.20.0",
-  "schema_version": "6.2.0",
-  "tag": "0.20.0",
-  "commit": "3c5175e20107592d04ad7cea34871d678124c0b6",
-  "previous_release": "0.19.0",
+  "sccg_version": "0.21.0",
+  "schema_version": "7.0.0",
+  "tag": "0.21.0",
+  "commit": "0bfa6807933b0406e52ff8df87f202db8536106b",
+  "previous_release": "0.20.0",
   "catalogue": "sccg.full.json",
   "requirements_sha256": "d9c064430097f6ad9ab12413cf41d085e069407696696b804e0aaa0d802daca1",
   "files": [
     {
       "name": "sccg.full.json",
       "source": "dist/sccg.full.json",
-      "sha256": "777e68714ac60a231ac1cf74f7fbcaa7d7b74bd61771d1a43ad3f021a54fd44f",
-      "bytes": 318955
+      "sha256": "32b8881ca8d76a2d74c1d7326bbb5ab4daf3485a2cd13e6ec8d9080c2a6f7693",
+      "bytes": 318509
     },
     {
       "name": "data_package_payloads.schema.json",
       "source": "dist/data_package_payloads.schema.json",
-      "sha256": "82e795df8315e2f97c4d6fdca76ce2a2707f7c71e3897aecbfcf121520851367",
-      "bytes": 78922
+      "sha256": "34010cab203ff1fd3dec8edb0adc29bb8c870c854560dcb0dd1465d866f58b5e",
+      "bytes": 79079
     },
     {
       "name": "review_result.schema.json",
       "source": "dist/review_result.schema.json",
-      "sha256": "0491f19634665a89037638ed02a868d9cfb5d5b840a48f44f58e9e92874625bd",
-      "bytes": 1066010
+      "sha256": "66155d9c738665500b1ba77876ec03562d74e723d0589dc4523a5854b51dae40",
+      "bytes": 346039
     },
     {
       "name": "data_packages.schema.json",
       "source": "schemas/data_packages.schema.json",
-      "sha256": "dd7962a82af62eac1da2d7d1e39b842bc326ea95996484ece5edee6fa23b8dfc",
+      "sha256": "e1b4f04e731eeeb92fc0317fd6fa1aadaace926ce7c1a19cc1909c9072ed08ba",
       "bytes": 5715
     },
     {
       "name": "guideline_category.schema.json",
       "source": "schemas/guideline_category.schema.json",
-      "sha256": "3847851db678d09864d50763028de399201f327fd6658cbf251189d14332ba63",
+      "sha256": "060d1d4a70295dbaee6d3798df587cb7522dbb04e51e897792a061444e8bec6c",
       "bytes": 8575
     },
     {
       "name": "prechecks.schema.json",
       "source": "schemas/prechecks.schema.json",
-      "sha256": "49a8e2a8c962e7ba86d8aca7209c9b5724e9e93df49ee902fe0420547275fcee",
+      "sha256": "1442740c29280084b718f6760328bcd2fbcf8aad6221a0f145e4b3a92edd05da",
       "bytes": 2064
     },
     {
       "name": "references.schema.json",
       "source": "schemas/references.schema.json",
-      "sha256": "500ebedef9e6ed30b6d57230b238d37b7147747d6edc763a19d323b782094c27",
+      "sha256": "3da4659b86ae6c086a3091fb435d7dd69fbeff210a49a9066879e1c0266a34a9",
       "bytes": 1913
     },
     {
       "name": "review_profiles.schema.json",
       "source": "schemas/review_profiles.schema.json",
-      "sha256": "ba93300d2e25a7bd46b6eb97d2e1a0863d9f0ec52edb9df907b1ff15413312e2",
+      "sha256": "00c19475532fe53f2bb2c3c57597885138891a800a3449821a07e05b2936a7a1",
       "bytes": 7163
     },
     {
@@ -66,7 +66,7 @@
     {
       "name": "sccg.schema.json",
       "source": "schemas/sccg.schema.json",
-      "sha256": "3d1d0a2b8fc700e31bf4e1ba4d32ea22ae32affde8606215c7e9134e5acb8db5",
+      "sha256": "074084079794f06808f27eb46bd3789f2fa72433895d4c5b2a481ea0dc79d6ac",
       "bytes": 3442
     }
   ]

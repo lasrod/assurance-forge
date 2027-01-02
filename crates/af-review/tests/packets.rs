@@ -435,12 +435,7 @@ fn pk2_the_carriers_of_the_top_claim() {
         ids(field(&g1, "EVIDENCE_PATH", "evidence_items")),
         ["Sn1", "Sn2", "Sn3"]
     );
-    // A claim's own evidence item is not its package; no carrier for the
-    // basis or the standards.
-    assert_eq!(
-        reason(&g1, "EVIDENCE_ITEM"),
-        ("AF-REVIEW-020", vec!["EVIDENCE_ITEM".to_owned()])
-    );
+    // No carrier for the basis or the standards.
     assert_eq!(reason(&g1, "EVIDENCE_BASIS").0, "AF-REVIEW-020");
     assert_eq!(reason(&g1, "STANDARD_LINKS").0, "AF-REVIEW-020");
     // The terms its texts use, with their definitions.
@@ -539,6 +534,18 @@ fn pk2_a_challenge_is_no_child_and_ancestors_give_their_context() {
     let strategies = field(&j1, "STRATEGY", "strategy_elements");
     assert_eq!(ids(strategies), ["S1"]);
     assert_eq!(ids(&strategies[0]["strategy_context"]), ["J1"]);
+}
+
+/// The document evidence cites is reviewed with the evidence, and no other
+/// packet lists it (SCCG 0.21.0, #2044).
+#[test]
+fn only_evidence_has_an_evidence_item() {
+    let held = Held::sample();
+    for node in ["G1", "C1", "A1", "S1", "J1", "CG1", "Sn1"] {
+        let packet = held.built(node);
+        let listed = (packet.data_packages.iter()).any(|package| package.id == "EVIDENCE_ITEM");
+        assert_eq!(listed, node == "Sn1", "{node}");
+    }
 }
 
 #[test]
@@ -2114,8 +2121,12 @@ fn r1_a_mark_is_stale_when_its_pass_gained_guidelines_since() {
     // 0.17.0 only asks less of AR.2: what found nothing before still holds.
     assert_eq!(marked("G1", Some("structure"), "0.16.0"), State::Current);
     assert_eq!(marked("G1", Some("structure"), "0.17.0"), State::Current);
-    // 0.18.0 asks SU.11 of evidence, and 0.19.0 and 0.20.0 nothing more.
+    // 0.18.0 asks SU.11 of evidence, and 0.19.0 to 0.21.0 nothing more.
     assert_eq!(marked("Sn1", None, "0.18.0"), State::Current);
+    assert_eq!(marked("Sn1", None, "0.20.0"), State::Current);
+    for pass in ["structure", "sufficiency", "wording", "reasoning"] {
+        assert_eq!(marked("G1", Some(pass), "0.20.0"), State::Current, "{pass}");
+    }
     assert_eq!(marked("Sn1", None, "0.17.0"), stale);
     assert_eq!(marked("G1", Some("sufficiency"), "0.15.0"), State::Current);
     assert_eq!(marked("G1", Some("wording"), "0.12.0"), State::Current);
