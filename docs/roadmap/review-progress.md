@@ -114,7 +114,7 @@ The interaction designer asked eight questions. The user accepted the recommende
 | | Decision |
 |---|---|
 | RP1 | **The state is said once in the window frame, in the status bar**, whatever panel is open. The Review tab keeps the detail and the controls. The status-bar item is a button that opens the Review tab at the request. |
-| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked". A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. What counts is filed since the node was last asked for in a request, or since the review began if it never was (#850); a request the person cancelled does not count as asking, picked up or not: a cancel means stop, not start over. |
+| RP2 | **A node is "checked" only when every pass of its profile has filed.** A node with some passes filed is "being checked", and so is one an agent is on before it has filed anything (#2040): from when it is given the node's packet, until the node is checked, the agent's session ends, or the request does. Quiet does not end it: an agent that reads several nodes may file nothing for minutes. A profile with no passes (every profile but `claim_review` today) counts as checked at its first finding or mark. This fixes the early tick and the early Dismiss. What counts is filed since the node was last asked for in a request, or since the review began if it never was (#850); a request the person cancelled does not count as asking, picked up or not: a cancel means stop, not start over. |
 | RP3 | **Waiting, quiet and disconnected are said in words**, with a warning tone only for disconnection. There is no animation: the count changing is the motion. |
 | RP4 | **Cancel review** replaces Withdraw in the request strip. It shows in every state from waiting to disconnected; at done, Dismiss replaces it. It stays available while a proposal is open: an agent still files then (AU5), so the person must be able to stop it. It is not in the status bar (question 7). |
 | RP5 | **A confirmation appears only once something has been picked up.** It uses DATUM's ConsequencePopover in confirm mode, with focus on **Keep reviewing**. While the request is still waiting, Cancel review acts at once and the status line says so. |
@@ -268,8 +268,9 @@ The canvas, at the corner of a requested node (step 2):
     - `AgentSide` measures it from the calls it answers, the same code in
       the desktop's link and the web page's worker, and gives it with the
       agents (`Agents.activity`, `ReviewActivity`): the request, the client,
-      when it was picked up, the last call's time, and the node of the last
-      `review_packet` or filing. Ids and times only (DL10).
+      when it was picked up, the last call's time, the node of the last
+      `review_packet` or filing, and every node agents are on (#2040). Ids
+      and times only (DL10).
     - The marks: a ring to check, a ring half filled being checked, a disc
       with a tick checked, at the top left corner of the request's dotted
       outline. They are status over the diagram, as the problem marks are,

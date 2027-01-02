@@ -4746,7 +4746,14 @@ node: string | null,
 /**
  * How the last call indicated a cited file read for this node.
  */
-reading: FileReading | null, };
+reading: FileReading | null, 
+/**
+ * The SACM ids of the request's nodes agents are on, each once, by id:
+ * those whose packet an agent was given, or that it read a file for or
+ * filed on, until its session ends. Several at once with
+ * `review_packets` or several agents. One may be checked since.
+ */
+nodes: Array<string>, };
 
 export type FileReading = "requested" | "reported";
 

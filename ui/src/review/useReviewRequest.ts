@@ -6,7 +6,7 @@ import type { AskReviewFor } from './AskReviewDialog';
 import type { Agents, Core, RequestKind, Review, ReviewAsk, ReviewScope } from '../core/Core';
 import type { RequestedMarks } from '../canvas/draw';
 import type { MessageKey } from '../i18n/messages';
-import { activityOf, checkingNode, pickedUp, requestNodes, requestProgress, requestState } from './reviewRequest';
+import { activityOf, beingChecked, checkingNode, pickedUp, requestNodes, requestProgress, requestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 import { reviewRefusal } from './FindingDialog';
 import { namedFor, type Recording } from './useReviewer';
@@ -155,9 +155,12 @@ export function useReviewRequest(
     // Once per state of a request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stateKey]);
+  // By what it holds, not by each call an agent makes: the diagram is drawn
+  // again only when a mark changes.
+  const being = progress ? [...beingChecked(state, progress, kind, activity?.nodes ?? [])].join(' ') : '';
   const marks = useMemo<RequestedMarks | null>(
-    () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: progress.being } : null),
-    [progress],
+    () => (progress ? { nodes: new Set(progress.nodes), checked: progress.checked, being: new Set(being === '' ? [] : being.split(' ')) } : null),
+    [progress, being],
   );
   /**
    * Cancel review (RP4 to RP7): the request ends, and with it its review;

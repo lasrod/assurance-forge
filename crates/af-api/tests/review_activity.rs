@@ -211,6 +211,7 @@ fn a_session_that_takes_the_request_picks_it_up_and_its_calls_are_activity() {
             last: AT + 100.0,
             node: None,
             reading: None,
+            nodes: Vec::new(),
         })
     );
     // Any call of the session that took it: a read of the tree too.
@@ -421,7 +422,8 @@ fn the_activity_is_ids_times_and_reading_kind_only() {
     assert_eq!(
         fields,
         [
-            "asked", "client", "last", "node", "pickedUp", "reading", "request", "title"
+            "asked", "client", "last", "node",
+            "nodes", "pickedUp", "reading", "request", "title"
         ]
     );
     assert_eq!(read["node"], "G3");
@@ -473,4 +475,71 @@ fn an_agents_report_of_reading_is_scoped_to_the_request_and_is_transient() {
     )
     .unwrap_or_else(|code| panic!("{code}"));
     assert!(serde_json::to_value(activity(&side)).unwrap_or_default()["reading"].is_null());
+}
+
+/// The nodes agents are on.
+fn on(side: &AgentSide) -> Vec<String> {
+    activity(side).map(|read| read.nodes).unwrap_or_default()
+}
+
+/// Every node whose packet was given is said at once, before anything is
+/// filed on it (#2040): of one packet, of several in one answer, and of two
+/// agents. One outside the request is not.
+#[test]
+fn each_node_whose_packet_was_given_is_worked_on_before_anything_is_filed() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    ask(&mut core, &mut side, &["G3", "G5", "Sn1"], AT);
+    // Asked of the user, and not answered: given nothing yet.
+    let (code, _) = refused(send(
+        &mut core,
+        &mut side,
+        "s1",
+        "review_packet",
+        json!({ "node": "G3" }),
+        AT + 5.0,
+    ));
+    assert_eq!(code, "AF-MCP-004");
+    assert_eq!(on(&side), Vec::<String>::new());
+    call(
+        &mut core,
+        &mut side,
+        "s1",
+        "review_packets",
+        json!({ "nodes": ["G5", "G3", "G2"] }),
+        AT + 10.0,
+    )
+    .unwrap_or_else(|code| panic!("{code}"));
+    assert_eq!(on(&side), ["G3", "G5"]);
+    packet(&mut core, &mut side, "s2", "Sn1", AT + 20.0);
+    assert_eq!(on(&side), ["G3", "G5", "Sn1"]);
+    // One heard late is on its node all the same.
+    packet(&mut core, &mut side, "s3", "G5", AT + 15.0);
+    assert_eq!(
+        activity(&side).and_then(|read| read.node).as_deref(),
+        Some("Sn1")
+    );
+    side.session_ended("s1");
+    assert_eq!(on(&side), ["G5", "Sn1"], "G5 is still s3's");
+}
+
+/// A session that ended works on nothing, and the page is told.
+#[test]
+fn a_session_that_ended_is_on_no_node() {
+    let mut core = opened();
+    let mut side = AgentSide::default();
+    ask(&mut core, &mut side, &["G3", "G5"], AT);
+    packet(&mut core, &mut side, "s1", "G3", AT + 10.0);
+    packet(&mut core, &mut side, "s2", "G5", AT + 20.0);
+    side.take_events();
+    side.session_ended("s2");
+    assert!(!side.take_events().is_empty(), "the page is told");
+    let read = activity(&side).unwrap_or_else(|| panic!("activity"));
+    assert_eq!(
+        (read.nodes, read.node, read.last),
+        (vec!["G3".to_owned()], None, AT + 20.0)
+    );
+    // Asked again, nobody is on it yet.
+    ask(&mut core, &mut side, &["G3"], AT + 1_000.0);
+    assert_eq!(on(&side), Vec::<String>::new());
 }

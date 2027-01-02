@@ -87,12 +87,24 @@ describe('the review asked for', () => {
   });
 
   it('is not announced again for each file an agent reads', async () => {
-    const at: ReviewActivity = { request: 'R1', asked: 1, client: 'claude-code', title: 'Claude Code', pickedUp: 1, last: 2, node: 'g1', reading: null };
+    const at: ReviewActivity = { request: 'R1', asked: 1, client: 'claude-code', title: 'Claude Code', pickedUp: 1, last: 2, node: 'g1', reading: null, nodes: ['g1'] };
     await show(asked('R1'), { activity: at });
     const said = hook.announced;
     expect(said).toContain('Review R1');
     await show(asked('R1'), { activity: { ...at, reading: 'requested' } });
     expect(hook.announced).toBe(said);
+  });
+
+  it('marks a node as being checked once an agent is on it, and the marks stay the same object while they say the same (#2040)', async () => {
+    const at: ReviewActivity = { request: 'R1', asked: 1, client: 'claude-code', title: null, pickedUp: 1, last: 2, node: null, reading: null, nodes: [] };
+    const review = asked('R1');
+    await show(review, { activity: at });
+    expect([...hook.marks!.being!]).toEqual([]);
+    await show(review, { activity: { ...at, node: 'g1', nodes: ['g1'] } });
+    const marks = hook.marks;
+    expect([...marks!.being!]).toEqual(['g1']);
+    await show(review, { activity: { ...at, last: 3, node: 'g1', nodes: ['g1'] } });
+    expect(hook.marks).toBe(marks);
   });
 });
 
