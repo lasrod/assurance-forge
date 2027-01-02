@@ -219,14 +219,19 @@ export class Gestures {
       const { scale } = (await hook(page)).viewport!;
       return Math.max(rect.width, rect.height) * scale >= PRESSED;
     };
-    if (await big()) {
+    const seen = await this.reachable(points);
+    if (seen && (await big())) return seen;
+    const square = { ...rect, width: Math.max(rect.width, rect.height), height: Math.max(rect.width, rect.height) };
+    // In view and too small: zoomed in on where it is, as the fit may not hold it (a case wider than fits at 10%).
+    if (seen) {
+      await zoomInOn(page, square, PRESSED);
       const at = await this.reachable(points);
       if (at) return at;
     }
     await page.locator('.af-canvas-host').focus();
     await page.keyboard.press('Shift+Digit1');
     await page.waitForTimeout(50);
-    if (!(await big())) await zoomInOn(page, { ...rect, width: Math.max(rect.width, rect.height), height: Math.max(rect.width, rect.height) }, PRESSED);
+    if (!(await big())) await zoomInOn(page, square, PRESSED);
     const at = await this.reachable(points);
     if (!at) throw new Error(`${what}: no point of it can be pressed`);
     return at;
