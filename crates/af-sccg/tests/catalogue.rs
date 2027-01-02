@@ -1,4 +1,4 @@
-//! The built-in catalogue (SG1, SG2): SCCG 0.20.0, read and checked; each
+//! The built-in catalogue (SG1, SG2): SCCG 0.21.0, read and checked; each
 //! check refusing an altered copy; and the role and profile of each kind of
 //! node (SG3).
 
@@ -23,7 +23,7 @@ fn sg1_the_built_in_catalogue_is_the_pinned_release() {
             catalogue.sccg_version.as_str(),
             catalogue.schema_version.as_str()
         ),
-        ("0.20.0", "6.2.0")
+        ("0.21.0", "7.0.0")
     );
     assert_eq!(catalogue.guidelines.len(), 46);
     assert_eq!(catalogue.categories.len(), 6);
@@ -99,12 +99,12 @@ fn sg2_each_check_refuses_what_it_is_for() {
         Err(CatalogueError::Contract("4.0.0".to_owned()))
     );
     assert_eq!(
-        read(&altered(|value| value["schema_version"] = json!("5.1.0"))),
-        Err(CatalogueError::Contract("5.1.0".to_owned()))
+        read(&altered(|value| value["schema_version"] = json!("6.2.0"))),
+        Err(CatalogueError::Contract("6.2.0".to_owned()))
     );
-    // A later minor or patch of major 6 is read.
-    assert!(read(&altered(|value| value["schema_version"] = json!("6.2.7"))).is_ok());
-    for malformed in ["6", "6.0", "6.x.y", "6.0.0-rc1", "6.0.0.1"] {
+    // A later minor or patch of major 7 is read.
+    assert!(read(&altered(|value| value["schema_version"] = json!("7.2.7"))).is_ok());
+    for malformed in ["7", "7.0", "7.x.y", "7.0.0-rc1", "7.0.0.1"] {
         assert_eq!(
             read(&altered(|value| value["schema_version"] = json!(malformed))),
             Err(CatalogueError::Contract(malformed.to_owned()))

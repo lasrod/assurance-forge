@@ -1,4 +1,4 @@
-# What Forge does not yet answer as SCCG 0.20.0's conformance cases expect
+# What Forge does not yet answer as SCCG 0.21.0's conformance cases expect
 # (G6 of docs/roadmap/sccg-0.12.md, lane L4 of #1397).
 #
 # The test (crates/af-review/tests/conformance.rs) writes every case of

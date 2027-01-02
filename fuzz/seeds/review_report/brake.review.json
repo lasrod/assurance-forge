@@ -1,7 +1,7 @@
 {
   "format": "assurance-forge-review",
   "version": 13,
-  "sccgVersion": "0.20.0",
+  "sccgVersion": "0.21.0",
   "case": {
     "file": "brake.sacm.xmi",
     "digest": "sha256:c7a5436039882e08f364576c0ee933be210dfbf7345e609936ce58d1026bfb2e"
@@ -21,7 +21,7 @@
       "reviewer": null,
       "filedAt": 1.0,
       "editedAt": null,
-      "sccgVersion": "0.20.0",
+      "sccgVersion": "0.21.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
@@ -44,7 +44,7 @@
       "pass": "structure",
       "by": null,
       "at": 1.0,
-      "sccgVersion": "0.20.0",
+      "sccgVersion": "0.21.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G2",
@@ -66,8 +66,8 @@
       "number": 1,
       "node": "G2",
       "profile": "claim_review",
-      "sccgVersion": "0.20.0",
-      "digest": "79f067a301d88a30d7f9784aec891c5515bece71434d90693efdb863569045f5",
+      "sccgVersion": "0.21.0",
+      "digest": "1a1644414c7564b9764d5979959fd789dc28d75f9c284baee3c9c320cafb8f12",
       "packageAvailability": {
         "CHALLENGES": {
           "state": "empty"
@@ -85,9 +85,6 @@
           "state": "empty"
         },
         "EVIDENCE_BASIS": {
-          "state": "not_implemented"
-        },
-        "EVIDENCE_ITEM": {
           "state": "not_implemented"
         },
         "EVIDENCE_PATH": {

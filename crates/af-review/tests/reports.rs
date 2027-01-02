@@ -1974,6 +1974,88 @@ fn a_review_at_the_highest_number_read_still_gives_each_id_once() {
     assert!(review.active_request().is_none());
 }
 
+/// SCCG 0.21.0 took `EVIDENCE_ITEM` from the claim's and the justification's
+/// profiles (#2044). A review saved before, whose packets list it and whose
+/// assessments name it, is read and written again as it was; one of 0.21.0
+/// that names it is refused.
+#[test]
+fn a_saved_review_that_names_evidence_item_for_a_claim_or_a_justification_opens() {
+    let document = xmi::read(
+        include_str!("../../../testdata/sacm/review-packets.sacm.xmi").as_bytes(),
+        &ReadOptions::default().with_mode(Mode::Strict),
+    )
+    .unwrap_or_else(|error| panic!("setup: {error:?}"))
+    .into_document();
+    for (node, profile) in [("G1", "claim_review"), ("J1", "justification_review")] {
+        let (pass, guidelines) = first(profile);
+        let mut review = Review::new();
+        let snapshot = with_case(&document, |case| {
+            review
+                .assess_by(
+                    case,
+                    node,
+                    &[af_review::Assess {
+                        guideline: guidelines[0].clone(),
+                        code: "cannot_judge".to_owned(),
+                        package: Some("EVIDENCE_BASIS".to_owned()),
+                        reason: Some("No metadata.".to_owned()),
+                    }],
+                    Some("Di"),
+                    Some("Claude Code"),
+                    28.0,
+                )
+                .unwrap_or_else(|refusal| panic!("{node}: {refusal:?}"));
+            af_review::packet(
+                case,
+                af_review::Sources {
+                    glossary: &af_terms::glossary(&document, "en"),
+                    current: &Default::default(),
+                    review: &review,
+                },
+                node,
+                None,
+            )
+            .unwrap_or_else(|refusal| panic!("{node}: {refusal:?}"))
+            .snapshot()
+        });
+        assert!(!snapshot.package_availability.contains_key("EVIDENCE_ITEM"));
+        review.record_packet(snapshot);
+        let saved: Value =
+            serde_json::from_slice(&written(&review, &document)).expect("setup: report");
+        let bytes = |value: &Value| serde_json::to_vec(value).expect("setup: json");
+
+        let mut old = saved.clone();
+        old["assessments"][0]["cannotJudge"]["package"] = "EVIDENCE_ITEM".into();
+        old["assessments"][0]["sccgVersion"] = "0.20.0".into();
+        old["snapshots"][0]["packageAvailability"]["EVIDENCE_ITEM"] =
+            serde_json::json!({"state": "not_implemented"});
+        old["snapshots"][0]["sccgVersion"] = "0.20.0".into();
+        let back = read_back(&bytes(&old), &document);
+        assert_eq!(back.assessments()[0].pass, pass);
+        // The pass asks what it did, so what was judged still stands.
+        assert_eq!(
+            with_case(&document, |case| back
+                .assessment_state(case, &back.assessments()[0])),
+            af_review::State::Current,
+            "{node}"
+        );
+        let again: Value =
+            serde_json::from_slice(&written(&back, &document)).expect("setup: report");
+        assert_eq!(again["assessments"], old["assessments"], "{node}");
+        assert_eq!(again["snapshots"], old["snapshots"], "{node}");
+
+        for part in ["assessments", "snapshots"] {
+            let mut new = saved.clone();
+            new[part] = old[part].clone();
+            new[part][0]["sccgVersion"] = saved[part][0]["sccgVersion"].clone();
+            let refused = with_case(&document, |at| report::read(&bytes(&new), at))
+                .err()
+                .map(|refusal| refusal.code);
+            assert_eq!(refused, Some(MALFORMED), "{node} {part}");
+        }
+    }
+}
+
 #[test]
 fn contract_five_records_all_packages_and_validates_the_selected_element() {
     let document = parse();
@@ -2029,8 +2111,8 @@ fn contract_five_records_all_packages_and_validates_the_selected_element() {
                     serde_json::json!({"state":"partial","omitted":{"parent_elements":0}});
             }
             "scalar_field" => {
-                packages["EVIDENCE_ITEM"] =
-                    serde_json::json!({"state":"partial","omitted":{"version":1}});
+                packages["EVIDENCE_BASIS"] =
+                    serde_json::json!({"state":"partial","omitted":{"coverage":1}});
             }
             "bad_field" => {
                 packages["PARENT"] =

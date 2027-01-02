@@ -37,7 +37,7 @@ async function opened(page: Page, language: 'en' | 'ja' = 'en', width = 1280, ch
       SELECTED_CLAIM: { state: 'available' },
       DIRECT_CONTEXT: { state: 'partial', omitted: { context_elements: 11 } },
       ...Object.fromEntries(['PARENT', 'CHILDREN', 'STRATEGY', 'INHERITED_CONTEXT', 'EVIDENCE_PATH', 'CONFIDENCE_OF', 'CHALLENGES', 'SIBLING_CLAIMS',
-        'EVIDENCE_ITEM', 'EVIDENCE_BASIS', 'PROJECT_GLOSSARY', 'STANDARD_LINKS', 'CHANGE_HISTORY'].map((id) => [id, { state: 'empty' }])),
+        'EVIDENCE_BASIS', 'PROJECT_GLOSSARY', 'STANDARD_LINKS', 'CHANGE_HISTORY'].map((id) => [id, { state: 'empty' }])),
     },
   }];
   const assessed = (guideline: string, code: string, cannotJudge?: object) => ({ ...mark, guideline, code, client: 'claude-code', ...(cannotJudge && { cannotJudge }) });
@@ -110,7 +110,7 @@ test('the Overview and the Checked filter count it, and lead to it', async ({ pa
   const availability = page.getByTestId('review-availability');
   await availability.locator('summary').click();
   await expect(availability).toContainText('Direct context · Partial (context_elements × 11)');
-  await expect(availability.getByRole('listitem')).toHaveCount(15);
+  await expect(availability.getByRole('listitem')).toHaveCount(14);
   await expect(availability).toContainText('Challenges · Empty');
   await page.screenshot({ path: `${SHOTS}/checked-en.png` });
 

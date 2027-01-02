@@ -2064,12 +2064,9 @@ impl<'a> Builder<'a> {
         fields([("strategy_elements", Value::Array(elements))])
     }
 
-    /// Evidence's own: the node and what it cites (V4, V18, V38). Not
-    /// implemented for any other node: its evidence is `EVIDENCE_PATH`'s.
+    /// The selected evidence and what it cites (V4, V18, V38). Only evidence's
+    /// profile names it (SCCG 0.21.0).
     fn evidence_item(&self) -> Built {
-        if self.role != Role::Evidence {
-            return no_carrier("EVIDENCE_ITEM");
-        }
         let mut map = self
             .element(self.node)
             .as_object()
