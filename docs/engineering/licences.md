@@ -27,7 +27,7 @@ part of Assurance Forge only. They keep the licences they were given out with.
 
 DATUM itself is not in this repository. pnpm installs it, at the version
 `ui/package.json` pins, under the
-[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.8/LICENSE); its fonts
+[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.9/LICENSE); its fonts
 package is under the SIL Open Font License 1.1.
 
 ## What is given out

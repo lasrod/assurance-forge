@@ -101,7 +101,7 @@ the desktop application, the packages, and the checks to run on a change.
 Assurance Forge is under the [MIT licence](LICENSE.md). Its interface is
 built with [DATUM](https://github.com/lasrod/datum-ui), Assurance Forge's
 design system, which is under the
-[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.8/LICENSE).
+[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.9/LICENSE).
 [Licences](docs/engineering/licences.md) says which file of a release holds
 what, and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
 

@@ -11,7 +11,7 @@ styles, components, charts, tokens and fonts set-up, installed from npm as
 compiled into the interface.
 
 - Copyright: © 2026 Jesper Brännström
-- Licence: [Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.8/LICENSE)
+- Licence: [Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.9/LICENSE)
 - Source: <https://github.com/lasrod/datum-ui>
 
 `@assurance-forge/datum-fonts` carries IBM Plex Sans, IBM Plex Sans JP and
