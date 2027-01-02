@@ -88,7 +88,7 @@ four were answered by the maintainer on 10 December 2026:
    16 to 27 were ([owasp.md](owasp.md#what-is-checked-and-where)).
 3. **The entry** was created on 2 January 2027: project 19163.
 4. **Fill it in**: signed in at <https://www.bestpractices.dev/en/projects/19163/passing/edit>,
-   "Save (and continue) 🤖" reads `.bestpractices.json` from `main` and
+   "Save (and continue)", the button with the robot, reads `.bestpractices.json` from `main` and
    proposes its answers. It replaces no answer already there. Read each before
    saving. Again at each level, and after a change to the answers.
 5. **The README badge**, once the badge is held. The README has no
