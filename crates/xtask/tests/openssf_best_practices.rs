@@ -1079,7 +1079,7 @@ fn the_file_leaves_out_what_is_open_and_refuses_two_answers() {
     let read: serde_json::Value = serde_json::from_str(&made).expect("it is JSON");
     assert_eq!(read["repo_public_status"], "Met");
     assert_eq!(read["crypto_password_storage_status"], "N/A");
-    for open in ["bus_factor_status", "achieve_passing_status"] {
+    for open in ["bus_factor_status", "documentation_roadmap_status"] {
         assert!(read.get(open).is_none(), "{open}");
     }
     let two = changed(

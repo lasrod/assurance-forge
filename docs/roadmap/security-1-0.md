@@ -645,7 +645,8 @@ step ends with `owasp.md` brought up to date.
 
 - Independent security assessment or penetration testing.
 - Expanded AI performance benchmarking.
-- OpenSSF Best Practices Passing badge.
+- OpenSSF Best Practices Passing badge: brought before 1.0 by the user on
+  10 December 2026, and held since 2 January 2027 (#1019).
 - OpenSSF Scorecard improvements.
 - Signed and verifiable release binaries.
 - Expanded build provenance and software supply-chain controls.
