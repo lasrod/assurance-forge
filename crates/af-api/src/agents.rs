@@ -125,6 +125,36 @@ struct Activity {
     last: f64,
     node: Option<String>,
     reading: Option<FileReading>,
+    /// The request's nodes agents are on, in the order they came to them,
+    /// each with the session that is (#2040).
+    on: Vec<(String, String)>,
+}
+
+impl Activity {
+    /// `session` is on `nodes` of the request: it was given their packets,
+    /// read a file for them, or filed on them.
+    fn came_to(&mut self, session: &str, nodes: Vec<String>) {
+        for node in nodes {
+            let each = (node, session.to_owned());
+            if !self.on.contains(&each) {
+                self.on.push(each);
+            }
+        }
+    }
+
+    /// `session` ended, and is on none of them. The last node named goes
+    /// with it, unless another session is on that one.
+    fn left(&mut self, session: &str) {
+        let on = |on: &[(String, String)], node: &Option<String>| {
+            on.iter().any(|(each, _)| Some(each) == node.as_ref())
+        };
+        let was = on(&self.on, &self.node);
+        self.on.retain(|(_, each)| each != session);
+        if was && !on(&self.on, &self.node) {
+            self.node = None;
+            self.reading = None;
+        }
+    }
 }
 
 impl AgentSide {
@@ -617,10 +647,11 @@ impl AgentSide {
         if waits_on_user && call.tool == "review_request" && named_node(call).is_some() {
             return;
         }
-        let node = nodes
-            .iter()
-            .find(|node| asked.nodes.contains(node))
-            .cloned();
+        let of_it: Vec<String> = (nodes.iter())
+            .filter(|node| asked.nodes.contains(node))
+            .cloned()
+            .collect();
+        let node = of_it.first().cloned();
         let took = call
             .session
             .as_deref()
@@ -639,9 +670,13 @@ impl AgentSide {
             ("review_request", true, false) => Some(FileReading::Reported),
             _ => None,
         };
+        // While the user is asked, it has been given nothing.
+        let given = if waits_on_user { Vec::new() } else { of_it };
+        let session = call.session.as_deref().unwrap_or_default();
         match self.activity.as_mut() {
             Some(activity) if activity.request == asked.id && activity.asked == asked.at => {
                 activity.picked_up = activity.picked_up.min(call.at);
+                activity.came_to(session, given);
                 if call.at < activity.last {
                     return;
                 }
@@ -653,7 +688,7 @@ impl AgentSide {
                 }
             }
             _ => {
-                self.activity = Some(Activity {
+                let mut activity = Activity {
                     request: asked.id.clone(),
                     asked: asked.at,
                     client,
@@ -661,7 +696,10 @@ impl AgentSide {
                     last: call.at,
                     reading,
                     node,
-                });
+                    on: Vec::new(),
+                };
+                activity.came_to(session, given);
+                self.activity = Some(activity);
             }
         }
     }
@@ -870,6 +908,11 @@ impl AgentSide {
                 last: activity.last,
                 node: activity.node.clone(),
                 reading: activity.reading,
+                nodes: (activity.on.iter())
+                    .map(|(node, _)| node.clone())
+                    .collect::<std::collections::BTreeSet<String>>()
+                    .into_iter()
+                    .collect(),
             }),
         }
     }
@@ -951,15 +994,27 @@ impl AgentSide {
 
     /// Agents (MCP) turned off: what was granted goes with the link (DL5);
     /// a Not now and the count of findings last as the case does (DL23).
+    /// No agent is on a node then, and the end of its session is not heard.
     pub fn turned_off(&mut self) {
         self.grants.turned_off();
+        if let Some(activity) = self.activity.as_mut() {
+            activity.on.clear();
+            activity.node = None;
+            activity.reading = None;
+        }
     }
 
     /// af-mcp's session `session` ended (#1761): what it asked and the user
     /// has not answered is withdrawn, what was allowed it alone ends (#1815),
-    /// and the page told.
+    /// the nodes it was on are no longer being checked by it (#2040), and
+    /// the page told.
     pub fn session_ended(&mut self, session: &str) {
-        if self.grants.session_ended(session) {
+        let was_on = self.activity.as_mut().is_some_and(|activity| {
+            let was = activity.on.len();
+            activity.left(session);
+            activity.on.len() != was
+        });
+        if self.grants.session_ended(session) || was_on {
             self.events.push(AgentEvent::Changed);
         }
     }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { translate, type MessageKey } from '../i18n/messages';
 import type { OutlineRelation, Review } from '../core/Core';
-import { activityOf, checkingNode, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
+import { activityOf, beingChecked, checkingNode, GONE_AFTER, holdsNotices, nodeChecks, nodesUnder, pickedUp, QUIET_AFTER, requestNodes, requestProgress, requestState, requestWhat, wholeCase, type AgentsLinkState, type RequestState } from './reviewRequest';
 import { reviewStatusText } from './ReviewStatus';
 
 const row = (id: string, level: number, reference = false, relation: OutlineRelation | null = reference ? 'supports' : null) => ({ id, level, reference, relation });
@@ -319,6 +319,27 @@ describe('the state of a review request, derived from the review and what agents
     expect(checkingNode(working, progress(), 'G9')).toBeNull();
     for (const state of [{ state: 'waiting' }, { state: 'off' }, { state: 'unreachable' }, { state: 'unpaired' }, { state: 'done' }] as const)
       expect(checkingNode(state, progress(), 'G2')).toBeNull();
+  });
+
+  it('marks each node an agent is on as being checked before anything is filed, until it is checked (#2040)', () => {
+    const working = { state: 'working' } as const;
+    const being = (...args: Parameters<typeof beingChecked>) => [...beingChecked(...args)];
+    expect(being(working, progress(), 'review', ['G2', 'G9'])).toEqual(['G2']);
+    expect(being({ state: 'quiet', minutes: 3 }, progress(), 'review', ['G2'])).toEqual(['G2']);
+    expect(being({ state: 'quiet', minutes: GONE_AFTER - 1 }, progress(), 'review', ['G2'])).toEqual(['G2']);
+    expect(being({ state: 'quiet', minutes: GONE_AFTER }, progress(), 'review', ['G2'])).toEqual([]);
+    expect(being(working, progress(), 'review', [])).toEqual([]);
+    const checked = progress([
+      ['G2', 11_000, 'p1'],
+      ['G2', 12_000, 'p2'],
+    ]);
+    expect(being(working, checked, 'review', ['G2'])).toEqual([]);
+    // What was filed in part stays, whether or not its agent is heard.
+    const part = progress([['G2', 11_000, 'p1']]);
+    expect(being(working, part, 'review', [])).toEqual(['G2']);
+    expect(being({ state: 'off' }, part, 'review', [])).toEqual(['G2']);
+    for (const state of [{ state: 'off' }, { state: 'unreachable' }, { state: 'unpaired' }] as const) expect(being(state, progress(), 'review', ['G2'])).toEqual([]);
+    expect(being(working, progress(), 'challenge', ['G2'])).toEqual([]);
   });
 
   it('says the agents are off, not listening or not paired, as known; done before any', () => {

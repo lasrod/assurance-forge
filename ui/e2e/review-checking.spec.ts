@@ -137,6 +137,8 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   const g3 = await packetOf(page, 'pass-1', 'G3');
   await expect(reviewStatus(page)).toHaveAttribute('data-state', 'working');
   await expect(strip(page).getByTestId('review-request-checking')).toHaveText('Checking G3');
+  // Marked from then on, with nothing filed yet (#2040).
+  await expect.poll(async () => (await hook(page)).requested?.being).toEqual(['G3']);
   const pass = g3.passes[0]!;
   expect((await call(page, 'pass-1', 'file_finding', { packet: g3.ref, pass: pass.id, guideline: pass.guideline_ids[0], problem: 'Unintended by whose measure?' })).code).toBeNull();
   await expect.poll(async () => (await hook(page)).requested?.being).toEqual(['G3']);
@@ -148,19 +150,21 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   await expect.poll(async () => (await hook(page)).requested?.checked).toEqual(['Sn1']);
   await expect(strip(page).getByTestId('review-request-checking')).toHaveCount(0);
 
-  // Another reads G5's packet: the strip says where the agent is now.
+  // Another reads G5's packet: the strip says where the agent is now, and
+  // G5 is marked beside G3, which pass-1 is still on.
   await packetOf(page, 'pass-3', 'G5');
+  await expect.poll(async () => [...((await hook(page)).requested?.being ?? [])].sort()).toEqual(['G3', 'G5']);
   await expect(strip(page).getByTestId('review-request-checking')).toHaveText('Checking G5');
   await expect(strip(page).locator('p').first()).toHaveText(/^Review request R1 · the whole case · 1 of \d+ checked · Checking G5$/);
   await expect(strip(page).getByTestId('review-request-legend')).toHaveText(/To check.*Being checked.*Checked/);
   await strip(page).screenshot({ path: test.info().outputPath('strip-checking-g5.png') });
 
-  // The three marks, told apart by shape: G5 a ring, G3 half filled on the
-  // left, Sn1 a whole disc. Each node is brought into view by choosing it in
+  // The three marks, told apart by shape: G2 a ring, G3 (filed in part) and
+  // G5 (its packet read) half filled on the left, Sn1 a whole disc. Each node is brought into view by choosing it in
   // the navigator; the mark is outside its shape, clear of the selection.
   const marks = async (offset: number, shots: string) => {
     const found: Record<string, { left: boolean | null; right: boolean | null }> = {};
-    for (const id of ['G5', 'G3', 'Sn1']) {
+    for (const id of ['G2', 'G5', 'G3', 'Sn1']) {
       await page.getByRole('tree', { name: 'Argument Navigator' }).getByRole('treeitem', { name: new RegExp(`\\b${id}( ?[,、]|$)`) }).first().click();
       await expect.poll(async () => (await hook(page)).selected).toBe(id);
       // Drawn once the view has settled on it.
@@ -170,7 +174,7 @@ test('the strip says the node an agent is checking, and the diagram marks each n
     }
     return found;
   };
-  const shapes = { G5: { left: false, right: false }, G3: { left: true, right: false }, Sn1: { left: true, right: true } };
+  const shapes = { G2: { left: false, right: false }, G5: { left: true, right: false }, G3: { left: true, right: false }, Sn1: { left: true, right: true } };
   await zoomTo(page, 100);
   expect(await marks(5, 'marks-100')).toEqual(shapes);
 
@@ -185,6 +189,15 @@ test('the strip says the node an agent is checking, and the diagram marks each n
   await expect(strip(page)).toHaveCount(0);
   await expect.poll(async () => (await hook(page)).requested ?? null).toBeNull();
   await expect.poll(() => halves(page, 'Sn1', 2.5)).toEqual({ left: false, right: false });
+});
+
+test('each node of one review_packets answer is marked as being checked at once, before anything is filed (#2040)', async ({ page }) => {
+  await opened(page);
+  await askWholeCase(page);
+  expect((await call(page, 's1', 'review_packets', { nodes: ['G2', 'G3', 'G5'] })).code).toBeNull();
+  await expect.poll(async () => [...((await hook(page)).requested?.being ?? [])].sort()).toEqual(['G2', 'G3', 'G5']);
+  expect((await hook(page)).requested?.checked).toEqual([]);
+  await page.screenshot({ path: test.info().outputPath('being-checked.png') });
 });
 
 test('a 57-node request shows pickup before the case is read, and a separate session can report reading', async ({ page }) => {
