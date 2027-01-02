@@ -69,8 +69,12 @@ four were answered by the maintainer on 10 December 2026:
 
 - `know_secure_design` and `know_common_errors` are Met: the maintainer has
   15 years of experience in secure software design, and knows the common
-  kinds of errors in this software and how each is countered. The rows in
-  the tables below give the text.
+  kinds of errors in this software and how each is countered. On 2 January
+  2027 the maintainer also completed
+  [Developing Secure Software (LFD121)](https://openssf.org/training/courses/),
+  the course of the Linux Foundation and OpenSSF, which ends with an exam.
+  The certificate is valid for two years; its page needs a sign-in, so it is
+  not linked. The rows in the tables below give the text.
 - `floss_license` and `floss_license_osi` are Met: "the software produced
   by the project" is Assurance Forge's own code, under MIT.
 - No vulnerability report has come by email in the last six months
@@ -171,8 +175,8 @@ four were answered by the maintainer on 10 December 2026:
 
 | Criterion | Level | Answer | Justification to paste |
 |---|---|---|---|
-| `know_secure_design` | MUST | Met | The maintainer, who develops the software, has 15 years of experience in secure software design. Assurance Forge is designed against a written threat model, with its trust boundaries and the secure design principles it applies (least privilege for agents, fail-safe defaults, complete mediation of each agent's access, no `unsafe` code): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
-| `know_common_errors` | MUST | Met | The maintainer knows the common kinds of errors that lead to vulnerabilities in this kind of software and how to counter each; they are mapped requirement by requirement to OWASP ASVS 5.0 Level 2 and the OWASP Top 10 for LLM Applications: https://github.com/lasrod/assurance-forge/blob/main/docs/security/asvs-5-l2.md |
+| `know_secure_design` | MUST | Met | The maintainer, who develops the software, has 15 years of experience in secure software design, and completed the Linux Foundation and OpenSSF course Developing Secure Software (LFD121) on 2 January 2027. Assurance Forge is designed against a written threat model, with its trust boundaries and the secure design principles it applies (least privilege for agents, fail-safe defaults, complete mediation of each agent's access, no `unsafe` code): https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md |
+| `know_common_errors` | MUST | Met | The maintainer knows the common kinds of errors that lead to vulnerabilities in this kind of software and how to counter each, and completed the Linux Foundation and OpenSSF course Developing Secure Software (LFD121) on 2 January 2027. Those errors are mapped requirement by requirement to OWASP ASVS 5.0 Level 2 and the OWASP Top 10 for LLM Applications: https://github.com/lasrod/assurance-forge/blob/main/docs/security/asvs-5-l2.md |
 | `crypto_published` | MUST | Met | Only published algorithms: HMAC-SHA-256 and SHA-256, and the system's random generator: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_call` | SHOULD | Met | No cryptography of the project's own: RustCrypto's `hmac`, `sha2` and `subtle`, `getrandom`, and the browser's WebCrypto: https://github.com/lasrod/assurance-forge/blob/main/docs/security/threat-model.md#cryptography-v1112 |
 | `crypto_floss` | MUST | Met | RustCrypto and getrandom are FLOSS, and WebCrypto is in the FLOSS browsers: https://github.com/lasrod/assurance-forge/blob/main/Cargo.lock |
