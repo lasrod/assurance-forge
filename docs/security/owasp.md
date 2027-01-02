@@ -192,7 +192,7 @@ the rules in `AGENTS.md`.
 |---|---|---|---|
 | Governance | Strategy and metrics | 1 | This page sets the targets. No metrics yet |
 | | Policy and compliance | 1 | SECURITY.md; the rules in AGENTS.md (no data leaves without consent, no provider or key); ASVS L2 chosen. Compliance is this self-assessment |
-| | Education and guidance | 0 | No security training; the agent rules are the guidance |
+| | Education and guidance | 0 | The maintainer, who is the only developer, completed Developing Secure Software (LFD121) of the Linux Foundation and OpenSSF on 2 January 2027; the agent rules are the guidance. Level 1 asks for more than training taken: that it is required of everyone who develops, as they join and again within 24 months (G-EG-A-1), which no rule here says, and a Security Champion who briefs the team (G-EG-B-1). Read on 2 January 2027 |
 | Design | Threat assessment | 1 | [The security architecture and the threat model](threat-model.md): the trust boundaries, STRIDE per boundary, each mitigation with its decision and test, and #712's ten threats; the agent's decisions (MF, DL, WL, RA) cited there. The maintainer's own, not reviewed independently |
 | | Security requirements | 1 | Recorded decisions with codes, the code citing them; dependency rules in `deny.toml` |
 | | Security architecture | 1 | A pure core with no I/O, no `unsafe`, consent before anything leaves, allowed folders |
@@ -219,7 +219,7 @@ gives a level, SSDF what is done.
 | Practice | Status | Evidence | Gaps, and where they go |
 |---|---|---|---|
 | PO.1 Define security requirements for software development | met | The standards chosen ([above](#what-is-measured-and-why)); the rules in `AGENTS.md`; the decisions with codes (ARCHITECTURE.md, [Security for 1.0](../roadmap/security-1-0.md#decisions)); [the threat model](threat-model.md) | |
-| PO.2 Implement roles and responsibilities | partly | One maintainer owns every residual risk but those that are the user's ([#712's ten threats](threat-model.md#712s-ten-threats)); agents work under `AGENTS.md` | No security training (PO.2.2; SAMM Education and guidance at 0); proposed to stay so (SS1; #1182) |
+| PO.2 Implement roles and responsibilities | partly | One maintainer owns every residual risk but those that are the user's ([#712's ten threats](threat-model.md#712s-ten-threats)); agents work under `AGENTS.md` | The maintainer is trained (LFD121, 2 January 2027), but no training is defined for the role, and nothing says when proficiency and training are reviewed (PO.2.2; SAMM Education and guidance at 0); proposed to stay so (SS1; #1182) |
 | PO.3 Implement supporting toolchains | met | The Security workflow and CI ([what is checked](#what-is-checked-and-where)); actions pinned to commits; the required checks (the ruleset `main-protection`) | |
 | PO.4 Define and use criteria for software security checks | met | The fifteen required checks; severity and time frames (SD6, SD22, [SECURITY.md](https://github.com/lasrod/assurance-forge/blob/main/SECURITY.md#remediation-time-frames)); the release checkpoint (SR15) | |
 | PO.5 Implement and maintain secure environments for software development | partly | CI on GitHub-hosted runners, every workflow's token `contents: read` at the top (TM1, decided on 15 December 2026); no secret in the repository (**gitleaks**). Release artifacts are built in CI from the tag by the **Release** workflow (SR12, SD18), since 0.4.0-alpha.1 | How the maintainer's account and computer are protected is [written down](maintainer-account.md) (PO.5.2), by the maintainer's own statement; agents work under the maintainer's GitHub account (#1182) |
@@ -242,7 +242,7 @@ Proposed, for the user to confirm or change:
 
 | | Proposed | Why |
 |---|---|---|
-| SS1 | **No security training programme** (PO.2.2) while the project has one maintainer | The rules agents work under (`AGENTS.md`) and the recorded decisions are the guidance; a programme is for a team |
+| SS1 | **No security training programme** (PO.2.2) while the project has one maintainer | The maintainer has completed a course (LFD121, 2 January 2027); the rules agents work under (`AGENTS.md`) and the recorded decisions are the guidance; a programme is for a team |
 | SS2 | **Not proposed any more** (25 December 2026): [the cause behind a security fault](causes.md) is looked for, as the maintainer asked | RV.3 is met once a release has followed it |
 
 ## OWASP MCP Top 10, by risk
