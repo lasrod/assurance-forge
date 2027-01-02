@@ -10,7 +10,9 @@
 //!   cites an issue of its own and is listed under `## Unmet`;
 //! - the counts the page states are those of its tables;
 //! - every path of the repository the page cites exists, and every anchor
-//!   into a Markdown page names one of its headings.
+//!   into a Markdown page names one of its headings;
+//! - `.bestpractices.json`, which bestpractices.dev reads, holds the page's
+//!   answers Met and N/A (`AF_UPDATE_BADGE=1` writes it).
 //!
 //! Each check is a function of the page's text that returns what is wrong,
 //! so the tests at the end show that each finds what it is for.
@@ -19,6 +21,9 @@ use std::path::{Path, PathBuf};
 
 /// The page, from the repository's root.
 const PAGE: &str = "docs/security/openssf-best-practices.md";
+
+/// The answers in the form bestpractices.dev reads, from the repository's root.
+const ANSWERS_FILE: &str = ".bestpractices.json";
 
 /// The repository's address, as the page's evidence links begin.
 const REPOSITORY: &str = "https://github.com/lasrod/assurance-forge";
@@ -49,13 +54,14 @@ const TRACKING_ISSUE: &str = "1019";
 const STATUSES: [&str; 4] = ["Met", "N/A", "Before 1.0", "Open"];
 
 /// The pages of the repository a link may name without a path.
-const REPOSITORY_PAGES: [&str; 6] = [
+const REPOSITORY_PAGES: [&str; 7] = [
     "",
     "/issues",
     "/issues?q=is%3Aissue",
     "/releases",
     "/tags",
     "/commits/main",
+    "/security/advisories",
 ];
 
 /// The passing criteria (level 0), in `criteria.yml`'s order.
@@ -1015,4 +1021,73 @@ fn an_eslint_that_passes_a_warning_is_found() {
             "{fine}"
         );
     }
+}
+
+/// `.bestpractices.json` as `page` makes it: a status and a justification for
+/// each criterion answered Met or N/A, in the page's order. The form has one
+/// answer for a criterion at both levels, which is passing's here. The error
+/// names a criterion the two levels answer differently.
+fn answers_file(page: &str) -> Result<String, String> {
+    let mut answers: Vec<Row> = Vec::new();
+    let sections = groups(&PASSING).into_iter().chain(["Silver"]);
+    for row in sections.flat_map(|name| rows(section(page, name).unwrap_or_default())) {
+        match answers.iter().find(|known| known.id == row.id) {
+            Some(known) if known.answer != row.answer => {
+                return Err(format!(
+                    "`{}` is {} at passing and {} at silver",
+                    row.id, known.answer, row.answer
+                ));
+            }
+            Some(_) => {}
+            None => answers.push(row),
+        }
+    }
+    let quoted = |text: &str| serde_json::to_string(text).expect("a string is JSON");
+    let fields: Vec<String> = answers
+        .iter()
+        .filter(|row| ["Met", "N/A"].contains(&row.answer.as_str()))
+        .map(|row| {
+            format!(
+                "  \"{0}_status\": {1},\n  \"{0}_justification\": {2}",
+                row.id,
+                quoted(&row.answer),
+                quoted(&row.text)
+            )
+        })
+        .collect();
+    Ok(format!("{{\n{}\n}}\n", fields.join(",\n")))
+}
+
+#[test]
+fn the_file_bestpractices_dev_reads_holds_the_pages_answers() {
+    let made = answers_file(&page()).expect("one answer for each criterion");
+    let path = root().join(ANSWERS_FILE);
+    if std::env::var_os("AF_UPDATE_BADGE").is_some() {
+        std::fs::write(&path, &made).expect("the file is written");
+    }
+    let kept = std::fs::read_to_string(&path).unwrap_or_default();
+    assert!(
+        kept.replace("\r\n", "\n") == made,
+        "{ANSWERS_FILE} is not what {PAGE} makes: run \
+         `AF_UPDATE_BADGE=1 cargo test -p xtask --test openssf_best_practices`"
+    );
+}
+
+#[test]
+fn the_file_leaves_out_what_is_open_and_refuses_two_answers() {
+    let made = answers_file(&page()).expect("one answer for each criterion");
+    let read: serde_json::Value = serde_json::from_str(&made).expect("it is JSON");
+    assert_eq!(read["repo_public_status"], "Met");
+    assert_eq!(read["crypto_password_storage_status"], "N/A");
+    for open in ["bus_factor_status", "achieve_passing_status"] {
+        assert!(read.get(open).is_none(), "{open}");
+    }
+    let two = changed(
+        "| `report_tracker` | MUST | Met |",
+        "| `report_tracker` | MUST | N/A |",
+    );
+    assert_eq!(
+        answers_file(&two),
+        Err("`report_tracker` is Met at passing and N/A at silver".to_owned())
+    );
 }
