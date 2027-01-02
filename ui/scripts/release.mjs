@@ -272,18 +272,7 @@ export function allowedLicences(denyToml) {
 export const NAMED_LICENCES = {
   ISC: 'Permissive, equivalent to MIT (lucide-react, the icons).',
   'OFL-1.1': "The SIL Open Font License, for fonts: they may be bundled with software, and not sold alone (IBM Plex, in DATUM's fonts).",
-  'LicenseRef-DATUM-1.0':
-    "DATUM Licence 1.0 (Assurance Forge only): DATUM, the design system, may be used as part of Assurance Forge and of modified versions of it (SD19; its package names it as 'SEE LICENSE IN LICENSE').",
 };
-
-/** DATUM's packages say `SEE LICENSE IN LICENSE`, which pnpm reports as Unknown. */
-const DATUM = /^@assurance-forge\/datum-/;
-
-/** The SPDX licence a package's reported licence stands for. */
-export function licenceOf(name, reported) {
-  if (DATUM.test(name) && (reported === 'Unknown' || /^SEE LICEN[CS]E IN /i.test(reported))) return 'LicenseRef-DATUM-1.0';
-  return reported;
-}
 
 /**
  * Whether an SPDX expression may ship: for `A OR B` one of them, otherwise
@@ -352,7 +341,7 @@ export function licenceReport(pnpm, allowed) {
   const problems = [];
   for (const [reported, list] of Object.entries(pnpm)) {
     for (const item of list) {
-      const licence = licenceOf(item.name, item.license ?? reported);
+      const licence = item.license ?? reported;
       const verdict = licenceVerdict(licence, allowed);
       for (const version of item.versions) {
         packages.push({
@@ -377,7 +366,6 @@ export function licenceReport(pnpm, allowed) {
 const bomRef = (component) => component['bom-ref'];
 
 function licencesFor(licence) {
-  if (licence === 'LicenseRef-DATUM-1.0') return [{ license: { name: 'DATUM Licence 1.0 (Assurance Forge only)' } }];
   if (/\s(OR|AND|WITH)\s/.test(licence)) return [{ expression: licence }];
   return [{ license: { id: licence } }];
 }
@@ -574,6 +562,9 @@ export function releaseProblems({ version, builds, present, checksums }) {
 }
 
 // ---------------------------------------------------------------- manifest
+
+/** The name of a DATUM package. */
+const DATUM = /^@assurance-forge\/datum-/;
 
 /** The six DATUM packages ui/package.json pins, at one exact version (AGENTS.md). */
 export function datumVersion(uiPackage) {

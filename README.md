@@ -98,12 +98,8 @@ the desktop application, the packages, and the checks to run on a change.
 
 Assurance Forge is under the [MIT licence](LICENSE.md). Its interface is
 built with [DATUM](https://github.com/lasrod/datum-ui), Assurance Forge's
-design system, which is under
-[its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE): it
-may be used, changed and shared as part of Assurance Forge or a modified
-version of it, commercial use included, and not in other products. So the
-application as shipped is not wholly open source in the OSI's sense; the
-core, the shells and the interface's own code are.
+design system, which is under the
+[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.8/LICENSE).
 [Licences](docs/engineering/licences.md) says which file of a release holds
 what, and [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) lists the rest.
 

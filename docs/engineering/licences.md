@@ -6,9 +6,11 @@ certified it.
 
 **In short:** everything in this repository that the project wrote is MIT. The
 desktop application and the web application also hold DATUM, the design system,
-whose licence allows its use as part of Assurance Forge only, so those two are
-not wholly open source as the OSI defines it. The MCP server, its bundle and
-its plugin hold nothing of DATUM.
+which is under the Apache License 2.0. The MCP server, its bundle and its
+plugin hold nothing of DATUM.
+
+Releases up to 0.11.0 hold an earlier DATUM, whose licence allowed its use as
+part of Assurance Forge only. They keep the licences they were given out with.
 
 ## The source
 
@@ -24,15 +26,16 @@ its plugin hold nothing of DATUM.
 | The MCP Bundle schema, `distribution/mcpb/` | Apache-2.0 or MIT, as its [notice](https://github.com/lasrod/assurance-forge/blob/main/THIRD-PARTY-NOTICES.md#mcp-bundle-schema) says | No |
 
 DATUM itself is not in this repository. pnpm installs it, at the version
-`ui/package.json` pins, under
-[its own licence](https://github.com/lasrod/datum-ui/blob/master/LICENSE).
+`ui/package.json` pins, under the
+[Apache License 2.0](https://github.com/lasrod/datum-ui/blob/v0.6.8/LICENSE); its fonts
+package is under the SIL Open Font License 1.1.
 
 ## What is given out
 
 | File | The project's code | DATUM | The guidelines' catalogue (CC BY 4.0) | IBM Plex (OFL) |
 |---|---|---|---|---|
-| The desktop packages: `-setup.exe`, `.dmg`, `.deb` | MIT | **Yes** | Yes | Yes |
-| The web application | MIT | **Yes** | Yes | Yes |
+| The desktop packages: `-setup.exe`, `.dmg`, `.deb` | MIT | Yes, Apache-2.0 | Yes | Yes |
+| The web application | MIT | Yes, Apache-2.0 | Yes | Yes |
 | af-mcp alone | MIT | No | Yes | No |
 | The Claude Desktop bundle, `.mcpb` | MIT | No | Yes | No |
 | The Claude Code plugin, `-claude-code.zip` | MIT | No | Yes | No |
@@ -50,8 +53,8 @@ licences `deny.toml` allows (Rust) or the release's licence report checks (npm).
 - Beside af-mcp alone on a release: the same texts, `…-af-mcp-licences.txt`.
   A package with no text stops the build (`crates/xtask/src/licences.rs`).
 - With a release: a CycloneDX SBOM beside every file, naming each package's
-  licence, DATUM's as `LicenseRef-DATUM-1.0`, and the interface's licence
-  report, `assurance-forge-<version>-ui-licences.json`.
+  licence, and the interface's licence report,
+  `assurance-forge-<version>-ui-licences.json`.
 
 
 ## Without DATUM
@@ -77,13 +80,3 @@ crate nothing records ([boundaries](../architecture/boundaries.md)). To replace
 the design system is to write that folder again: its files re-export
 components, so a replacement needs the same names and properties, and a
 stylesheet for the classes `ui/src/app.css` and the screens rely on.
-
-## Open, for the maintainer
-
-- **An application that is open source as a whole** would need DATUM under
-  another licence, or a second set of components behind `ui/src/design/`. The
-  first costs nothing to build and is a change of licence. The second is a
-  design system to write and to keep, for an application that would look and
-  behave differently from the one that is tested. *Proposed:* neither before
-  1.0. The core, af-mcp and its bundles are already open source without DATUM,
-  and that is where another tool would build on this one.

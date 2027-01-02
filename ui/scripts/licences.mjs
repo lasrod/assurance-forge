@@ -53,12 +53,10 @@ function npmPackages() {
   for (const [licence, packages] of Object.entries(listed)) {
     for (const each of packages) {
       const folder = each.paths?.[0] ?? '';
-      // DATUM's packages carry no SPDX licence: theirs is the DATUM Licence (THIRD-PARTY-NOTICES.md).
-      const datum = each.name.startsWith('@assurance-forge/datum-');
       out.push({
         name: each.name,
         version: each.versions?.[0] ?? '',
-        licence: datum ? 'DATUM Licence 1.0' : licence,
+        licence,
         source: each.homepage ?? '',
         folder,
       });
