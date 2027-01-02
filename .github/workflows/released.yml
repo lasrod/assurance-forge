@@ -1,0 +1,66 @@
+name: Released dependencies
+
+# The known vulnerabilities in what people have installed: the SBOMs of the
+# latest release, one beside each of its files, against osv.dev. The Security
+# workflow reads main's lockfiles, so it says nothing of a library the release
+# holds and main has since updated.
+#
+# Not a job of the Security workflow on purpose: a release and a deploy wait
+# for that workflow to pass on their commit, and a finding here is repaired by
+# a new release, which it would then stop. This is no required check: it
+# reports, by failing.
+#
+# The exceptions are main's (osv-scanner.toml), so each must hold for the
+# latest release too. One taken out because main has
+# the repair fails here until the repair is released, which is then true.
+
+on:
+  schedule:
+    # Mondays 05:47 UTC, after the Security workflow's weekly run.
+    - cron: '47 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/released.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: released-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  osv-scanner:
+    name: The latest release (osv-scanner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # At the version the Security workflow's osv-scanner job pins.
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: osv-scanner@2.7.1
+      # Only package names and versions go to osv.dev. Every file of the release
+      # but the texts and lists beside them must have its SBOM, so that what
+      # was not read is never a pass.
+      - name: Scan the release's SBOMs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)
+          echo "The latest release: $tag"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.cdx.json' --dir "$RUNNER_TEMP/released"
+          missing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '
+            [.assets[].name] as $all | $all[]
+            | select(test("\\.(json|txt)$|^SHA256SUMS$") | not)
+            | select(. + ".cdx.json" | IN($all[]) | not)')
+          if [ -n "$missing" ]; then
+            echo "::error::$tag has files without an SBOM:" $missing
+            exit 1
+          fi
+          boms=()
+          for bom in "$RUNNER_TEMP"/released/*.cdx.json; do boms+=(-L "$bom"); done
+          osv-scanner scan source --config osv-scanner.toml "${boms[@]}"

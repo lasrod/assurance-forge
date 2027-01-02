@@ -98,13 +98,15 @@ jobs:
           tool: osv-scanner@2.7.1
       # The lockfiles only: nothing is installed or fetched, and only package
       # names and versions go to osv.dev. fuzz/own.lock is read as a Cargo.lock.
+      # requirements-docs.txt: the website's Python packages. What the latest
+      # release holds is released.yml's.
       - name: Scan the lockfiles
         run: |
           code=0
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml || code=$?
+            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml -L requirements-docs.txt || code=$?
           osv-scanner scan source --config osv-scanner.toml \
-            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml \
+            -L Cargo.lock -L Cargo.lock:fuzz/own.lock -L ui/pnpm-lock.yaml -L ui/website/pnpm-lock.yaml -L deploy/web/pnpm-lock.yaml -L requirements-docs.txt \
             --format sarif --output-file osv.sarif > /dev/null || true
           exit "$code"
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7

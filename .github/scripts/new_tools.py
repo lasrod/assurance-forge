@@ -84,6 +84,7 @@ NOT_READ = {
     "npx --prefix ui/kit-sites playwright install --with-deps --only-shell chromium": KIT,
     'curl -fsSL -o ui-bundle.zip "$ANTORA_UI_URL"': KIT,
     'gh release download "$TAG" --pattern "$file" --dir "$RUNNER_TEMP/out"': ("web.yml", "this project's own release"),
+    """gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern '*.cdx.json' --dir "$RUNNER_TEMP/released\"""": ("released.yml", "this project's own release: its SBOMs, read and not run"),
     'echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"': ("ci.yml", "the manifests' `rust-version`, read there"),
     'cargo --version | grep -F "cargo ${{ steps.declared.outputs.version }}."': ("ci.yml", "compares a version, and fetches nothing"),
 }
