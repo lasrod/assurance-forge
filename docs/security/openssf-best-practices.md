@@ -96,10 +96,9 @@ four were answered by the maintainer on 10 December 2026:
    saving. It replaces no answer already there: one that changes here is
    changed by hand in the form, for
    [passing](https://www.bestpractices.dev/en/projects/19163/passing/edit) too.
-5. **The README badge** was added on 2 January 2027. The README has no
-   Scorecard badge yet; the two can go side by side, as libSACM has them.
-6. **The Scorecard alert** for the badge (8, in [owasp.md](owasp.md)) closes
-   on Scorecard's next run on `main`: see that it did.
+5. **The README badge** was added on 2 January 2027, and Scorecard's beside
+   it the same day.
+6. **The Scorecard alert** for the badge (8) closed on 2 January 2027.
 7. **Keep it true.** Read the answers again before each release. Four
    depend on the date: `report_responses`, `enhancement_responses`,
    `vulnerability_report_response` and `vulnerabilities_fixed_60_days`. An

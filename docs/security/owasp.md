@@ -336,18 +336,16 @@ date before it is merged. Read on 1 January 2027.
 
 **Code scanning, triaged.** Each open alert has an issue or a reason
 (SR1 of [Security for 1.0](../roadmap/security-1-0.md)). Open on
-1 January 2027:
+2 January 2027:
 
 | Alert | Tool and rule | Severity | What is done |
 |---|---|---|---|
 | 1 | Scorecard, Branch-Protection | high | After 1.0 (#897): no approving review can be required of a single maintainer |
-| 5 | Scorecard, Vulnerabilities | high | `minimatch` 11.0.10 (GHSA-p9q2-3w37-w9wr), used only when the interface is linted and in nothing that ships: repaired on 2 January 2027 by 11.0.25 (#1910), so the alert closes on Scorecard's next run on `main`. Closed once before, for other packages |
 | 7 | Scorecard, Code-Review | high | After 1.0 (#897): the same |
-| 8 | Scorecard, CII-Best-Practices | low | Before 1.0, as the user decided on 10 December 2026 (#1019): [the answers](openssf-best-practices.md). The passing badge is held since 2 January 2027, so the alert closes on Scorecard's next run on `main` |
 | 31 to 35 | Scorecard, Pinned-Dependencies, `website-kit.yml` | medium | The website kit's test sites' exception, #865 (below) |
 | 73, 74 | CodeQL, `js/http-to-file-access`, `ui/scripts/npm-signatures.mjs` | medium | No fault: the check of DATUM's packages writes a package, whose hash is the locked one, and its attestation to a new temporary folder under fixed names, for `gh attestation verify` to read, and removes them. Nothing in them is run |
 
-Alerts 2 to 4, 6 and 9 are closed: each was fixed. The
+Alerts 2 to 6, 8 and 9 are closed: each was fixed. The
 CodeQL alerts dismissed before (16 to 27, `rust/hard-coded-cryptographic-value`
 in `crates/af-mcp`) are the web link's test vectors (RFC 4231 and the shared
 pairing code's), dismissed as used in tests with the user's approval on
