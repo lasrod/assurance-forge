@@ -60,6 +60,7 @@ what is being worked on.
 
 - [Milestones 4 and 5: review, and agents over MCP](review-and-agents.md)
 - [A review in progress: seeing it, and cancelling it](review-progress.md)
+- [What a review still has coming, and what it still holds](review-trust.md)
 - [Recommended review: what the application can tell needs a fresh look](recommended-review.md)
 - [What a change affects: evidence to look at again](change-impact.md)
 - [The challenge round: finding the gaps in a case](challenge-round.md)

@@ -4,7 +4,9 @@
 review" works. The maintainer asked for the plan on 17 December 2026
 (#941) and ruled on it the same day: RW1 to RW8 as proposed, the packet
 test of RW1 rather than a narrower one, nothing on the canvas, and Dismiss
-asks for no reason. It is built after 1.0. Once built, what was decided
+asks for no reason. It is built after 1.0, but for steps 1
+and 2, which the maintainer moved before February 2027 on 2 January 2027
+([RK7](review-trust.md#2-checked-and-changed-since)). Once built, what was decided
 is folded into
 [`ARCHITECTURE.md`](https://github.com/lasrod/assurance-forge/blob/main/ARCHITECTURE.md)
 and this page is removed.

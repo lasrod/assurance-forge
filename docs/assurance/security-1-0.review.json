@@ -1,12 +1,12 @@
 {
   "format": "assurance-forge-review",
   "version": 13,
-  "sccgVersion": "0.17.0",
+  "sccgVersion": "0.20.0",
   "case": {
     "file": "security-1-0.sacm",
-    "digest": "sha256:3acad0ec11c3596dd2b0e3fc9b795f47bccb837d8e595d5ec6bc89150eeb669c"
+    "digest": "sha256:5329a8548388a96b0d90005298d410cda5e0aff865a6136ea0057e2846791301"
   },
-  "savedAt": 1798717509219.0,
+  "savedAt": 1798888114986.0,
   "reviewers": [
     "Jesper"
   ],
@@ -66,7 +66,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -162,7 +167,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -289,7 +299,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -354,7 +369,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -667,7 +687,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -732,7 +757,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -766,7 +796,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -800,7 +835,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1020,7 +1060,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1085,7 +1130,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1150,7 +1200,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1184,7 +1239,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1373,7 +1433,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1407,7 +1472,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1503,7 +1573,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1692,7 +1767,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1726,7 +1806,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1884,7 +1969,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -1975,7 +2065,12 @@
         "statement": []
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -2164,7 +2259,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -2291,7 +2391,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -2356,7 +2461,12 @@
         ]
       },
       "status": {
-        "state": "open"
+        "state": "resolved",
+        "at": 1798886757933.0,
+        "by": "Jesper",
+        "note": null,
+        "confirmed": true,
+        "together": 22
       },
       "client": "Claude Code",
       "noLongerApplies": {
@@ -2365,9 +2475,471 @@
         "client": "Claude Code",
         "reason": "C162 now says that a person accepts a proposal at the release checkpoint (P72)."
       }
+    },
+    {
+      "id": "F75",
+      "node": "artifact_reference_2",
+      "guidelines": [
+        "SU.1"
+      ],
+      "pass": null,
+      "problem": "The role leaves out that an agent can save. C2 says an agent may read a case, file findings and propose changes, but in the desktop application it may also save the case once the user allows it (G1.3.12, G1.3.16). G1 claims security for this role, so a reader of the top goal does not see that an agent can cause a write to the user's files.",
+      "repair": "Add to C2 that, in the desktop application and once the user allows it, an agent may save what the user accepted.",
+      "reviewer": null,
+      "filedAt": 1798887016987.0918,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C2",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Its role: an AI-assisted assurance engineering tool. A person builds and reviews safety cases on their own computer, as their own user. An agent the user set up may read a case, file findings and propose changes; only a person accepts a change."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1798888005503.0,
+        "by": "Jesper",
+        "note": "Proposal P135 accepted"
+      },
+      "client": "Claude Code"
+    },
+    {
+      "id": "F76",
+      "node": "artifact_reference_3",
+      "guidelines": [
+        "CL.5"
+      ],
+      "pass": null,
+      "problem": "\"A current browser\" has no bound: C3 names neither which browsers nor what makes one current. The three desktop systems are named exactly, the browser is not. The ASVS page says that the browser tests run in Chromium, Firefox and WebKit (V3.7.1), so G1 can be read as covering browsers that nothing was tested in, or versions that no longer get security updates.",
+      "repair": "Name the browser engines the tests run in, and say that \"current\" means a version its vendor still updates.",
+      "reviewer": null,
+      "filedAt": 1798887027457.9746,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C3",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The operating environment: Windows on x64, macOS on Apple silicon or Linux on x64, under the user's own account; or a current browser."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1798888036199.0,
+        "by": "Jesper",
+        "note": "Proposal P136 accepted"
+      },
+      "client": "Claude Code"
+    },
+    {
+      "id": "F77",
+      "node": "artifact_reference_4",
+      "guidelines": [
+        "AR.6"
+      ],
+      "pass": null,
+      "problem": "C4 does not say who accepts. All three conditions can be met by \"accepted in writing\", and G1.9 and G1.10 use the same words. By decision SD6 it is the maintainer, who also develops the product, but the case says so only under G1.7.4 (C157). A reader of G1 may take the acceptance to be independent, and would then judge \"sufficiently secure\" differently.",
+      "repair": "Say in C4 that the maintainer, who also develops the product, is the one who accepts. G1.9 and G1.10 inherit C4, so they need no change.",
+      "reviewer": null,
+      "filedAt": 1798887027492.681,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C4",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1798888059258.0,
+        "by": "Jesper",
+        "note": "Proposal P137 accepted"
+      },
+      "client": "Claude Code"
+    },
+    {
+      "id": "F78",
+      "node": "argument_reasoning_1",
+      "guidelines": [
+        "AR.2"
+      ],
+      "pass": null,
+      "problem": "S1 says G1.7 covers C4's third condition, but G1.7 does not clearly state it. The condition is that no known vulnerability is past its time to be fixed, unless accepted in writing. G1.7 says \"documented and managed\", and its definition of managed (C151) asks only that a vulnerability has a time to be fixed, not that the time has not passed. Whether \"accepted in writing where it stays open\" covers a late one is left to the reader. Only G1.7.4, one level down, says \"within its time frame\". G1.9 and G1.10 repeat their conditions word for word, so the reader can check those two and not this one.",
+      "repair": "Make C151 say that a vulnerability is not past its time to be fixed unless that is accepted in writing. G1.7 then means what C4 asks, and S1 can stay as it is.",
+      "reviewer": null,
+      "filedAt": 1798887027519.9402,
+      "editedAt": null,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "strategy",
+        "identifier": "S1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
+          }
+        ]
+      },
+      "status": {
+        "state": "resolved",
+        "at": 1798888114849.0,
+        "by": "Jesper",
+        "note": "Proposal P138 accepted"
+      },
+      "client": "Claude Code"
     }
   ],
-  "marks": [],
+  "marks": [
+    {
+      "node": "artifact_reference_1",
+      "pass": null,
+      "by": null,
+      "at": 1798887059116.861,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C1",
+        "statement": []
+      },
+      "client": "Claude Code",
+      "packet": 559
+    },
+    {
+      "node": "artifact_reference_5",
+      "pass": null,
+      "by": null,
+      "at": 1798887059147.7974,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C5",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The other standards that apply, by decision SD3: the OWASP Top 10 for LLM Applications (2025), OWASP SAMM 2, NIST SSDF 1.1 and the OWASP MCP Top 10."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 560
+    },
+    {
+      "node": "artifact_reference_6",
+      "pass": null,
+      "by": null,
+      "at": 1798887059173.2424,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C6",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "What is protected: the user's safety cases and what is said of them, the two secrets (af-link's token and the pairing code), the user's consent, and the integrity of what ships."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 561
+    },
+    {
+      "node": "artifact_reference_7",
+      "pass": null,
+      "by": null,
+      "at": 1798887059198.8782,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C7",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "What this does not claim: that Assurance Forge is free of vulnerabilities, that an agent's findings or proposals are correct, or anything of the user's agent and the model it reaches."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 562
+    },
+    {
+      "node": "artifact_reference_338",
+      "pass": null,
+      "by": null,
+      "at": 1798887059225.683,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C165",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 23. Where a gap has a goal here with no evidence yet, that goal is marked undeveloped. Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 563
+    },
+    {
+      "node": "artifact_reference_339",
+      "pass": null,
+      "by": null,
+      "at": 1798887059253.4502,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C166",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Of the 253 requirements of Level 2, 105 apply: 93 are met and 12 are accepted in writing. The other 148 were judged not to apply, 53 of them (V6 and V7) by a reading that is still a proposal. V15.2.2, on loss of availability, is one of the accepted: a file made to be slow can hold the application up for half a minute or longer (G1.2.15). The assessment is the maintainer's own (Ch10)."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 564
+    },
+    {
+      "node": "claim_1",
+      "pass": "wording",
+      "by": null,
+      "at": 1798887078408.1023,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Assurance Forge 1.0 is sufficiently secure for its defined role in its intended operating environment."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 556
+    },
+    {
+      "node": "claim_1",
+      "pass": "structure",
+      "by": null,
+      "at": 1798887078440.771,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Assurance Forge 1.0 is sufficiently secure for its defined role in its intended operating environment."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 556
+    },
+    {
+      "node": "claim_1",
+      "pass": "sufficiency",
+      "by": null,
+      "at": 1798887078479.8174,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Assurance Forge 1.0 is sufficiently secure for its defined role in its intended operating environment."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 556
+    },
+    {
+      "node": "claim_1",
+      "pass": "reasoning",
+      "by": null,
+      "at": 1798887078521.4636,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Assurance Forge 1.0 is sufficiently secure for its defined role in its intended operating environment."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 556
+    },
+    {
+      "node": "claim_148",
+      "pass": "wording",
+      "by": null,
+      "at": 1798887078566.349,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.9",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every threat in the threat model is answered by a control or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 557
+    },
+    {
+      "node": "claim_148",
+      "pass": "structure",
+      "by": null,
+      "at": 1798887078593.605,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.9",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every threat in the threat model is answered by a control or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 557
+    },
+    {
+      "node": "claim_148",
+      "pass": "sufficiency",
+      "by": null,
+      "at": 1798887078630.5493,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.9",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every threat in the threat model is answered by a control or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 557
+    },
+    {
+      "node": "claim_148",
+      "pass": "reasoning",
+      "by": null,
+      "at": 1798887078659.3074,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.9",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every threat in the threat model is answered by a control or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 557
+    },
+    {
+      "node": "claim_149",
+      "pass": "wording",
+      "by": null,
+      "at": 1798887078685.7686,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.10",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 558
+    },
+    {
+      "node": "claim_149",
+      "pass": "structure",
+      "by": null,
+      "at": 1798887078717.0647,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.10",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 558
+    },
+    {
+      "node": "claim_149",
+      "pass": "sufficiency",
+      "by": null,
+      "at": 1798887078744.507,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.10",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 558
+    },
+    {
+      "node": "claim_149",
+      "pass": "reasoning",
+      "by": null,
+      "at": 1798887078767.127,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "claim",
+        "identifier": "G1.10",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 558
+    }
+  ],
   "proposals": [
     {
       "id": "P1",
@@ -5102,7 +5674,7 @@
         "at": 1798642726134.0,
         "by": null
       },
-      "against": "sha256:9ba3b230ae9268ff8a8d1c308fdfcd9261f7474154ca70b0686c298418101625",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5143,7 +5715,7 @@
         "at": 1798642674644.0,
         "by": null
       },
-      "against": "sha256:523a1868886c865e3083fbc5a75e0401b517dd84c855b8165a05c91143873e98",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -5194,7 +5766,7 @@
         "at": 1798642711808.0,
         "by": null
       },
-      "against": "sha256:60756f331205e2c23f9e832b1c8a57969ab32b05b4ea7c2ce2e7f857afddd7f7",
+      "against": null,
       "commands": [
         {
           "at": "claim_134",
@@ -5246,7 +5818,7 @@
         "at": 1798642143525.0,
         "by": null
       },
-      "against": "sha256:e5b737a6873e3bdb109ec071b7f2c43b6a8aed97f401bac2f1720b3832c7ed70",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5313,7 +5885,7 @@
         "at": 1798642339767.0,
         "by": null
       },
-      "against": "sha256:3b71fdaf29d0fcf44021da3895b89a32921e103ea7eb4ca5d7458d6ab36cf63c",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5362,7 +5934,7 @@
         "at": 1798642210732.0,
         "by": null
       },
-      "against": "sha256:d271de814c35cecab512cc71fac4e209dd1952c2abf1c5921800d805c62b9631",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5387,7 +5959,7 @@
         "at": 1798642278922.0,
         "by": null
       },
-      "against": "sha256:2b6bfb0637bab4936469e95428d96181351da31a93535ecdacda507b06a1e1f6",
+      "against": null,
       "commands": [
         {
           "at": "claim_40",
@@ -5439,7 +6011,7 @@
         "at": 1798642546427.0,
         "by": null
       },
-      "against": "sha256:307a38ea43623cd93caeb2ccdfd948090b93da544b568a53f305527b56ae4f41",
+      "against": null,
       "commands": [
         {
           "at": "claim_58",
@@ -5491,7 +6063,7 @@
         "at": 1798642504171.0,
         "by": null
       },
-      "against": "sha256:1e62f599f2dfc441237008f1a4c2f1e1ea267f1b068019ce87cfa9c1f680a923",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5516,7 +6088,7 @@
         "at": 1798642382075.0,
         "by": null
       },
-      "against": "sha256:4b98a662a14646ec482e137daba3c7c9001fc35f442936596e829b025e84abf7",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5562,7 +6134,7 @@
         "at": 1798642458250.0,
         "by": null
       },
-      "against": "sha256:d6bef3640e732bbd262c9477252b2a138085ffd033d48b460eb67e8ef0c566cd",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5731,7 +6303,7 @@
         "at": 1798642558664.0,
         "by": null
       },
-      "against": "sha256:ab1ea921e5b64eb05138a24ad8c3f26fa06092cfc56b7738520a48a543728171",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5772,7 +6344,7 @@
         "at": 1798642598829.0,
         "by": null
       },
-      "against": "sha256:a5f349540cf392e4a5102e6e4fc73d6b8a864c098944ffa689d23d8d468a1c6f",
+      "against": null,
       "commands": [
         {
           "at": "claim_100",
@@ -5824,7 +6396,7 @@
         "at": 1798642656015.0,
         "by": null
       },
-      "against": "sha256:aafbab84ab70c73c7b5a84942a455de91f4d1cbc50da0ae398a8cc8151a35824",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5857,7 +6429,7 @@
         "at": 1798642662752.0,
         "by": null
       },
-      "against": "sha256:3a0336457d96921f0253fca30244d011c0b197e11614301dc2f498b4d85f39e3",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5890,7 +6462,7 @@
         "at": 1798642050107.0,
         "by": null
       },
-      "against": "sha256:1a2cd1d0b456ffd559b4fd2f6864bceed056e516c75277ba759c4f8b1875b46a",
+      "against": null,
       "commands": [
         {
           "command": "setPublic",
@@ -5959,7 +6531,7 @@
         "at": 1798643144473.0,
         "by": null
       },
-      "against": "sha256:570784a19c2b9441262c85d566570ea717e715782a933cdabdd36d86fe4ff3b1",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -5984,7 +6556,7 @@
         "at": 1798643164162.0,
         "by": null
       },
-      "against": "sha256:003e7f4e71ac1c2f5751f049f361c84c509c559258550a6e606c707e71856c7e",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6046,7 +6618,7 @@
         "at": 1798643317660.0,
         "by": "Jesper"
       },
-      "against": "sha256:1e5ef0c0f00e39730281ed379c3c4ade359be4ce9b0f5354ec73da7d66a532bc",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6105,7 +6677,7 @@
         "at": 1798643483909.0,
         "by": "Jesper"
       },
-      "against": "sha256:9734d74e84e2cd1ff3815a11205d99afe201a14a1b5a709bf0159fc394e20b2a",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6151,7 +6723,7 @@
         "at": 1798643493314.0,
         "by": "Jesper"
       },
-      "against": "sha256:24ffa7a5987d3c74dabaa6bb74331c9d9ef5eca15a9d2bc99ce7b7395f8a5d27",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6176,7 +6748,7 @@
         "at": 1798643656925.0,
         "by": "Jesper"
       },
-      "against": "sha256:662b949f6a0692f08617c668637e1369383aeaf097e6cb96fc66ea3b07fca2ab",
+      "against": null,
       "commands": [
         {
           "command": "move",
@@ -6267,7 +6839,7 @@
         "at": 1798643513371.0,
         "by": "Jesper"
       },
-      "against": "sha256:b2cfac1512aaa73c85ba14f90f20f9a2f18f701b35cf2a001ca16eab55b82063",
+      "against": null,
       "commands": [
         {
           "at": "claim_20",
@@ -6319,7 +6891,7 @@
         "at": 1798643586275.0,
         "by": "Jesper"
       },
-      "against": "sha256:89a42d057dcd21274cb4fcd0aad6f1b707fe2938a72ee83c0d092890ed1f9b83",
+      "against": null,
       "commands": [
         {
           "at": "claim_39",
@@ -6371,7 +6943,7 @@
         "at": 1798643610540.0,
         "by": "Jesper"
       },
-      "against": "sha256:d76c31ba30d3dd7649f5a5f9c32be61e28713c32e74b3a0170e4bf6d11504c91",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6412,7 +6984,7 @@
         "at": 1798643525488.0,
         "by": "Jesper"
       },
-      "against": "sha256:5e5bcb1c95c84535d9f88d30ace5575627fff0cb1c20940c223178136693a04a",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6505,7 +7077,7 @@
         "at": 1798643661670.0,
         "by": "Jesper"
       },
-      "against": "sha256:06907084c7e3d05495803031a447ec5f4e30883c7682f3aaa85687bf6fbbf378",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6538,7 +7110,7 @@
         "at": 1798643709610.0,
         "by": "Jesper"
       },
-      "against": "sha256:c3dc169f9148cce79683adb6e7ce9b998f5f1ec056112dea6f12a625ec9b9196",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6621,7 +7193,7 @@
         "at": 1798643720856.0,
         "by": "Jesper"
       },
-      "against": "sha256:548ac486a54d45995d71943483758a7f4c6a4181037ada2a0b563e0a5f40f287",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6683,7 +7255,7 @@
         "at": 1798643723822.0,
         "by": "Jesper"
       },
-      "against": "sha256:6bfcb8cc4ddf0bad2b3e979c7961a4b643d6bafa267a0642dbb370d03c3b8f55",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -6766,7 +7338,7 @@
         "at": 1798643733836.0,
         "by": "Jesper"
       },
-      "against": "sha256:ac651368677251960efc47dae61752acdba70059ef7072be1ec252cd962cb0e5",
+      "against": null,
       "commands": [
         {
           "command": "setPublic",
@@ -6869,7 +7441,7 @@
         "at": 1798643736056.0,
         "by": "Jesper"
       },
-      "against": "sha256:15bb3781f2f509fc5cd627e7f74f6db97eb3e987b05e67949eac45be487f306f",
+      "against": null,
       "commands": [
         {
           "command": "move",
@@ -6892,7 +7464,7 @@
         "at": 1798643737853.0,
         "by": "Jesper"
       },
-      "against": "sha256:9ef77c4b875a0383e8aec0e673b2f034f223b70d12a452126e33865239e6c512",
+      "against": null,
       "commands": [
         {
           "at": "claim_78",
@@ -6944,7 +7516,7 @@
         "at": 1798643739337.0,
         "by": "Jesper"
       },
-      "against": "sha256:bab3ebab6bf03d72eaf76a7b3145917d63957d08ac95d9fb69915f437df98572",
+      "against": null,
       "commands": [
         {
           "command": "remove",
@@ -6987,7 +7559,7 @@
         "at": 1798643740556.0,
         "by": "Jesper"
       },
-      "against": "sha256:7042fff385a4e96a78765e326d2c759c6a94bc9203e5772bc20806a2af7aa5a4",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7044,7 +7616,7 @@
         "at": 1798643743410.0,
         "by": "Jesper"
       },
-      "against": "sha256:07a29d3f7b9a590211118f14d417217b03c7dd6825aeaa805c88fd4952fb2bd4",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7077,7 +7649,7 @@
         "at": 1798643746370.0,
         "by": "Jesper"
       },
-      "against": "sha256:98570b7bda09885b1e3b4012d039fd77c88040483b192afc48b984e1f382ef74",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7206,7 +7778,7 @@
         "at": 1798643741902.0,
         "by": "Jesper"
       },
-      "against": "sha256:80af18370edd6082645ba2d2eb1e1ab9d6dd5cfb9e6f78b510548cef722c7443",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7231,7 +7803,7 @@
         "at": 1798643747578.0,
         "by": "Jesper"
       },
-      "against": "sha256:a98954a11f2d4748d5ce673dfdb657201c2fcd7ad35db04e525f99e1cdb0a7f7",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7264,7 +7836,7 @@
         "at": 1798643749901.0,
         "by": "Jesper"
       },
-      "against": "sha256:b9e836505d39d34393bde0cc79bb3c90a9ba4182fd5e5be3bb4be4f3f5a60e22",
+      "against": null,
       "commands": [
         {
           "at": "claim_102",
@@ -7337,7 +7909,7 @@
         "at": 1798643751219.0,
         "by": "Jesper"
       },
-      "against": "sha256:c42a0f18dda9062b8ac0e5894dd62021e07e2c42ad5ca5a3662724fd192790a7",
+      "against": null,
       "commands": [
         {
           "at": "claim_104",
@@ -7389,7 +7961,7 @@
         "at": 1798643754565.0,
         "by": "Jesper"
       },
-      "against": "sha256:ce00ed86b477df26436c75fb6887664054f3e57ed1532410928f8ef407a836d4",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7477,7 +8049,7 @@
         "at": 1798643756334.0,
         "by": "Jesper"
       },
-      "against": "sha256:6ef9a44466c4885525c9cd8d5cee0d2378aaea80d19801af74e639a8f29d43eb",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7502,7 +8074,7 @@
         "at": 1798643755495.0,
         "by": "Jesper"
       },
-      "against": "sha256:0c8562b0662becdcfbfebd4c70b6ddfe71441de2dcfd250b764e36b66b0dc22b",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7544,7 +8116,7 @@
         "at": 1798643752381.0,
         "by": "Jesper"
       },
-      "against": "sha256:98c502de35c19c7ce3afd2c87254bf4fb06cdd9438eb196957077f5bc36dcf0a",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7619,7 +8191,7 @@
         "at": 1798643769199.0,
         "by": "Jesper"
       },
-      "against": "sha256:1ee7d180a440f2f88d56e540dda20b1dccb33c34d7dc2c2e1a6312c849d3cbbd",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7715,7 +8287,7 @@
         "at": 1798643110642.0,
         "by": null
       },
-      "against": "sha256:4c2993ea461f42a18236fb3d2c2dacb5286efac58bd7b8179d5762e30da66009",
+      "against": null,
       "commands": [
         {
           "command": "addTerm",
@@ -7795,7 +8367,7 @@
         "at": 1798644008564.0,
         "by": "Jesper"
       },
-      "against": "sha256:2e0611494825274753b0446dcdc2615b8133328515bc2a992163de2fb5c63653",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7820,7 +8392,7 @@
         "at": 1798643988083.0,
         "by": "Jesper"
       },
-      "against": "sha256:ba222e04b143da4036a6e711b37eac6717727561c19a99e0f65fc36bca7dc5fb",
+      "against": null,
       "commands": [
         {
           "command": "addTerm",
@@ -7876,7 +8448,7 @@
         "at": 1798644698043.0,
         "by": "Jesper"
       },
-      "against": "sha256:ca746e32dddd6c32b4d6e017172c0eade3defd6cf26ccc8ba0f10db2e52a9b6f",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -7901,7 +8473,7 @@
         "at": 1798644704200.0,
         "by": "Jesper"
       },
-      "against": "sha256:4c9bf91f70ed90f0d0a2c74391ae988efb80cc94e1df7a6aa5868bff0d9d3e8e",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -7986,7 +8558,7 @@
         "at": 1798644709786.0,
         "by": "Jesper"
       },
-      "against": "sha256:83a9cf7f23969c40f30fbdb34f40f96171ba71122a7f4fdae2840264c7eba218",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8035,7 +8607,7 @@
         "at": 1798644717898.0,
         "by": "Jesper"
       },
-      "against": "sha256:3717835035316805fbb028b482fe3158417543b6d469c39d2ace6128819c5ad7",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8092,7 +8664,7 @@
         "at": 1798644724769.0,
         "by": "Jesper"
       },
-      "against": "sha256:989b6fe0036a56c10f8a4a0cbdc7003736d0cbeb4376c82dd1d91ae5f50a8e5d",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8133,7 +8705,7 @@
         "at": 1798644672672.0,
         "by": "Jesper"
       },
-      "against": "sha256:43609040dff82542c64fa3ad56e7d6d61fcd6a0dc485225bcfcc9ea708093603",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8166,7 +8738,7 @@
         "at": 1798660205325.0,
         "by": "Jesper"
       },
-      "against": "sha256:b9ab8f4ad9e24b860b67db63dedd42cce4a482acd2f88932bd8f440d6c068604",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8199,7 +8771,7 @@
         "at": 1798660087723.0,
         "by": "Jesper"
       },
-      "against": "sha256:126e96d7d9386fcd88cc9699fc6bc71f72fdff5f7ab8b10e3e433573edc899f0",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -8233,7 +8805,7 @@
         "at": 1798660094443.0,
         "by": "Jesper"
       },
-      "against": "sha256:93ad620dbab7cfe043cd5a7dec52f79478a3c9eb81661f3b389c177349b1ad18",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8354,7 +8926,7 @@
         "at": 1798660100434.0,
         "by": "Jesper"
       },
-      "against": "sha256:a67f11b7c90ee8bad4133a73f05b5044af51d13fb1f88832c8b8e98554ba3eb4",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8411,7 +8983,7 @@
         "at": 1798660105553.0,
         "by": "Jesper"
       },
-      "against": "sha256:15fceab3e5d1b74c12cc800096dea4641cc249c0212e5823f745b9419c66401d",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8556,7 +9128,7 @@
         "at": 1798660110285.0,
         "by": "Jesper"
       },
-      "against": "sha256:a05f69abe017677ecbfa03371f5ec0273c32511a36e74177926c9248dd018c92",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8640,7 +9212,7 @@
         "at": 1798660115953.0,
         "by": "Jesper"
       },
-      "against": "sha256:ca150ba4e78f5cf06dc0bad462a03965bc3de14e9f9885ab3568bf5822fdc5cb",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8788,7 +9360,7 @@
         "at": 1798660120807.0,
         "by": "Jesper"
       },
-      "against": "sha256:d650cf6086daeeb80015ce047dda9ef5c7f0a9a0b18fef5e07fae043d5e8ebf8",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -8904,7 +9476,7 @@
         "at": 1798660139147.0,
         "by": "Jesper"
       },
-      "against": "sha256:b403f80424301f9a377d6146c0e4d7ca7f03a213233c3d4588af69d05954f99a",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9017,7 +9589,7 @@
         "at": 1798660153760.0,
         "by": "Jesper"
       },
-      "against": "sha256:de5b72e2fd687b49c61a5672616ee72b7f6d200e7f3be48010c5b979b04f445e",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9165,7 +9737,7 @@
         "at": 1798660157792.0,
         "by": "Jesper"
       },
-      "against": "sha256:e97e1dc933bfd632c4516fc927b5b58e3d63a3b2d86e306032bc82f8d46299d3",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9214,7 +9786,7 @@
         "at": 1798660160641.0,
         "by": "Jesper"
       },
-      "against": "sha256:63576acab5ca95ca877427fd4eb1e68baa471ed51b498e90e1607ea953602020",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9300,7 +9872,7 @@
         "at": 1798660164329.0,
         "by": "Jesper"
       },
-      "against": "sha256:b80c4466e4e04fdf57347dec345d1f1a6284632198cfb08d5711e62cd3ed1923",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9413,7 +9985,7 @@
         "at": 1798660169260.0,
         "by": "Jesper"
       },
-      "against": "sha256:65350b87e8a8152cee558d88399d3661ac9a2c7cdfc35c047cb5b5f099fff782",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9590,7 +10162,7 @@
         "at": 1798660175411.0,
         "by": "Jesper"
       },
-      "against": "sha256:3abc519300fa5d8673b79984d382590f0b35a118ff9f6bbfd351352616e846b8",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9644,7 +10216,7 @@
         "at": 1798660179068.0,
         "by": "Jesper"
       },
-      "against": "sha256:4a7b6e02d592a91227182b6f76b2828c57686398d1cf3a274d988fe01433905a",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9733,7 +10305,7 @@
         "at": 1798660181333.0,
         "by": "Jesper"
       },
-      "against": "sha256:a0447a42543788ef5ffccdfcb226fda908e00e03d8fb1c713ba9ca29af504902",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9854,7 +10426,7 @@
         "at": 1798660183733.0,
         "by": "Jesper"
       },
-      "against": "sha256:1d683a4e2fc4effb84269aef34d09d468df9d706c8abba8b56d43b1d453a15e7",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -9943,7 +10515,7 @@
         "at": 1798660186135.0,
         "by": "Jesper"
       },
-      "against": "sha256:ae99effe6a44a3ac62e12137c276e2a6dbf82629062d3374ab86a2f3108a9060",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -10032,7 +10604,7 @@
         "at": 1798660188158.0,
         "by": "Jesper"
       },
-      "against": "sha256:ffea8cf3c155c5ab7dcba9f281502712422c4725d0ac07c63868660fbd4dcc89",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -10118,7 +10690,7 @@
         "at": 1798660190026.0,
         "by": "Jesper"
       },
-      "against": "sha256:b86a252f2409a8d310fe93301cb6ef73eda9658b695f34e0d6c0ae8353ad0616",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -10202,7 +10774,7 @@
         "at": 1798660199964.0,
         "by": "Jesper"
       },
-      "against": "sha256:ad59627691146945b96ada97521ad063ebf06137e2aed70d4b1326423bfc57d0",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -10227,7 +10799,7 @@
         "at": 1798664206321.0,
         "by": "Jesper"
       },
-      "against": "sha256:117e628f5164d11a4e2258c9d7d125180c5f833359a31041dbe8c55e2e797e77",
+      "against": null,
       "commands": [
         {
           "command": "setEvidenceLocation",
@@ -10283,7 +10855,7 @@
         "at": 1798664224244.0,
         "by": "Jesper"
       },
-      "against": "sha256:4e7185e997744fd0581a91cc0b319b27e07bdfb814b6cafd5aa3e2eb9802bfd7",
+      "against": null,
       "commands": [
         {
           "command": "setEvidenceLocation",
@@ -10376,7 +10948,7 @@
         "at": 1798664251303.0,
         "by": "Jesper"
       },
-      "against": "sha256:dce9e72e32d9765efa85b43ce26a8cd611c350967f8e1d04969ba50273945b38",
+      "against": null,
       "commands": [
         {
           "command": "setEvidenceLocation",
@@ -10469,7 +11041,7 @@
         "at": 1798664217005.0,
         "by": "Jesper"
       },
-      "against": "sha256:e2781454dcdf55881f1a83b91a8c4775ecfa4664fabf25f320d91b872d50abc2",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -10556,7 +11128,7 @@
         "at": 1798664169360.0,
         "by": "Jesper"
       },
-      "against": "sha256:ab45474fa662b728d75c0de57dd1561774fbb3aff3fd2224d373976b5b32b7d9",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -10597,7 +11169,7 @@
         "at": 1798668477142.0,
         "by": "Jesper"
       },
-      "against": "sha256:a64a0def75360c753203c368a47681bcdc68c007686bb4b80beb118ca84ed660",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -10646,7 +11218,7 @@
         "at": 1798668491612.0,
         "by": "Jesper"
       },
-      "against": "sha256:2c068f294d33391eaae61a1a9fcb2ecbf86542ee53b44ee6c3d275fa817ab3d6",
+      "against": null,
       "commands": [
         {
           "at": "claim_40",
@@ -10698,7 +11270,7 @@
         "at": 1798668524098.0,
         "by": "Jesper"
       },
-      "against": "sha256:d484c78d4eaf2759edd7c6a3ee6e13c22585cd85a8d8d40697bcd274e14dc42b",
+      "against": null,
       "commands": [
         {
           "at": "claim_79",
@@ -10758,7 +11330,7 @@
         "at": 1798668527809.0,
         "by": "Jesper"
       },
-      "against": "sha256:51d89a29748724a3aada5a13aeca3c542d3b8821f57eeb143e92884c8a6d813c",
+      "against": null,
       "commands": [
         {
           "at": "claim_196",
@@ -10810,7 +11382,7 @@
         "at": 1798668554833.0,
         "by": "Jesper"
       },
-      "against": "sha256:1550a31423b9af0a8fe9a1b4691534d7a210c536e0b99ee0d62f085a1c5b3b4c",
+      "against": null,
       "commands": [
         {
           "at": "claim_193",
@@ -10862,7 +11434,7 @@
         "at": 1798668563661.0,
         "by": "Jesper"
       },
-      "against": "sha256:9373511cfaf6e90ac75585ecb6aa767d8bfe3bad3dce49797563775c2f3864b2",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -10963,7 +11535,7 @@
         "at": 1798668426720.0,
         "by": "Jesper"
       },
-      "against": "sha256:0d0bd4d151e0c4aa19462bd8643010a11e136e6b0b415799595ec22122ca1652",
+      "against": null,
       "commands": [
         {
           "command": "setPublic",
@@ -11015,7 +11587,7 @@
         "at": 1798688424627.0,
         "by": "Jesper"
       },
-      "against": "sha256:1d8e1e219c162352dd1094a5d893441401767a270b45243c5f544d27a091365d",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11064,7 +11636,7 @@
         "at": 1798688433115.0,
         "by": "Jesper"
       },
-      "against": "sha256:6ff1d5fc8bcdd1968a73032ba5d2ca80f4c7b72e5e3b9abdb6f0c6d9782b017b",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11113,7 +11685,7 @@
         "at": 1798688440437.0,
         "by": "Jesper"
       },
-      "against": "sha256:447c612bc3cd270046ec2fc22dbd867cb501f9433c8464bd38f6218eb8808a42",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11255,7 +11827,7 @@
         "at": 1798688447204.0,
         "by": "Jesper"
       },
-      "against": "sha256:b2a0ca5139ba8d89ea6185889e5bacd99371173b6d381f9860243050bf63bb37",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11304,7 +11876,7 @@
         "at": 1798688450460.0,
         "by": "Jesper"
       },
-      "against": "sha256:cd3f3d0049ae95522c07c0240001ca594f0d8c5fa47f88174b93aeb51aa4ab8f",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11358,7 +11930,7 @@
         "at": 1798688453436.0,
         "by": "Jesper"
       },
-      "against": "sha256:b8097c68319263cd81bc4adcd99f7a48708056e55a00f5bc096cd270d27b6e44",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11476,7 +12048,7 @@
         "at": 1798688403927.0,
         "by": "Jesper"
       },
-      "against": "sha256:74101ed83fbbc9bc73f2225d7c0c81232cf317ab48803287669550e2bc7e7fd8",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11501,7 +12073,7 @@
         "at": 1798695554513.0,
         "by": "Jesper"
       },
-      "against": "sha256:ede9915b85e68b02e5029aaf1f59bf6a8aee2ff32d1c4f15ee7f4f04ec0ce0ac",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11526,7 +12098,7 @@
         "at": 1798696448285.0,
         "by": "Jesper"
       },
-      "against": "sha256:795a5c13a9a2664833712e7101798e14a9ae8dc5ec6816b25f77b344fa3dd3ec",
+      "against": null,
       "commands": [
         {
           "at": "claim_214",
@@ -11578,7 +12150,7 @@
         "at": 1798696453886.0,
         "by": "Jesper"
       },
-      "against": "sha256:3737a436ba3aa7783d239c11b2fc3d35582344ce8ccc2ee321866846140843d0",
+      "against": null,
       "commands": [
         {
           "at": "claim_158",
@@ -11630,7 +12202,7 @@
         "at": 1798696464043.0,
         "by": "Jesper"
       },
-      "against": "sha256:d131dfb8a42e73be418f748293b8291afb7d432833db533946c7595829b6437c",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11655,7 +12227,7 @@
         "at": 1798696473596.0,
         "by": "Jesper"
       },
-      "against": "sha256:bb15daae94fb989d47de073fd1267467cfd7ed9ad6301abc6aae57be7c337480",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11680,7 +12252,7 @@
         "at": 1798696432468.0,
         "by": "Jesper"
       },
-      "against": "sha256:c14df6ad383ab36b52127ccf472253a5d670f87b03ee7fa4ff71ba28a3c91e4f",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11705,7 +12277,7 @@
         "at": 1798713851717.0,
         "by": "Jesper"
       },
-      "against": "sha256:2b9e99f9f1de8b19307a6b5bd829ab084af754ffc5402fc95ea90a9960593f29",
+      "against": null,
       "commands": [
         {
           "command": "add",
@@ -11767,7 +12339,7 @@
         "at": 1798712240228.0,
         "by": "Jesper"
       },
-      "against": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11797,7 +12369,7 @@
         "at": 1798713849112.0,
         "by": "Jesper"
       },
-      "against": "sha256:1000e8068650db30f4fe22973e4aa85e04cc8c8b0baaa4a201fe7c243f547e84",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11822,7 +12394,7 @@
         "at": 1798712240228.0,
         "by": "Jesper"
       },
-      "against": "sha256:e84ffe7ff0853a7f1f08c102178eb5ffc6e6ec6cbd99a172a8e0ba41ed1b24b1",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11848,7 +12420,7 @@
         "at": 1798717501345.0,
         "by": "Jesper"
       },
-      "against": "sha256:5c6085843ff3d1166358a1ed117fafc7a23da6159d088be9a16145c3c0467662",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11873,7 +12445,7 @@
         "at": 1798717493389.0,
         "by": "Jesper"
       },
-      "against": "sha256:2b8a16158a061f221c03cf7884b433d525d24e3a407b3b0314673e5b1a815b3a",
+      "against": null,
       "commands": [
         {
           "command": "setText",
@@ -11886,9 +12458,147 @@
       ],
       "client": "Claude Code",
       "why": "Makes the list of what is not covered as long as the one in the test result that G1.2.21 cites. The result also leaves out signs that only other programs know, and a web address such as example.org, which some programs make a link of. C170 named only the two for GitHub."
+    },
+    {
+      "id": "P135",
+      "answers": "F75",
+      "by": null,
+      "madeAt": 1798887170531.7395,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798888005503.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:54f4cc28f138cc9bc1b96f8cc0527fd279a2ff9ab626707c66c2eb47cc1bd40f",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_2",
+          "field": "Statement",
+          "language": "en",
+          "text": "Its role: an AI-assisted assurance engineering tool. A person builds and reviews safety cases on their own computer, as their own user. An agent the user set up may read a case, file findings and propose changes, and in the desktop application may save what the user accepted, once the user allows it; only a person accepts a change."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "The top goal's role did not say that an agent can save. G1.3.12 and G1.3.16 already argue that it does so only as the user allows, and only what the user accepted; this makes the role say the same."
+    },
+    {
+      "id": "P136",
+      "answers": "F76",
+      "by": null,
+      "madeAt": 1798887170556.6167,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798888036199.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:5c1bc2dfa5e57f999edf09324b55996a441fd608c381bd65db36e1d75b6e0057",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_3",
+          "field": "Statement",
+          "language": "en",
+          "text": "The operating environment: Windows on x64, macOS on Apple silicon or Linux on x64, under the user's own account; or a browser based on Chromium, Firefox or WebKit, in a version that its vendor still updates."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Gives \"a current browser\" a bound. The engines are the three the browser tests run in (ASVS page, V3.7.1). That the version is one its vendor still updates is my suggestion, in line with the assumption that vendors keep browsers up to date: change it if you support less or more."
+    },
+    {
+      "id": "P137",
+      "answers": "F77",
+      "by": null,
+      "madeAt": 1798887170587.1992,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798888059258.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:993ccf46970acfbaae203fa11ed1df1c5d41b085107743afdd785ae00b3b86c0",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_4",
+          "field": "Statement",
+          "language": "en",
+          "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing. The maintainer, who also develops the product, is the one who accepts."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Says at the top goal who accepts, as decision SD6 has it, and that this person also develops the product, so that nobody takes the acceptance to be independent. G1.9 and G1.10 inherit it."
+    },
+    {
+      "id": "P138",
+      "answers": "F78",
+      "by": null,
+      "madeAt": 1798887170616.4426,
+      "editedAt": null,
+      "status": {
+        "state": "accepted",
+        "at": 1798888114849.0,
+        "by": "Jesper"
+      },
+      "against": "sha256:33f3247644cd5a26fdd19d043c4e6ede96fafb29a980b3f53532281e41ef4ca9",
+      "commands": [
+        {
+          "command": "setText",
+          "created": [],
+          "element": "artifact_reference_315",
+          "field": "Statement",
+          "language": "en",
+          "text": "Managed: each security issue is recorded, has a place in the plan or an issue, and is accepted in writing where it stays open. A vulnerability has a time to be fixed, and is not past it unless that is accepted in writing."
+        }
+      ],
+      "client": "Claude Code",
+      "why": "Makes the definition of \"managed\" under G1.7 state C4's third condition, so that a reader can see that G1.7 covers it, as S1 says. It asks nothing new of the product: G1.7.4, still undeveloped, already claims that each vulnerability is within its time frame."
     }
   ],
-  "requests": [],
+  "requests": [
+    {
+      "id": "R1",
+      "scope": "branch",
+      "nodes": [
+        "claim_1",
+        "artifact_reference_1",
+        "artifact_reference_2",
+        "artifact_reference_3",
+        "artifact_reference_4",
+        "artifact_reference_5",
+        "artifact_reference_6",
+        "artifact_reference_7",
+        "claim_150",
+        "claim_152",
+        "claim_154",
+        "argument_reasoning_1",
+        "claim_3",
+        "claim_2",
+        "claim_51",
+        "claim_73",
+        "claim_86",
+        "claim_99",
+        "claim_131",
+        "claim_138",
+        "claim_147",
+        "claim_148",
+        "artifact_reference_338",
+        "claim_149",
+        "artifact_reference_339",
+        "artifact_reference_340"
+      ],
+      "by": "Jesper",
+      "at": 1798886773967.0,
+      "status": {
+        "state": "active"
+      }
+    }
+  ],
   "assessments": [
     {
       "node": "claim_1",
@@ -12293,10 +13003,10 @@
       "node": "claim_1",
       "pass": "reasoning",
       "guideline": "LF.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12308,7 +13018,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
@@ -12335,10 +13045,10 @@
       "node": "claim_1",
       "pass": "reasoning",
       "guideline": "LF.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12350,7 +13060,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
@@ -12545,10 +13255,10 @@
       "node": "claim_1",
       "pass": "sufficiency",
       "guideline": "SU.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12560,16 +13270,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
       "pass": "sufficiency",
       "guideline": "SU.5",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12581,16 +13291,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
       "pass": "sufficiency",
       "guideline": "SU.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12602,7 +13312,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
@@ -12610,8 +13320,8 @@
       "guideline": "SU.7",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12623,7 +13333,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "claim_1",
@@ -12631,8 +13341,8 @@
       "guideline": "SU.8",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640230946.5215,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059000.2546,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1",
@@ -12644,7 +13354,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 1
+      "packet": 556
     },
     {
       "node": "artifact_reference_1",
@@ -12780,8 +13490,8 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12793,7 +13503,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12801,8 +13511,8 @@
       "guideline": "AR.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12814,7 +13524,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12822,8 +13532,8 @@
       "guideline": "AR.6",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12835,7 +13545,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12843,8 +13553,8 @@
       "guideline": "AR.7",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12856,7 +13566,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12864,8 +13574,8 @@
       "guideline": "CL.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12877,7 +13587,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12885,8 +13595,8 @@
       "guideline": "RD.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12898,7 +13608,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_2",
@@ -12906,8 +13616,8 @@
       "guideline": "RD.3",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058817.4373,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C2",
@@ -12919,28 +13629,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 3
-    },
-    {
-      "node": "artifact_reference_2",
-      "pass": null,
-      "guideline": "SU.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640231162.088,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C2",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Its role: an AI-assisted assurance engineering tool. A person builds and reviews safety cases on their own computer, as their own user. An agent the user set up may read a case, file findings and propose changes; only a person accepts a change."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 3
+      "packet": 550
     },
     {
       "node": "artifact_reference_3",
@@ -12948,8 +13637,8 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -12961,7 +13650,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -12969,8 +13658,8 @@
       "guideline": "AR.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -12982,7 +13671,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -12990,8 +13679,8 @@
       "guideline": "AR.6",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -13003,7 +13692,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -13011,8 +13700,8 @@
       "guideline": "AR.7",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -13024,28 +13713,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
-    },
-    {
-      "node": "artifact_reference_3",
-      "pass": null,
-      "guideline": "CL.5",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C3",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "The operating environment: Windows on x64, macOS on Apple silicon or Linux on x64, under the user's own account; or a current browser."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -13053,8 +13721,8 @@
       "guideline": "RD.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -13066,7 +13734,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -13074,8 +13742,8 @@
       "guideline": "RD.3",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -13087,7 +13755,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_3",
@@ -13095,8 +13763,8 @@
       "guideline": "SU.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231235.386,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058845.1953,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C3",
@@ -13108,7 +13776,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 4
+      "packet": 551
     },
     {
       "node": "artifact_reference_4",
@@ -13116,20 +13784,20 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_4",
@@ -13137,41 +13805,20 @@
       "guideline": "AR.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
-    },
-    {
-      "node": "artifact_reference_4",
-      "pass": null,
-      "guideline": "AR.6",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C4",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_4",
@@ -13179,20 +13826,20 @@
       "guideline": "AR.7",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_4",
@@ -13200,20 +13847,20 @@
       "guideline": "CL.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_4",
@@ -13221,20 +13868,20 @@
       "guideline": "RD.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_4",
@@ -13242,20 +13889,20 @@
       "guideline": "RD.3",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231341.052,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "context",
         "identifier": "C4",
         "statement": [
           {
             "lang": "en",
-            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing, and every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing."
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 5
+      "packet": 552
     },
     {
       "node": "artifact_reference_5",
@@ -13767,20 +14414,20 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "argument_reasoning_1",
@@ -13788,20 +14435,20 @@
       "guideline": "EV.10",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "argument_reasoning_1",
@@ -13809,20 +14456,20 @@
       "guideline": "EV.9",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "argument_reasoning_1",
@@ -13830,20 +14477,20 @@
       "guideline": "LF.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "argument_reasoning_1",
@@ -13851,20 +14498,20 @@
       "guideline": "SU.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "argument_reasoning_1",
@@ -13872,20 +14519,20 @@
       "guideline": "SU.2",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231737.829,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058895.4785,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "strategy",
         "identifier": "S1",
         "statement": [
           {
             "lang": "en",
-            "text": "Argument over the eight parts of the claim, each in a module of its own, and over the two conditions C4 sets."
+            "text": "Argument over the three conditions C4 sets (G1.9, G1.10 and G1.7), and over what they rest on: how the product is built (G1.1 to G1.4), how it is made and delivered (G1.5 and G1.6), and whether this case can be relied on (G1.8)."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 9
+      "packet": 553
     },
     {
       "node": "claim_3",
@@ -13893,20 +14540,20 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -13914,20 +14561,20 @@
       "guideline": "AR.8",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -13935,83 +14582,83 @@
       "guideline": "AR.9",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
       "pass": null,
       "guideline": "EV.5",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
       "pass": null,
       "guideline": "LF.3",
-      "code": "not_applicable",
+      "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
       "pass": null,
       "guideline": "LF.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -14019,20 +14666,20 @@
       "guideline": "RD.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -14040,20 +14687,20 @@
       "guideline": "RD.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -14061,20 +14708,20 @@
       "guideline": "SU.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -14082,41 +14729,41 @@
       "guideline": "SU.3",
       "code": "no_finding",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
       "pass": null,
       "guideline": "SU.5",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_3",
@@ -14124,20 +14771,20 @@
       "guideline": "SU.7",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640231861.9287,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058935.652,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "justification",
         "identifier": "J1",
         "statement": [
           {
             "lang": "en",
-            "text": "Decision SD21, in the plan docs/roadmap/security-1-0.md, sets these eight parts as the structure of the argument and has each developed as far as its evidence goes."
+            "text": "Together the parts cover the product, how it is made and delivered, what is left open, and whether this case can be relied on. The reasons are in decision SD21, in the plan docs/roadmap/security-1-0.md."
           }
         ]
       },
       "client": "Claude Code",
-      "packet": 10
+      "packet": 554
     },
     {
       "node": "claim_148",
@@ -14164,10 +14811,10 @@
       "node": "claim_148",
       "pass": "structure",
       "guideline": "AR.2",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14179,7 +14826,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
@@ -14542,10 +15189,10 @@
       "node": "claim_148",
       "pass": "reasoning",
       "guideline": "LF.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14557,7 +15204,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
@@ -14584,10 +15231,10 @@
       "node": "claim_148",
       "pass": "reasoning",
       "guideline": "LF.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14599,7 +15246,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
@@ -14794,10 +15441,10 @@
       "node": "claim_148",
       "pass": "sufficiency",
       "guideline": "SU.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14809,16 +15456,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
       "pass": "sufficiency",
       "guideline": "SU.5",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14830,16 +15477,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
       "pass": "sufficiency",
       "guideline": "SU.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14851,7 +15498,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
@@ -14859,8 +15506,8 @@
       "guideline": "SU.7",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14872,7 +15519,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
+      "packet": 557
     },
     {
       "node": "claim_148",
@@ -14880,8 +15527,8 @@
       "guideline": "SU.8",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640231986.1511,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059033.9646,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.9",
@@ -14893,175 +15540,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 11
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "AR.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "AR.5",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "AR.6",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "AR.7",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "CL.5",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "RD.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "RD.3",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
-    },
-    {
-      "node": "artifact_reference_338",
-      "pass": null,
-      "guideline": "SU.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232088.2593,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C165",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Still open: an AI agent has traced each of the 81 threats to the goals that argue it (docs/security/threat-trace.md), and no person has judged the trace. It finds a gap for 19. Five of them have a goal here with no evidence yet (G1.2.19, G1.2.20, G1.2.21, G1.5.9 and G1.6.22). Two causes are known to be neither answered nor accepted: harmful code in a library or tool that passes the checks (gap GP21 of the threat model, Ch14), and harmful code in an AI agent's own work that passes the tests and the agents' review (gap GP22, Ch15)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 12
+      "packet": 557
     },
     {
       "node": "claim_149",
@@ -15088,10 +15567,10 @@
       "node": "claim_149",
       "pass": "structure",
       "guideline": "AR.2",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15103,7 +15582,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
@@ -15466,10 +15945,10 @@
       "node": "claim_149",
       "pass": "reasoning",
       "guideline": "LF.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15481,7 +15960,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
@@ -15508,10 +15987,10 @@
       "node": "claim_149",
       "pass": "reasoning",
       "guideline": "LF.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15523,7 +16002,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
@@ -15697,10 +16176,10 @@
       "node": "claim_149",
       "pass": "sufficiency",
       "guideline": "SU.4",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15712,20 +16191,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
       "pass": "sufficiency",
       "guideline": "SU.5",
-      "code": "cannot_judge",
-      "cannotJudge": {
-        "package": "EVIDENCE_ITEM",
-        "reason": "Only the count and the rows named in the findings were read, not all 105 rows that apply, so whether each 'met' row is right was not judged."
-      },
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15737,16 +16212,16 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
       "pass": "sufficiency",
       "guideline": "SU.6",
-      "code": "no_finding",
+      "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15758,7 +16233,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
@@ -15766,8 +16241,8 @@
       "guideline": "SU.7",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15779,7 +16254,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
+      "packet": 558
     },
     {
       "node": "claim_149",
@@ -15787,8 +16262,8 @@
       "guideline": "SU.8",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640232295.9004,
-      "sccgVersion": "0.17.0",
+      "at": 1798887059065.977,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "claim",
         "identifier": "G1.10",
@@ -15800,154 +16275,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 13
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "AR.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "AR.5",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "AR.6",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "AR.7",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "CL.5",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "RD.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
-    },
-    {
-      "node": "artifact_reference_339",
-      "pass": null,
-      "guideline": "SU.1",
-      "code": "no_finding",
-      "by": null,
-      "at": 1798640232410.7595,
-      "sccgVersion": "0.17.0",
-      "filedAgainst": {
-        "role": "context",
-        "identifier": "C166",
-        "statement": [
-          {
-            "lang": "en",
-            "text": "Of the 105 requirements that apply, 94 are met and 11 are accepted in writing. The assessment is the maintainer's own (Ch10)."
-          }
-        ]
-      },
-      "client": "Claude Code",
-      "packet": 14
+      "packet": 558
     },
     {
       "node": "artifact_reference_340",
@@ -15955,8 +16283,8 @@
       "guideline": "AR.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -15968,7 +16296,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -15976,8 +16304,8 @@
       "guideline": "EV.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -15989,7 +16317,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -15997,8 +16325,8 @@
       "guideline": "EV.10",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16010,7 +16338,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16018,8 +16346,8 @@
       "guideline": "EV.2",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16031,7 +16359,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16039,8 +16367,8 @@
       "guideline": "EV.4",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16052,7 +16380,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16060,8 +16388,8 @@
       "guideline": "EV.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16073,7 +16401,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16081,8 +16409,8 @@
       "guideline": "EV.6",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16094,7 +16422,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16102,8 +16430,8 @@
       "guideline": "EV.7",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16115,7 +16443,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16123,8 +16451,8 @@
       "guideline": "EV.8",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16136,7 +16464,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16144,8 +16472,8 @@
       "guideline": "LF.2",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16157,7 +16485,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16165,8 +16493,8 @@
       "guideline": "LF.5",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16178,7 +16506,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16186,8 +16514,8 @@
       "guideline": "LF.7",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16199,7 +16527,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16207,8 +16535,8 @@
       "guideline": "RD.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16220,7 +16548,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16228,8 +16556,8 @@
       "guideline": "SU.1",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16241,7 +16569,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16249,8 +16577,8 @@
       "guideline": "SU.3",
       "code": "no_finding",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16262,7 +16590,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16270,8 +16598,8 @@
       "guideline": "SU.6",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16283,7 +16611,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16291,8 +16619,8 @@
       "guideline": "SU.7",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16304,7 +16632,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "artifact_reference_340",
@@ -16312,8 +16640,8 @@
       "guideline": "SU.8",
       "code": "not_applicable",
       "by": null,
-      "at": 1798640232487.5002,
-      "sccgVersion": "0.17.0",
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
       "filedAgainst": {
         "role": "evidence",
         "identifier": "Sn174",
@@ -16325,7 +16653,7 @@
         ]
       },
       "client": "Claude Code",
-      "packet": 15
+      "packet": 555
     },
     {
       "node": "claim_4",
@@ -203499,6 +203827,48 @@
       },
       "client": "Claude Code",
       "packet": 528
+    },
+    {
+      "node": "artifact_reference_4",
+      "pass": null,
+      "guideline": "SU.1",
+      "code": "no_finding",
+      "by": null,
+      "at": 1798887058871.0564,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "context",
+        "identifier": "C4",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "Sufficiently: every threat in the threat model is answered by a control or accepted in writing; every requirement of OWASP ASVS 5.0 Level 2 that applies is met or accepted in writing; and no vulnerability known in what ships is past its time to be fixed, unless accepted in writing."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 552
+    },
+    {
+      "node": "artifact_reference_340",
+      "pass": null,
+      "guideline": "SU.11",
+      "code": "not_applicable",
+      "by": null,
+      "at": 1798887058973.9355,
+      "sccgVersion": "0.20.0",
+      "filedAgainst": {
+        "role": "evidence",
+        "identifier": "Sn174",
+        "statement": [
+          {
+            "lang": "en",
+            "text": "The count of the ASVS assessment, requirement by requirement."
+          }
+        ]
+      },
+      "client": "Claude Code",
+      "packet": 555
     }
   ],
   "snapshots": [
@@ -224051,11 +224421,578 @@
           "state": "not_implemented"
         }
       }
+    },
+    {
+      "number": 550,
+      "node": "artifact_reference_2",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "d3d20431d9fb1020186f37844bcf5d30704e7102da85a7cf6e77439c1278bd49",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 551,
+      "node": "artifact_reference_3",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "773f93a8147dc4fabe1308051bd2ac0b828d138ea2302badf3a92d7f8c3bead4",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 552,
+      "node": "artifact_reference_4",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "e8a6a6f129004bd23a9020453b8a1f2b578ef9969329f9ec0b46e0aeb4699d51",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 553,
+      "node": "argument_reasoning_1",
+      "profile": "strategy_review",
+      "sccgVersion": "0.20.0",
+      "digest": "c5021a9238d85f072f1581630f3cfd866b0160954b4f623d58bd71a4606e5d61",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_PATH": {
+          "state": "partial",
+          "omitted": {
+            "evidence_items": 111
+          }
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_STRATEGY": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 554,
+      "node": "claim_3",
+      "profile": "justification_review",
+      "sccgVersion": "0.20.0",
+      "digest": "2882f85c20af917334ee13607a9bef8d744e78d6410fc92d961a9eaa61b0efd6",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "partial",
+          "omitted": {
+            "evidence_items": 111
+          }
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "SELECTED_JUSTIFICATION": {
+          "state": "available"
+        },
+        "STRATEGY": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 555,
+      "node": "artifact_reference_340",
+      "profile": "evidence_review",
+      "sccgVersion": "0.20.0",
+      "digest": "0d47d18573135376627fee6b8a42298a26e6433ba6c22589f23ad5fb942ae259",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "empty"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_EVIDENCE": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "SUPPORTED_CLAIMS": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 556,
+      "node": "claim_1",
+      "profile": "claim_review",
+      "sccgVersion": "0.20.0",
+      "digest": "db8d20fba109feed451a2c93f5aca166ebfdf8bea1f1ab22289107d17a5ba17e",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "partial",
+          "omitted": {
+            "evidence_items": 111
+          }
+        },
+        "INHERITED_CONTEXT": {
+          "state": "empty"
+        },
+        "PARENT": {
+          "state": "empty"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "empty"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "available"
+        }
+      }
+    },
+    {
+      "number": 557,
+      "node": "claim_148",
+      "profile": "claim_review",
+      "sccgVersion": "0.20.0",
+      "digest": "2fbf48dae3079ee24ef3e08486f70652ac28daedc8e53e8370b6b58c0612cdb9",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "empty"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "empty"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "partial",
+          "omitted": {
+            "siblings": 3
+          }
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 558,
+      "node": "claim_149",
+      "profile": "claim_review",
+      "sccgVersion": "0.20.0",
+      "digest": "5533a09630fb1a84c46f0093fc2bb301115475f44eb644297f51b91c0b901946",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "CHILDREN": {
+          "state": "available"
+        },
+        "CONFIDENCE_OF": {
+          "state": "empty"
+        },
+        "DIRECT_CONTEXT": {
+          "state": "available"
+        },
+        "EVIDENCE_BASIS": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_ITEM": {
+          "state": "not_implemented"
+        },
+        "EVIDENCE_PATH": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CLAIM": {
+          "state": "available"
+        },
+        "SIBLING_CLAIMS": {
+          "state": "partial",
+          "omitted": {
+            "siblings": 3
+          }
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        },
+        "STRATEGY": {
+          "state": "empty"
+        }
+      }
+    },
+    {
+      "number": 559,
+      "node": "artifact_reference_1",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "ae837cf5c105b7992ab075f4af66b06ab02ce669bffdb3dbc64db60be8909a80",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 560,
+      "node": "artifact_reference_5",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "e8fc2b94315f7947984f40f854f5cfe72188bb241f2f21250aac0e54f2f4c40c",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 561,
+      "node": "artifact_reference_6",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "54d397b4df5d2a79d843250e583b649352f215ef49ef555c1fa6915e9c864fc9",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 562,
+      "node": "artifact_reference_7",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "d2fa57ca3fc10e8268ee2af1e1618510b2fd48d121f6023032b689ce5ebfee6b",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 563,
+      "node": "artifact_reference_338",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "9b915617fcb8322a3fab1d32a3778362fb8f17f3ed4ad0edb0c401b954389ffd",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
+    },
+    {
+      "number": 564,
+      "node": "artifact_reference_339",
+      "profile": "context_review",
+      "sccgVersion": "0.20.0",
+      "digest": "12c38509d859876bdea56d996fcd823007dbb69f793aee6496137163bd05507a",
+      "packageAvailability": {
+        "CHALLENGES": {
+          "state": "empty"
+        },
+        "CHANGE_HISTORY": {
+          "state": "available"
+        },
+        "INHERITED_CONTEXT": {
+          "state": "available"
+        },
+        "PARENT": {
+          "state": "available"
+        },
+        "PROJECT_GLOSSARY": {
+          "state": "available"
+        },
+        "SELECTED_CONTEXT": {
+          "state": "available"
+        },
+        "STANDARD_LINKS": {
+          "state": "not_implemented"
+        }
+      }
     }
   ],
   "next": {
-    "finding": 75,
-    "proposal": 135,
-    "request": 1
+    "finding": 79,
+    "proposal": 139,
+    "request": 2
   }
 }
